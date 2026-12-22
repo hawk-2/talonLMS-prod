@@ -17,9 +17,28 @@ function account(app: TalonApp, a: AccountStatus): TemplateResult {
       a.linked && !busy
         ? html`<p class="account-state" role="status"><b>Linked</b></p>`
         : busy
-          ? html`<p role="status">
-                ${state === "waiting" ? SIGNING_IN[app.helper?.hosted ? "hosted" : a.id] : "Finishing sign-in. This takes a few seconds."}
-              </p>
+          ? html`${
+                a.signIn.url
+                  ? html`<form autocomplete="off" @submit=${(e: SubmitEvent) => app.paste(e)}>
+                      <p>
+                        Copy this link into a separate browser tab. After signing in, paste the
+                        final address here. Keep both links private.
+                      </p>
+                      <label
+                        >Sign-in URL<input
+                          readonly
+                          .value=${a.signIn.url}
+                          @click=${(e: Event) => (e.target as HTMLInputElement).select()}
+                      /></label>
+                      <label
+                        >Blackbaud callback URL<input name="callback" type="password" required
+                      /></label>
+                      <button ?disabled=${app.linking}>Finish sign-in</button>
+                    </form>`
+                  : html`<p role="status">
+                      ${state === "waiting" ? SIGNING_IN[app.helper?.hosted ? "hosted" : a.id] : "Finishing sign-in. This takes a few seconds."}
+                    </p>`
+              }
               <button aria-label="Cancel ${a.name} sign-in" @click=${() => app.unlink(a.id)}>
                 Cancel
               </button>`
@@ -49,6 +68,7 @@ function account(app: TalonApp, a: AccountStatus): TemplateResult {
                   >
                     Link ${a.name}
                   </button>
+                  ${app.helper?.hosted && a.id === "blackbaud" ? html`<button value="manual" ?disabled=${app.linking}>Copy sign-in link instead</button>` : nothing}
                 </form>`
     }
   </li>`;
@@ -61,7 +81,6 @@ export function connectView(app: TalonApp): TemplateResult {
   const canLink = accounts.some((a) => a.ready);
   return html`<section class="connect">
     <div class="connect-main">
-      <p class="lead">Talon reads your classes and homework, then helps you plan the evening.</p>
       ${
         !app.helperChecked
           ? html`<p class="note" role="status">Checking your accounts…</p>`
@@ -70,7 +89,7 @@ export function connectView(app: TalonApp): TemplateResult {
                   ${accounts.map((a) => account(app, a))}
                 </ul>
                 <p class="note">
-                  ${app.helper?.hosted ? "Blackbaud's sign-in page opens in a new tab. Your browser encrypts your password before sending it, so Talon's servers can't read it." : "You sign in on Blackbaud's or Google's own page. Talon never sees your password."}
+                  ${app.helper?.hosted ? "Blackbaud's sign-in opens in a new tab. Talon's servers can't read your password." : "You sign in on Blackbaud's or Google's own page. Talon never sees your password."}
                 </p>`
             : html`<ul class="accounts">
                   ${["Blackbaud", "Google Classroom"].map(
@@ -92,7 +111,6 @@ export function connectView(app: TalonApp): TemplateResult {
         ? nothing
         : html`<aside class="card connect-side" aria-label="Without a school account">
             <h3>Not linking a school?</h3>
-            <p>Add your own homework, or turn on mock data to look around as a made-up student.</p>
             <button
               class=${app.helperChecked && !canLink ? "primary" : ""}
               ?disabled=${app.linking}

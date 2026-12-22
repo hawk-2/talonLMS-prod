@@ -4,6 +4,7 @@ import {
   AccountError,
   finishSignIn,
   getAssignment,
+  isBlackbaudCallback,
   loadSnapshot,
   openSignInPopup,
   renewSignIn,
@@ -11,7 +12,7 @@ import {
   waitForCallback,
   type Account,
   type AssignmentContent,
-} from "@hawk/lms-client";
+} from "@hawk2/osprey";
 import type { SchoolHomework } from "../core/live/index.ts";
 import type { AccountStatus, HelperStatus } from "./live.ts";
 
@@ -39,7 +40,11 @@ async function checkAi() {
   }
 }
 
+// Some cross-site frames cannot access browser storage. Keep their session
+// only for the lifetime of this document.
+let temporary: Account | undefined;
 function saved(): Account | undefined {
+  if (temporary) return temporary;
   try {
     const account = JSON.parse(localStorage.getItem(KEY) ?? "null") as Account | null;
     const b = account?.blackbaud;
@@ -48,7 +53,23 @@ function saved(): Account | undefined {
     return undefined;
   }
 }
-const save = (account: Account) => localStorage.setItem(KEY, JSON.stringify(account));
+function save(account: Account) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(account));
+    temporary = undefined;
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "SecurityError")) throw error;
+    temporary = account;
+  }
+}
+function forget() {
+  temporary = undefined;
+  try {
+    localStorage.removeItem(KEY);
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "SecurityError")) throw error;
+  }
+}
 
 const request = (url: string, init: RequestInit = {}) => {
   const limit = AbortSignal.timeout(60_000);
@@ -95,21 +116,36 @@ const current = (): HelperStatus => ({
 });
 
 /** Call this straight from the button press, or the browser blocks the new tab. */
-export async function link(username: string): Promise<HelperStatus> {
+export async function link(username: string, manual = false): Promise<HelperStatus> {
   cancel?.();
   const mine = ++attemptNumber;
-  const tab = openSignInPopup();
-  if (!tab) throw new Error("Your browser blocked the sign-in tab. Allow pop-ups, then try again.");
+  const tab = manual ? null : openSignInPopup();
+  if (!manual && !tab)
+    throw new Error("Your browser blocked the sign-in tab. Allow pop-ups, then try again.");
   signIn = { state: "waiting" };
-  cancel = () => tab.close();
+  cancel = () => tab?.close();
   try {
     const { url, attempt } = await startSignIn(request, "", "", username);
     if (mine !== attemptNumber) return current();
+    if (!tab) {
+      signIn = { state: "waiting", url };
+      const timer = setTimeout(() => {
+        if (mine !== attemptNumber) return;
+        cancel?.();
+        signIn = { state: "failed", message: "Sign-in expired. Try again." };
+      }, WAIT_MS);
+      manualAttempt = { mine, attempt };
+      cancel = () => {
+        clearTimeout(timer);
+        manualAttempt = undefined;
+      };
+      return current();
+    }
     void finish(tab, mine, attempt);
     tab.location.href = `/signin/#${new URLSearchParams({ url, attempt })}`;
   } catch (error) {
     if (mine === attemptNumber) {
-      tab.close();
+      tab?.close();
       signIn = { state: "failed", message: explain(error) };
     }
   }
@@ -134,15 +170,35 @@ async function finish(tab: Window, mine: number, attempt: string) {
     }, 500);
     cancel = () => {
       settle();
-      tab.close();
+      tab?.close();
     };
   });
   if (mine !== attemptNumber) return;
-  tab.close();
+  tab?.close();
   if (!callback) {
     signIn = { state: "failed", message: "The sign-in tab was closed before it finished." };
     return;
   }
+  await complete(mine, attempt, callback);
+}
+
+let manualAttempt: { mine: number; attempt: string } | undefined;
+
+export async function paste(callback: string) {
+  if (!manualAttempt) throw new Error("Start sign-in again.");
+  if (
+    !isBlackbaudCallback(callback) ||
+    !new URL(callback).searchParams.get("state") ||
+    !new URL(callback).searchParams.get("code")
+  )
+    throw new Error("Paste the full Blackbaud callback URL with code and state.");
+  const { mine, attempt } = manualAttempt;
+  cancel?.();
+  await complete(mine, attempt, callback);
+  return current();
+}
+
+async function complete(mine: number, attempt: string, callback: string) {
   signIn = { state: "finishing" };
   try {
     const blackbaud = await finishSignIn(request, "", "", attempt, callback);
@@ -159,7 +215,7 @@ export async function unlink(): Promise<HelperStatus> {
   cancel?.();
   cancel = undefined;
   signIn = { state: "idle" };
-  localStorage.removeItem(KEY);
+  forget();
   return current();
 }
 
@@ -171,7 +227,7 @@ const failed = (message: string): SchoolHomework => ({
 
 /** Renewals work once, so two tabs never read at the same time. */
 export async function read(): Promise<SchoolHomework> {
-  return navigator.locks ? await navigator.locks.request(KEY, readNow) : readNow();
+  return !temporary && navigator.locks ? await navigator.locks.request(KEY, readNow) : readNow();
 }
 
 async function readNow(): Promise<SchoolHomework> {
@@ -195,7 +251,7 @@ async function readNow(): Promise<SchoolHomework> {
       { onExpired: () => (expired = true) },
     );
     if (!expired) return snapshot;
-    if (still()) localStorage.removeItem(KEY);
+    if (still()) forget();
     return failed("Your Blackbaud sign-in ran out. Link it again.");
   } catch (error) {
     return failed(explain(error));
@@ -203,10 +259,12 @@ async function readNow(): Promise<SchoolHomework> {
 }
 
 let renewedAt = 0;
-/** One assignment's full page. A sign-in that ran out since the last read is renewed once. */
-export async function assignment(id: string): Promise<AssignmentContent> {
-  const ask = (account: Account) =>
-    getAssignment(request, "", account, id, AbortSignal.timeout(8000));
+/** One assignment's full page. */
+export const assignment = (id: string): Promise<AssignmentContent> =>
+  withAccount((account) => getAssignment(request, "", account, id, AbortSignal.timeout(8000)));
+
+/** Asks with the school session. One that ran out since the last read is renewed once. */
+export async function withAccount<T>(ask: (account: Account) => Promise<T>): Promise<T> {
   const account = saved();
   if (!account?.blackbaud) throw new Error("Link your school first.");
   try {

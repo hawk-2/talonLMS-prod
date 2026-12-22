@@ -1,6 +1,6 @@
 /**
  * Test days only. Works out what a student chose by comparing Talon before and after each save.
- * Homework is numbered, so titles, classes and instructions never reach the log.
+ * Taps and messages are added as they happen.
  */
 export interface MomentBlock {
   id: string;
@@ -21,11 +21,11 @@ export interface Moment {
   difficultClasses: number;
   calendars: number;
   busyTimes: number;
-  quizzes: { score: number; total: number; skipped: boolean }[];
+  quizzes: { score: number; total: number; skipped: boolean; answers: string }[];
 }
 export interface Choice {
   what: string;
-  /** An assignment's id. The log swaps it for a number. */
+  /** An assignment's id. The log swaps it for the title and class. */
   work?: string;
   detail?: string;
 }
@@ -69,31 +69,32 @@ export function choicesBetween(before: Moment, after: Moment): Choice[] {
   count("Linked calendars", before.calendars, after.calendars);
   count("Busy times", before.busyTimes, after.busyTimes);
   for (const q of after.quizzes.slice(before.quizzes.length))
-    add(q.skipped ? "Skipped quiz" : "Took quiz", q.skipped ? undefined : `${q.score}/${q.total}`);
+    add(
+      q.skipped ? "Skipped quiz" : "Took quiz",
+      q.skipped ? undefined : `${q.score}/${q.total}. ${q.answers}`,
+    );
   if (before.screen !== after.screen) add("Went to", after.screen);
   return found;
 }
 
 export interface ChoiceLog {
   rows: { at: string; what: string; work: string; detail: string }[];
-  /** Assignment ids in the order they were first seen, which gives each its number. */
-  works: string[];
 }
-const MAX_ROWS = 4000;
+const MAX_ROWS = 8000;
 
 export function withChoices(
   log: ChoiceLog,
   choices: Choice[],
   at: Date,
-  kindOf: (id: string) => string,
+  nameOf: (id: string) => string,
 ): ChoiceLog {
-  const works = [...log.works];
-  const rows = choices.map((c) => {
-    if (c.work && !works.includes(c.work)) works.push(c.work);
-    const work = c.work ? `Work ${works.indexOf(c.work) + 1}, ${kindOf(c.work)}` : "";
-    return { at: at.toISOString(), what: c.what, work, detail: c.detail ?? "" };
-  });
-  return { works, rows: [...log.rows, ...rows].slice(-MAX_ROWS) };
+  const rows = choices.map((c) => ({
+    at: at.toISOString(),
+    what: c.what,
+    work: c.work ? nameOf(c.work) : "",
+    detail: c.detail ?? "",
+  }));
+  return { rows: [...log.rows, ...rows].slice(-MAX_ROWS) };
 }
 
 export function choicesCsv(log: ChoiceLog): string {

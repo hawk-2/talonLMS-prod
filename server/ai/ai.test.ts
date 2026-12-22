@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createGatewayServer } from "@hawk/gateway-kit";
+import { createGatewayServer } from "@hawk2/rook";
 import type { AddressInfo } from "node:net";
 import { remoteAi } from "../live/remote.ts";
 import { aiHandler, type AiServices } from "./service.ts";

@@ -200,11 +200,11 @@ for (const width of [390, 1280]) {
       await expect(page.getByRole("checkbox", { name: "Studio Art" })).toBeChecked();
       await expect(page.getByRole("button", { name: "Turn on mock data" })).toBeDisabled();
       await expect(
-        page.getByText("Sign out of Blackbaud and Google Classroom to use mock data."),
+        page.getByText("Sign out of Blackbaud and Google Classroom first."),
       ).toBeVisible();
       await fits(page, width);
       await page.getByRole("button", { name: "Sign out of Blackbaud" }).click();
-      await expect(page.getByText("Sign out of Google Classroom to use mock data.")).toBeVisible();
+      await expect(page.getByText("Sign out of Google Classroom first.")).toBeVisible();
       await expect(page.getByRole("button", { name: "Turn on mock data" })).toBeDisabled();
       await page.getByRole("button", { name: "Sign out of Google Classroom" }).click();
       await page.getByRole("button", { name: "Turn on mock data" }).click();
@@ -446,7 +446,7 @@ test.describe("on an Android phone", () => {
     await askAgain(page);
     await page.goto(HOME);
     await page.getByRole("button", { name: "Add my homework by hand" }).click();
-    const ask = page.getByRole("dialog", { name: "Talon records your test" });
+    const ask = page.getByRole("dialog", { name: "Talon will record your data" });
     await expect(ask).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(ask).toHaveCount(0);
@@ -457,7 +457,16 @@ test.describe("on an Android phone", () => {
     await expect(page.getByText("The log is off.")).toBeVisible();
   });
 
-  test("a tester's log keeps choices on the device, without homework titles", async ({ page }) => {
+  test("a tester who agreed to the shorter log is asked again", async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("talon-choice-log", '{"recording":"on","log":{"rows":[],"works":[]}}'),
+    );
+    await page.goto(HOME);
+    await page.getByRole("button", { name: "Add my homework by hand" }).click();
+    await expect(page.getByRole("dialog", { name: "Talon will record your data" })).toBeVisible();
+  });
+
+  test("a tester's log keeps taps, choices and homework titles on the device", async ({ page }) => {
     await askAgain(page);
     await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
     const sent: string[] = [];
@@ -465,7 +474,7 @@ test.describe("on an Android phone", () => {
     await page.goto(HOME);
     await link(page, "Blackbaud");
     await page.getByRole("button", { name: "Continue to homework" }).click();
-    const ask = page.getByRole("dialog", { name: "Talon records your test" });
+    const ask = page.getByRole("dialog", { name: "Talon will record your data" });
     await expect(ask).toBeVisible();
     await ask.getByRole("button", { name: "Accept" }).click();
     await expect(ask).toHaveCount(0);
@@ -481,10 +490,10 @@ test.describe("on an Android phone", () => {
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Share my log" }).click();
     const csv = readFileSync(await (await download).path(), "utf8");
-    expect(csv).toMatch(/"Set time","Work 1, [a-z ]+","Talon \d+ min, student 20 min"/);
-    expect(csv).toMatch(/"Placed homework","Work 1, [a-z ]+","\d+:\d\d PM, 20 min"/);
+    expect(csv).toMatch(/"Set time","[^"]*Goggles form[^"]*","Talon \d+ min, student 20 min"/);
+    expect(csv).toMatch(/"Placed homework","[^"]*Goggles form[^"]*","\d+:\d\d PM, 20 min"/);
     expect(csv).toContain('"Went to","","flight"');
-    expect(csv).not.toContain("Goggles");
+    expect(csv).toContain('"Tapped","","Confirm Flight"');
     expect(sent.join()).not.toContain("Placed homework");
     page.once("dialog", (d) => void d.accept());
     await page.getByRole("button", { name: "Delete log" }).click();
@@ -523,7 +532,7 @@ test("Settings explains how to get the browser extension", async ({ page }) => {
   await page.evaluate(() =>
     window.postMessage({ source: "talon-extension", type: "hello", version: "1" }, location.origin),
   );
-  await expect(page.getByText("Click Talon's toolbar icon to change your sites.")).toBeVisible();
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Get the extension" })).toHaveCount(0);
 });
 

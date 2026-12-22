@@ -48,12 +48,12 @@ test("notices picking, timing, placing, moving, finishing and taking off", () =>
 test("a new evening's empty plan isn't a choice", () => {
   expect(what({ ...empty, blocks: [block] }, { ...empty, roundId: "r2" })).toEqual([]);
 });
-test("the shared file numbers homework and leaves its id out", () => {
+test("the shared file names homework", () => {
   const at = new Date("2026-12-22T23:00:00Z");
   const choices = choicesBetween(empty, { ...empty, blocks: [block] });
-  let log = withChoices({ rows: [], works: [] }, choices, at, () => "reading");
-  log = withChoices(log, choices, at, () => "reading");
-  expect(log.rows.map((r) => r.work)).toEqual(["Work 1, reading", "Work 1, reading"]);
+  let log = withChoices({ rows: [] }, choices, at, () => "Chemistry: Titration (reading)");
+  log = withChoices(log, choices, at, () => "Chemistry: Titration (reading)");
+  expect(log.rows[1]?.work).toBe("Chemistry: Titration (reading)");
   const csv = choicesCsv(log);
   expect(csv.split("\r\n")).toHaveLength(3);
   expect(csv).not.toContain("secret");

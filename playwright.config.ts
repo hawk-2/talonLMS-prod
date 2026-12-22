@@ -5,6 +5,8 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:4173",
     browserName: "chromium",
+    // The opening would cover each test's first two seconds. hawk.spec.ts turns motion back on.
+    contextOptions: { reducedMotion: "reduce" },
     launchOptions: process.env.CHROMIUM_PATH
       ? { executablePath: process.env.CHROMIUM_PATH }
       : {},

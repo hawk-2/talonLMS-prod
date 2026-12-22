@@ -28,10 +28,10 @@ Edge cases:
 
 T_task = T_active − T_distracted (4) and T_leaderboard = T_task + T_distraction + 2 · #unlocks (5).
 
-Talon is a web app with a browser extension, so it can't see phone unlocks or Screen Time. We map the inputs like this:
+Talon is a web app, so it can't see phone unlocks or Screen Time. We map the inputs like this:
 
 - T_active is the time the block's timer ran. Paused, offline breaks are excluded before anything else. An unplanned break also pauses the work timer, so the code adds those minutes back: T_leaderboard = work minutes + unplanned break minutes + 2 · #unlocks.
-- T_distracted / T_distraction is the time in unplanned breaks: time the extension saw the student on a non-work page, or the student said they went off task. The spec writes two names; we treat them as the same quantity, so T_leaderboard = T_active + 2 · #unlocks.
+- T_distracted / T_distraction is the time in unplanned breaks: time spent away from planned work, or the student said they went off task. The spec writes two names; we treat them as the same quantity, so T_leaderboard = T_active + 2 · #unlocks.
 - #unlocks is the number of unplanned breaks.
 - Honor system: a phone that's locked or off counts as focused. Talon never scores time it can't see as wasted.
 

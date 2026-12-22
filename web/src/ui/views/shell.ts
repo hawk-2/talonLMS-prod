@@ -1,12 +1,14 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
 import type { Screen, TalonApp } from "../main.ts";
+import "../hawk/hawk.ts";
+import { nightBackdrop } from "../scene/backdrop.ts";
 
-export type NavItem = "plan" | "topics" | "report";
+export type NavItem = "plan" | "topics" | "flock" | "report";
 
 /** Night screens use the dark theme; every other screen is a day screen. */
 export const isNight = (screen: Screen, panel = "") =>
   panel
-    ? panel === "topics" || panel === "report"
+    ? panel === "topics" || panel === "flock" || panel === "report"
     : screen === "flight" || screen === "end" || screen === "next-day";
 
 const navFor = (screen: Screen): NavItem =>
@@ -26,11 +28,12 @@ function quizTitle(app: TalonApp): string {
   return courses.size === 1 ? `${[...courses][0]} quiz` : "Quiz";
 }
 
-/** The page title shown in the header band. */
+/** The title at the top of each page. */
 export function pageTitle(app: TalonApp): string {
   if (app.panel === "connect") return "Link your school";
   if (app.panel === "settings") return "Settings";
   if (app.panel === "topics") return "Topics";
+  if (app.panel === "flock") return "Flock";
   if (app.panel === "report") return "Report";
   switch (app.screen) {
     case "homework":
@@ -63,20 +66,24 @@ const icon = (name: NavItem) =>
       ? svg`<rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M8 3v4M16 3v4"></path>`
       : name === "topics"
         ? svg`<path d="M3 5.5c3-1 6-1 9 1v13c-3-2-6-2-9-1zM21 5.5c-3-1-6-1-9 1v13c3-2 6-2 9-1z"></path>`
-        : svg`<path d="M4 20h16M7 20v-6M12 20V8M17 20v-9"></path>`
+        : name === "flock"
+          ? svg`<path d="M2 11c3-3 6-3 8 1 2-4 5-4 8-1M12 19c2-2 4-2 5 .6 1.200-2.600 3.200-2.600 5-.6M8 5.500c1.500-1.500 3-1.500 4 .5 1-2 2.500-2 4-.5"></path>`
+          : svg`<path d="M4 20h16M7 20v-6M12 20V8M17 20v-9"></path>`
   }</svg>`;
 
-const gear = svg`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"></path><circle cx="16" cy="7" r="3"></circle><circle cx="8" cy="17" r="3"></circle></svg>`;
+const talon = svg`<svg viewBox="172 120 680 780" width="26" height="30" fill="currentColor" aria-hidden="true" focusable="false"><path d="M525.9 148.8Q532.7 133.1 534.8 134.5L544.2 140.6Q553.5 146.7 563.2 212.8L565.4 227.5Q575.1 293.7 577.2 391.1L579.2 488.5Q579.7 510.2 596.3 503.4L670.9 473.0Q745.6 442.5 772.0 420.2L798.4 397.9Q804.3 392.9 805.5 395.4L810.7 406.3Q816.0 417.3 797.7 455.8L793.7 464.4Q775.4 503.0 697.5 574.8L680.2 590.8Q602.2 662.6 588.8 730.8L585.8 746.0Q572.4 814.2 550.1 848.7L527.8 883.2Q522.8 890.9 516.9 883.8L490.1 852.2Q463.3 820.5 449.9 760.0L446.9 746.6Q433.5 686.1 349.5 602.1L330.8 583.4Q246.8 499.4 229.3 413.7L225.4 394.7Q208.0 309.0 215.3 298.1L222.6 287.1Q224.2 284.7 225.9 285.7L233.7 290.1Q241.4 294.6 329.5 381.5L417.6 468.3Q437.1 487.6 439.8 467.9L452.0 379.0Q464.2 290.1 495.0 219.5Z"></path></svg>`;
 
 const ITEMS: { id: NavItem; label: string }[] = [
   { id: "plan", label: "Plan" },
   { id: "topics", label: "Topics" },
+  { id: "flock", label: "Flock" },
   { id: "report", label: "Report" },
 ];
 
 function navList(app: TalonApp): TemplateResult {
   const home = navFor(app.screen);
-  const current = app.panel === "topics" || app.panel === "report" ? app.panel : home;
+  const current =
+    app.panel === "topics" || app.panel === "flock" || app.panel === "report" ? app.panel : home;
   return html`<ul style=${`--tab:${ITEMS.findIndex((item) => item.id === current)}`}>
     ${ITEMS.map(
       (item) =>
@@ -94,28 +101,34 @@ function navList(app: TalonApp): TemplateResult {
   </ul>`;
 }
 
-export function topBar(app: TalonApp): TemplateResult {
-  if (app.panel === "connect")
-    return html`<header class="topbar"><h1 class="wordmark">talon</h1></header>`;
-  return html`<header class="topbar">
-    <h1 class="wordmark">talon</h1>
-    <nav class="top-nav" aria-label="Sections">${navList(app)}</nav>
-    ${app.live ? nothing : html`<p class="who">Sample student</p>`}
-    <button
-      class="settings-button"
-      aria-label="Settings"
-      aria-pressed=${app.panel === "settings"}
-      @click=${app.panel === "settings" ? app.closePanel : app.openSettings}
-    >
-      ${gear}
-    </button>
-  </header>`;
-}
+/** The pages a student lands on. Planning and quizzes need the room. */
+const hasHawk = (app: TalonApp) =>
+  app.panel ? app.panel === "connect" : app.screen === "homework" || app.screen === "estimate";
 
+/** The page's title row. It holds the tabs on a wide screen, and the talon opens Settings. */
 export function band(app: TalonApp): TemplateResult {
+  const sky = hasHawk(app);
   const text = pageTitle(app);
   const size = text.length > 30 ? "xlong" : text.length > 16 ? "long" : "";
-  return html`<div class="band"><h2 class="page-title ${size}">${text}</h2></div>`;
+  return html`<header class="band ${sky ? "with-hawk" : ""}">
+    ${sky ? html`${nightBackdrop(app.clock.now())}<talon-hawk look=${app.look} aria-hidden="true"></talon-hawk>` : nothing}
+    <h1 class="sr-only">Talon</h1>
+    <h2 class="page-title ${size}">${text}</h2>
+    ${
+      app.panel === "connect"
+        ? nothing
+        : html`<nav class="top-nav" aria-label="Sections">${navList(app)}</nav>
+            ${app.live ? nothing : html`<p class="who">Sample student</p>`}
+            <button
+              class="settings-button"
+              aria-label="Settings"
+              aria-pressed=${app.panel === "settings"}
+              @click=${app.panel === "settings" ? app.closePanel : app.openSettings}
+            >
+              ${talon}
+            </button>`
+    }
+  </header>`;
 }
 
 export function bottomNav(app: TalonApp): TemplateResult | typeof nothing {

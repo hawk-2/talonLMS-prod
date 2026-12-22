@@ -1,7 +1,7 @@
 // The model routes the hosted site uses: estimates, quizzes and test dates, behind one key.
 // The site reaches them through its own address, so a browser never talks to this server directly.
 import { randomUUID } from "node:crypto";
-import { createHandler, limiter, type GatewayHandler, type Route } from "@hawk/gateway-kit";
+import { createHandler, limiter, type GatewayHandler, type Route } from "@hawk2/rook";
 import type { GenerateQuestions } from "../../web/src/core/learning/index.ts";
 import type { Proposer } from "../../web/src/core/test-dates/index.ts";
 import { estimateRoute } from "../estimates/server.ts";

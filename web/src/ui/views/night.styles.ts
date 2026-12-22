@@ -2,21 +2,17 @@ import { css } from "lit";
 
 /*
  * Night scenes: the running block and the end of a Flight. The sky and city sit
- * fixed behind the whole page, so the top bar and header band are made to float
- * over them. Everything here is scoped to a page that holds a `.night-scene`.
+ * fixed behind the whole page, so the title row floats over them. Everything here is scoped to a page that holds a `.night-scene`.
  * Nothing moves except the hold-to-finish fill, which is a timer.
  */
 export const nightStyles = css`
   .app:has(.night-scene) {
     isolation: isolate;
   }
-  .app:has(.night-scene) .topbar {
-    background: rgb(11 20 40 / 0.6);
-  }
   /* The header band keeps its heading (screen readers and tests rely on it) but becomes a quiet label. */
   .app:has(.night-scene) .band {
     min-height: 0;
-    padding-top: 14px;
+    padding-top: calc(10px + var(--safe-top));
     padding-bottom: 0;
   }
   .app:has(.night-scene) .band .page-title {
@@ -105,7 +101,7 @@ export const nightStyles = css`
   }
   /* While a block runs, the stage fills the screen above the actions so the city shows under it. */
   .night-scene.tall .stage {
-    min-height: calc(100svh - var(--topbar-height) - 60px - var(--dock-h));
+    min-height: calc(100svh - var(--safe-top) - 80px - var(--dock-h));
   }
   /* What follows the stage sits on a solid panel, full width, so it never fights the skyline. */
   .night-scene.tall .after {
@@ -157,7 +153,32 @@ export const nightStyles = css`
     margin-right: 4px;
   }
   .night-scene .hawk-slot {
+    display: flow-root;
+    height: 0;
     margin-top: 28px;
+    pointer-events: none;
+  }
+  .hawk-slot talon-hawk {
+    display: block;
+    width: min(300px, 76vw);
+    aspect-ratio: 1;
+    margin: -20px auto 0;
+  }
+  @media (max-height: 759.98px) {
+    .hawk-slot talon-hawk {
+      width: 200px;
+      margin-top: -50px;
+    }
+  }
+  /* The smallest phones have room for the time or the hawk, and the time matters more. */
+  @media (max-height: 619.98px) {
+    .hawk-slot talon-hawk {
+      width: 140px;
+      margin-top: 12px;
+    }
+    .stage-buttons:has(button) ~ .hawk-slot {
+      display: none;
+    }
   }
   .night-scene [data-pose="dip"] .hawk-slot {
     margin-top: 150px;
@@ -545,7 +566,7 @@ export const nightStyles = css`
     /* A passing message floats, so nothing under a thumb jumps. */
     .app:has(.flight-scene) .banner {
       position: fixed;
-      inset: calc(var(--topbar-height) + 4px) var(--gutter) auto;
+      inset: calc(var(--safe-top) + 62px) var(--gutter) auto;
       z-index: 4;
       margin: 0;
     }

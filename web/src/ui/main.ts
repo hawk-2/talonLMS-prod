@@ -1,13 +1,21 @@
 import { LitElement, html, nothing } from "lit";
+import { talonControls, talonTheme } from "../../vendor/alula/talon.ts";
 import { styles } from "./styles.ts";
 import { screenStyles } from "./views/screens.styles.ts";
 import { nightStyles } from "./views/night.styles.ts";
 import { tabStyles } from "./views/tabs.styles.ts";
+import { flockStyles } from "./views/flock.styles.ts";
+import { flockView, otherPlanView } from "./views/flock.ts";
+import { StudentAccount, type Flock, type OtherPlan } from "./account.ts";
 import { dayStyles } from "./views/day.styles.ts";
 import { homeworkStyles } from "./views/homework.styles.ts";
 import { installStyles } from "./views/install.styles.ts";
 import { connectStyles } from "./views/connect.styles.ts";
 import "./calendar/index.ts";
+import { hawkArrives } from "./hawk/hawk.ts";
+import { isLook, openLook, saveLook, type Look } from "./hawk/looks.ts";
+import { openingDue, playOpening } from "./hawk/opening.ts";
+import { minuteOfDay } from "./scene/backdrop.ts";
 import type { CalendarChange, TalonCalendar, UnplacedBlock } from "./calendar/calendar.ts";
 import { openScene, sceneFromLink, type Scene } from "../sample/index.ts";
 import { sampleAnnouncements } from "../sample/announcements.ts";
@@ -73,7 +81,7 @@ import { SettableClock, realClock } from "../core/clock/index.ts";
 import { zone, iso, parts, localInstant, localValue, nextTime } from "./time.ts";
 import { title } from "./views/shared.ts";
 import { controlsView } from "./views/controls.ts";
-import { band, bottomNav, isNight, topBar } from "./views/shell.ts";
+import { band, bottomNav, isNight } from "./views/shell.ts";
 import {
   askDates,
   askQuestions,
@@ -83,6 +91,7 @@ import {
   readInstructions,
   rememberLinked,
   rememberMode,
+  pasteCallback,
   signIn,
   signOut,
   type AccountId,
@@ -103,7 +112,7 @@ import {
   savedCalendars,
 } from "./feed.ts";
 import { canInstall, installNow, onApple, postponeInstall, watchInstall } from "./install.ts";
-import { keepChoices, recording, setRecording, type Recording } from "./choices.ts";
+import { keep, keepChoices, recording, setRecording, type Recording } from "./choices.ts";
 import type { Moment } from "../core/choices/index.ts";
 import { kindOfAssignment } from "../core/estimates/kinds.ts";
 import { askToNotify, canNotify, showNotification } from "./notifications.ts";
@@ -155,10 +164,13 @@ const storage = (kind: "localStorage" | "sessionStorage" = "localStorage") => {
 
 export class TalonApp extends LitElement {
   static styles = [
+    talonTheme,
+    talonControls,
     styles,
     screenStyles,
     nightStyles,
     tabStyles,
+    flockStyles,
     dayStyles,
     homeworkStyles,
     connectStyles,
@@ -200,7 +212,26 @@ export class TalonApp extends LitElement {
     calendarError: { state: true },
     calendarKind: { state: true },
     recording: { state: true },
+    flock: { state: true },
+    flockError: { state: true },
+    flockProblem: { state: true },
+    look: { state: true },
+    unveiling: { state: true },
+    otherPlan: { state: true },
   };
+  readonly account = new StudentAccount(this);
+  /** Null until it has loaded. */
+  declare flock: Flock | null;
+  /** Why the page couldn't load. */
+  declare flockError: string;
+  /** Why joining, renaming or hiding didn't work. */
+  declare flockProblem: string;
+  /** The student's hawk coloring. */
+  declare look: Look;
+  /** The opening is over the page, so pop-ups wait. */
+  declare unveiling: boolean;
+  /** Set while the student picks between this device's plan and another's. */
+  declare otherPlan: OtherPlan | null;
   /** The pop-up that shows how to put Talon on the Home Screen. */
   declare installing: "" | "steps" | "menu" | "button";
   /** The extension has said hello in this tab. */
@@ -220,7 +251,7 @@ export class TalonApp extends LitElement {
   declare helper: HelperStatus | null;
   declare helperChecked: boolean;
   /** Shown over the current screen, which is kept as it was. */
-  declare panel: "" | "connect" | "settings" | "topics" | "report";
+  declare panel: "" | "connect" | "settings" | "topics" | "flock" | "report";
   /** A sign-in or sign-out request is on its way to the helper. */
   declare linking: boolean;
   declare syncing: boolean;
@@ -295,6 +326,10 @@ export class TalonApp extends LitElement {
     this.calendarFailures = {};
     this.calendarError = "";
     this.recording = recording();
+    this.flock = null;
+    this.flockError = "";
+    this.flockProblem = "";
+    this.otherPlan = null;
     this.calendarKind = onApple() ? "iphone" : "google";
     this.extensionVisit = null;
     this.extensionUndo = null;
@@ -302,6 +337,8 @@ export class TalonApp extends LitElement {
     this.linking = false;
     const { mode, begun } = openMode(location.href, storage(), storage("sessionStorage"));
     this.mode = mode;
+    this.unveiling = false;
+    this.look = openLook(mode === "live");
     const scene = sceneFromLink(location.href) ?? "planning";
     const sample = openScene(scene);
     this.clock = sample.clock;
@@ -492,11 +529,12 @@ export class TalonApp extends LitElement {
   }
   openSettings() {
     this.panel = "settings";
+    this.flockProblem = "";
     if (this.live) void this.checkHelper().then(() => (this.helperChecked = true));
     scrollTo(0, 0);
   }
   /** `home` is the tab the current screen belongs to, so going there closes whatever covers it. */
-  openTab(tab: "plan" | "topics" | "report", home: boolean) {
+  openTab(tab: "plan" | "topics" | "flock" | "report", home: boolean) {
     if (home) {
       if (this.panel) this.closePanel();
     } else if (tab === "plan") {
@@ -505,7 +543,9 @@ export class TalonApp extends LitElement {
       this.newEvening();
     } else {
       this.error = "";
+      this.flockProblem = "";
       this.panel = tab;
+      if (tab === "flock") void this.account.loadFlock();
     }
     scrollTo(0, 0);
   }
@@ -539,14 +579,23 @@ export class TalonApp extends LitElement {
     const kept = rememberMode(mode);
     location.assign(location.pathname + (!kept && mode === "demo" ? "?mode=demo" : ""));
   }
+  /** Finishes a sign-in the student did in a tab of their own. */
+  async paste(e: SubmitEvent) {
+    e.preventDefault();
+    const callback = String(new FormData(e.target as HTMLFormElement).get("callback") ?? "").trim();
+    await this.change(() => pasteCallback(callback));
+  }
   async link(e: SubmitEvent, account: AccountId) {
     e.preventDefault();
     const username = String(new FormData(e.target as HTMLFormElement).get("username") ?? "").trim();
-    await this.change(() => signIn(account, username));
+    await this.change(() =>
+      signIn(account, username, e.submitter?.getAttribute("value") === "manual"),
+    );
     if (this.signingIn) this.watchSignIn();
   }
   async unlink(account: AccountId) {
     await this.change(() => signOut(account));
+    if (!this.account.usable) this.account.stop();
     // Signed out everywhere, so the next visit starts at the linking screen.
     if (this.helper && !this.linkedAccounts.length && !this.signingIn) rememberMode("connect");
   }
@@ -583,7 +632,11 @@ export class TalonApp extends LitElement {
     this.unread = false;
     this.error = "";
     try {
-      const school = await readHomework();
+      // Another device's plan comes first, so homework is added to the right one.
+      const [school] = await Promise.all([
+        readHomework(),
+        Promise.race([this.account.start(), new Promise((done) => setTimeout(done, 5000))]),
+      ]);
       const now = this.clock.now();
       const result = importHomework(this.state, school, now, localInstant);
       this.state = result.state;
@@ -857,6 +910,8 @@ export class TalonApp extends LitElement {
     this.timer = setInterval(() => this.tick(), 1000);
     window.addEventListener("storage", this.onStorage);
     window.addEventListener("message", this.onExtensionMessage);
+    this.addEventListener("click", this.keepTap, true);
+    if (this.live) this.account.listen();
     if (this.live) this.stopInstall = watchInstall(this.offerInstall);
     this.publishExtensionBlock(true);
   }
@@ -864,6 +919,8 @@ export class TalonApp extends LitElement {
     super.disconnectedCallback();
     window.removeEventListener("storage", this.onStorage);
     window.removeEventListener("message", this.onExtensionMessage);
+    this.removeEventListener("click", this.keepTap, true);
+    this.account.unlisten();
     this.stopInstall?.();
     clearTimeout(this.watching);
     clearTimeout(this.laterEstimates);
@@ -885,8 +942,33 @@ export class TalonApp extends LitElement {
     await installNow();
     this.installing = "";
   }
-  protected updated() {
-    this.renderRoot.querySelector<HTMLDialogElement>("dialog.install:not([open])")?.showModal();
+  protected willUpdate(changed: Map<PropertyKey, unknown>) {
+    if (this.screen === "flight" && changed.get("screen") === "planning") hawkArrives();
+  }
+  protected firstUpdated() {
+    const hawk = () => this.renderRoot.querySelector(".band talon-hawk")?.getBoundingClientRect();
+    if (!hawk() || !openingDue()) return;
+    this.unveiling = true;
+    void playOpening(this.look, minuteOfDay(this.clock.now()), hawk).then(
+      () => (this.unveiling = false),
+    );
+  }
+  /** Colors the hawk here, and in Flock if the student has a name there. */
+  async setLook(look: unknown) {
+    if (!isLook(look)) return;
+    this.look = look;
+    saveLook(look);
+    const you = this.flock?.you;
+    if (you && this.account.usable)
+      this.flockProblem = await this.account.setFlock(you.name, you.shown);
+  }
+  protected updated(changed: Map<PropertyKey, unknown>) {
+    if (this.live && this.recording === "on")
+      for (const shown of ["message", "error"] as const)
+        if (changed.has(shown) && this[shown])
+          keep([{ what: "Saw message", detail: this[shown] }], this.clock.now(), this.logName);
+    if (!this.unveiling)
+      this.renderRoot.querySelector<HTMLDialogElement>("dialog.install:not([open])")?.showModal();
     this.publishExtensionBlock();
     const visit = this.extensionVisit;
     if (!visit) return;
@@ -1081,18 +1163,141 @@ export class TalonApp extends LitElement {
         score: q.questions.filter((x, i) => q.answers[i] === x.rightChoice).length,
         total: q.questions.length,
         skipped: q.skipped,
+        answers: q.questions
+          .map((x, i) => `${x.question} Answered: ${x.choices[q.answers[i] ?? -1] ?? "nothing"}`)
+          .join(" | "),
       })),
     };
   }
   private keepChoices() {
     if (!this.live || this.recording !== "on") return;
     const now = this.moment();
-    if (this.lastMoment)
-      keepChoices(this.lastMoment, now, this.clock.now(), (id) => {
-        const a = this.state.assignments.find((x) => x.id === id);
-        return a ? kindOfAssignment(a) : "other";
-      });
+    if (this.lastMoment) keepChoices(this.lastMoment, now, this.clock.now(), this.logName);
     this.lastMoment = now;
+  }
+  private logName = (id: string) => {
+    const a = this.state.assignments.find((x) => x.id === id);
+    return a ? `${a.course}: ${a.title} (${kindOfAssignment(a)})` : "Removed work";
+  };
+  private keepTap = (e: Event) => {
+    if (!this.live || this.recording !== "on") return;
+    const button = e
+      .composedPath()
+      .find((x): x is HTMLElement => x instanceof Element && x.matches("button, a, summary"));
+    if (!button) return;
+    const name = button.getAttribute("aria-label") ?? button.textContent ?? "";
+    const detail = name.replace(/\s+/g, " ").trim().slice(0, 120);
+    keep([{ what: "Tapped", detail }], this.clock.now(), this.logName);
+  };
+  /** Everything needed to open this plan again, here or on another device. */
+  planData() {
+    return {
+      version: 1,
+      ...(this.live
+        ? {
+            tonight: this.tonight,
+            decided: this.decided,
+            announcements: this.announcements,
+            schoolClasses: this.schoolClasses,
+            syncedAt: this.syncedAt,
+            undated: this.undated,
+          }
+        : {}),
+      state: this.state,
+      screen: this.screen,
+      draft: this.draft,
+      unplaced: this.unplaced,
+      runner: this.runner,
+      completedRunner: this.completedRunner,
+      breakAssignments: this.breakAssignments,
+      attempt: this.attempt,
+      quizIndex: this.quizIndex,
+      clock: this.clock.now().toISOString(),
+    };
+  }
+  /** The parts of a plan a student makes. School homework and the open page don't count as changes. */
+  get planPrint(): string {
+    const { state } = this;
+    return JSON.stringify([
+      state.goal,
+      state.estimates,
+      state.flights,
+      state.finishedWork,
+      state.topics,
+      state.quizAttempts,
+      state.fixedEvents.filter((e) => !e.id.startsWith(FEED_ID)),
+      state.assignments.filter((a) => a.source === "own"),
+      this.draft.blocks,
+      this.draft.stopTime,
+      this.runner?.flight,
+      this.completedRunner?.flight.roundId,
+      this.tonight,
+      this.attempt,
+    ]);
+  }
+  /** True once there's something here a student would miss. */
+  get hasWork(): boolean {
+    const { state } = this;
+    return !!(
+      this.runner ||
+      this.completedRunner ||
+      this.draft.blocks.length ||
+      state.flights.length ||
+      state.quizAttempts.length ||
+      state.finishedWork.length ||
+      state.assignments.some((a) => a.source === "own")
+    );
+  }
+  /** A form is open, so a plan from another device waits. */
+  get midEdit(): boolean {
+    return !!(
+      this.requestedAction ||
+      this.adjusting ||
+      this.renderRoot.querySelector("input:focus, textarea:focus, dialog[open]")
+    );
+  }
+  /** Opens another device's plan here. False when it can't be read. */
+  takePlan(data: unknown): boolean {
+    const plan = data as { version?: unknown; state?: unknown; draft?: unknown } | null;
+    try {
+      if (plan?.version !== 1 || !plan.state || !plan.draft) return false;
+      readState(plan.state);
+      localStorage.setItem(LIVE_KEY, JSON.stringify(plan));
+    } catch {
+      return false;
+    }
+    this.extensionUndo = null;
+    this.requestedAction = null;
+    this.restoreLive();
+    this.lastMoment = this.moment();
+    return true;
+  }
+  /** Keeps one student's plan under their own key and opens the next student's, or an empty one. */
+  setPlanAside(last: string, next: string) {
+    try {
+      const plan = localStorage.getItem(LIVE_KEY);
+      if (plan) localStorage.setItem(`${LIVE_KEY}-${last}`, plan);
+      localStorage.removeItem(LIVE_KEY);
+      const theirs = localStorage.getItem(`${LIVE_KEY}-${next}`);
+      if (theirs) localStorage.setItem(LIVE_KEY, theirs);
+    } catch {
+      /* A full browser: the new student still starts empty. */
+    }
+    this.state = emptyState();
+    this.runner = null;
+    this.completedRunner = null;
+    this.breakAssignments = {};
+    this.attempt = null;
+    this.report = null;
+    this.unplaced = [];
+    this.tonight = [];
+    this.decided = [];
+    this.announcements = [];
+    this.schoolClasses = [];
+    this.draft = this.newFlight();
+    this.screen = "homework";
+    this.restoreLive();
+    this.lastMoment = this.moment();
   }
   save() {
     this.keepChoices();
@@ -1100,33 +1305,12 @@ export class TalonApp extends LitElement {
     try {
       localStorage.setItem(
         this.live ? LIVE_KEY : "talon-sample-ui",
-        JSON.stringify({
-          version: 1,
-          ...(this.live
-            ? {
-                tonight: this.tonight,
-                decided: this.decided,
-                announcements: this.announcements,
-                schoolClasses: this.schoolClasses,
-                syncedAt: this.syncedAt,
-                undated: this.undated,
-              }
-            : {}),
-          state: this.state,
-          screen: this.screen,
-          draft: this.draft,
-          unplaced: this.unplaced,
-          runner: this.runner,
-          completedRunner: this.completedRunner,
-          breakAssignments: this.breakAssignments,
-          attempt: this.attempt,
-          quizIndex: this.quizIndex,
-          clock: this.clock.now().toISOString(),
-        }),
+        JSON.stringify(this.planData()),
       );
     } catch {
       this.message = "Changes are available in this tab, but could not be saved.";
     }
+    this.account.saved();
   }
   setScene(scene: Scene) {
     this.sceneVersion++;
@@ -1782,15 +1966,20 @@ export class TalonApp extends LitElement {
     }
   }
   render() {
-    return html`<div class="app" data-theme=${isNight(this.screen, this.panel) ? "night" : "day"}>
-      ${topBar(this)}${band(this)}
+    return html`<div
+      class="app"
+      data-theme=${isNight(this.screen, this.panel) ? "night" : "day"}
+      ?data-opening=${this.unveiling}
+    >
+      ${band(this)}
       <main>
         ${this.message ? html`<aside class="banner" role="status">${this.message}</aside>` : nothing}${this.error ? html`<p role="alert" class="warning">${this.error}</p>` : nothing}
-        ${this.panel === "connect" ? connectView(this) : this.panel === "settings" ? settingsView(this) : this.panel === "topics" ? topicsView(this) : this.panel === "report" ? reportView(this) : this.screenView()}
+        ${this.panel === "connect" ? connectView(this) : this.panel === "settings" ? settingsView(this) : this.panel === "topics" ? topicsView(this) : this.panel === "flock" ? flockView(this) : this.panel === "report" ? reportView(this) : this.screenView()}
         ${this.live || this.panel ? nothing : controlsView(this)}
       </main>
       ${bottomNav(this)} ${this.installing ? installView(this) : nothing}
       ${this.gettingExtension ? getExtensionView(this) : nothing} ${askToRecord(this)}
+      ${otherPlanView(this)}
     </div>`;
   }
   screenView() {

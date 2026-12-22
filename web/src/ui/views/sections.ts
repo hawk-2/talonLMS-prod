@@ -31,7 +31,7 @@ const lead = (label: string, heading: string, note: string) =>
   html`<div class="tab-lead">
     ${label ? html`<p class="lead-label">${label}</p>` : nothing}
     <h3>${heading}</h3>
-    <p class="lead-note">${note}</p>
+    ${note ? html`<p class="lead-note">${note}</p>` : nothing}
   </div>`;
 
 /** One star on its class's path. The path runs on to the topics above and below. */
@@ -58,14 +58,7 @@ function star(topic: Topic, i: number, count: number): TemplateResult {
 export function topicsView(app: TalonApp): TemplateResult {
   const { topics } = app.state;
   if (!topics.length)
-    return scene(
-      app,
-      lead(
-        "",
-        "No topics yet",
-        "Talon quizzes you when a Flight ends. The topics it asks about show up here as stars.",
-      ),
-    );
+    return scene(app, lead("", "No topics yet", "They show up after your first quiz."));
   const reviews = topics
     .flatMap((t) => reviewFor(t) ?? [])
     .toSorted((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
@@ -79,7 +72,7 @@ export function topicsView(app: TalonApp): TemplateResult {
             next.topic.name,
             `${next.topic.course}, ${next.minutes} minutes, ${due(app, next.dueAt)}`,
           )
-        : lead("", "Every star is lit", "You got each topic right twice in a row.")
+        : lead("", "Every star is lit", "")
     }
     ${[...new Set(topics.map((t) => t.course))].map((course) => {
       const own = topics.filter((t) => t.course === course);
@@ -138,14 +131,7 @@ export function reportView(app: TalonApp): TemplateResult {
     .toSorted((a, b) => Date.parse(b.confirmedAt!) - Date.parse(a.confirmedAt!))
     .slice(0, 7);
   if (!runner && !past.length)
-    return scene(
-      app,
-      lead(
-        "",
-        "No report yet",
-        "Finish a Flight and Talon compares the time you planned with the time you took.",
-      ),
-    );
+    return scene(app, lead("", "No report yet", "It shows up after your first Flight."));
   const tallest = Math.max(1, ...tonight.flatMap((r) => [r.planned, r.worked]));
   const height = (n: number) => `${(n / tallest) * 100}%`;
   return scene(
@@ -170,9 +156,7 @@ export function reportView(app: TalonApp): TemplateResult {
                   </div>`,
               )}
             </div>
-            <p class="skyline-key" aria-hidden="true">
-              The outline is what you planned. The color is what you've worked.
-            </p>
+            <p class="skyline-key" aria-hidden="true">Outline: planned. Color: worked.</p>
             <ul class="report-rows">
               ${tonight.map(
                 (r) =>

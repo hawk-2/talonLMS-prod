@@ -73,7 +73,7 @@ for (const width of [390, 1280]) {
     await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
     const finished = await gateway(page, CALLBACK);
     await page.goto(HOME);
-    await expect(page.getByText(/Your browser encrypts your password/)).toBeVisible();
+    await expect(page.getByText(/Talon's servers can't read your password/)).toBeVisible();
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(wide).toBeLessThanOrEqual(width);
     const opened = page.waitForEvent("popup");
@@ -218,4 +218,27 @@ test.describe("with a hostile relay", () => {
     expect(seen.dialled).toBeGreaterThan(0);
     expect(seen.got).toBe("");
   });
+});
+
+test("manual linking inside a cross-origin frame without popups", async ({ page }) => {
+  const url = "https://school.example/login";
+  const finished = await gateway(page, url);
+  await page.goto("http://127.0.0.1:4173/");
+  await page.setContent(
+    `<iframe sandbox="allow-scripts allow-same-origin allow-forms" src="${HOME}"></iframe>`,
+  );
+  const frame = page.frameLocator("iframe");
+  await frame.getByLabel("School username or email").fill("student");
+  await frame.getByText("Copy sign-in link instead").click();
+  await expect(frame.getByLabel("Sign-in URL")).toHaveValue(url);
+  const input = frame.getByLabel("Blackbaud callback URL");
+  await input.fill("https://wrong.example/?code=c&state=s");
+  await frame.getByText("Finish sign-in").click();
+  await expect(frame.getByText(/Paste the full Blackbaud/)).toBeVisible();
+  expect(finished).toEqual([]);
+  await input.fill(CALLBACK);
+  await frame.getByText("Finish sign-in").click();
+  await frame.getByRole("button", { name: "Continue to homework" }).click();
+  expect(finished).toEqual([{ attempt: "a1", callback: CALLBACK }]);
+  await expect(frame.getByRole("checkbox", { name: "Chemistry" })).toBeVisible();
 });

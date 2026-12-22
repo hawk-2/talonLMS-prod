@@ -110,38 +110,31 @@ export const connectStyles = css`
     background: none;
     text-decoration: underline;
   }
+  /* The talon, drawn like the app's icon. */
   .settings-button {
     display: flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
-    margin: 0 -10px 0 0;
+    width: 46px;
+    height: 46px;
+    margin: 0;
     padding: 0;
-    color: var(--night-muted);
-    background: none;
+    color: var(--gold);
+    background: var(--night-bg);
     border: 0;
+    border-radius: 13px;
   }
-  @media (hover: hover) {
-    .settings-button:hover {
-      color: var(--night-text);
-    }
+  .app[data-theme="night"] .settings-button {
+    background: var(--night-raised);
   }
   .settings-button[aria-pressed="true"] {
-    color: var(--gold);
-  }
-  .topbar .who + .settings-button {
-    margin-left: -52px;
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
   }
   @media (max-width: 899.98px) {
     .connect {
       grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  @media (max-width: 699.98px) {
-    .topbar .who + .settings-button {
-      margin-left: 0;
     }
   }
 `;

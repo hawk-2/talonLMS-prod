@@ -1,0 +1,203 @@
+// What the site can ask of the student store. A school session says who is asking.
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import {
+  createHandler,
+  limiter,
+  type GatewayHandler,
+  type Reply,
+  type RequestContext,
+} from "@hawk2/rook";
+import type { FlockEntry, LogRow, Store } from "./store.ts";
+
+/** The student a session belongs to, or null when it's no longer good. Throws if the school can't be reached. */
+export type Identify = (session: string) => Promise<string | null>;
+
+const REMEMBER_MS = 10 * 60_000;
+const MAX_REMEMBERED = 2000;
+
+/** Asks the school server, scrambles the answer, and remembers it for ten minutes under a hash of the session. */
+export function schoolIdentity(
+  school: string,
+  secret: string,
+  ask: typeof fetch = fetch,
+  now = Date.now,
+): Identify {
+  const known = new Map<string, { student: string; until: number }>();
+  return async (session) => {
+    const key = createHash("sha256").update(session).digest("hex");
+    const hit = known.get(key);
+    if (hit && hit.until > now()) return hit.student;
+    known.delete(key);
+    const reply = await ask(`${school}/api/student-id`, {
+      headers: { "x-talon-blackbaud-session": session },
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (reply.status === 401) return null;
+    if (!reply.ok) throw new Error("The school server didn't answer.");
+    const { student } = (await reply.json()) as { student?: unknown };
+    if (typeof student !== "string" || !student) throw new Error("No student in the reply.");
+    const scrambled = createHmac("sha256", secret).update(student).digest("hex");
+    if (known.size >= MAX_REMEMBERED) known.delete(known.keys().next().value!);
+    known.set(key, { student: scrambled, until: now() + REMEMBER_MS });
+    return scrambled;
+  };
+}
+
+const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
+const count = (v: unknown, max: number): v is number =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max;
+const isRow = (v: unknown): v is LogRow => {
+  const r = v as LogRow | null;
+  return (
+    !!r &&
+    count(r.seq, 1e9) &&
+    text(r.at, 40) &&
+    text(r.what, 80) &&
+    text(r.work, 400) &&
+    text(r.detail, 4000)
+  );
+};
+/** Letters, digits, spaces and simple marks, so a name can't hide or imitate another with odd characters. */
+const NAME = /^[\p{L}\p{N}][\p{L}\p{N} .'_-]{0,18}[\p{L}\p{N}.]$/u;
+
+function flockEntry(v: unknown): FlockEntry | string {
+  const e = v as Record<string, unknown> | null;
+  const name =
+    typeof e?.name === "string" ? e.name.normalize("NFKC").trim().replace(/ +/g, " ") : "";
+  if (!NAME.test(name)) return "Use 2 to 20 letters or numbers for your Flock name.";
+  if (
+    typeof e?.shown !== "boolean" ||
+    !count(e.done, 100) ||
+    !count(e.planned, 100) ||
+    (e.state !== undefined && e.state !== "flying" && e.state !== "landed") ||
+    (e.rating !== undefined && !count(e.rating, 10_000)) ||
+    (e.look !== undefined && !(typeof e.look === "string" && /^[a-z]{3,12}$/.test(e.look)))
+  )
+    return "Talon sent something Flock couldn't read.";
+  return {
+    name,
+    shown: e.shown,
+    state: e.state,
+    done: e.done,
+    planned: e.planned,
+    rating: e.rating as number | undefined,
+    look: e.look as string | undefined,
+  };
+}
+
+const bad = (error = "invalid"): Reply => ({ status: 400, body: { error } });
+const parse = (body = ""): unknown => {
+  try {
+    return JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+};
+
+export interface StudentsOptions {
+  store: Store;
+  identify: Identify;
+  origins: readonly string[];
+  now?: () => number;
+}
+
+export function studentsHandler({
+  store,
+  identify,
+  origins,
+  now = Date.now,
+}: StudentsOptions): GatewayHandler {
+  const everyone = limiter({ max: 3000, windowMs: 60_000, now });
+  const each = new Map<string, () => boolean>();
+  const mayAsk = (student: string) => {
+    if (each.size > 5000) each.clear();
+    let mine = each.get(student);
+    if (!mine) each.set(student, (mine = limiter({ max: 90, windowMs: 60_000, now })));
+    return mine();
+  };
+  const signedIn =
+    (run: (student: string, c: RequestContext) => Reply) =>
+    async (c: RequestContext): Promise<Reply> => {
+      const student = c.session ? await identify(c.session) : null;
+      if (!student) return { status: 401, body: { error: "Link your school first." } };
+      if (!mayAsk(student)) return { status: 429, body: { error: "Too many requests." } };
+      return run(student, c);
+    };
+  const route = (
+    method: string,
+    path: string,
+    handler: (c: RequestContext) => Promise<Reply>,
+    bodyLimit?: number,
+  ) => ({ method, path, handler, bodyLimit, public: true, limiter: () => everyone() });
+
+  return createHandler({
+    // Hosted mode without a token of its own: every route checks the school session instead.
+    teamToken: randomUUID(),
+    webOrigins: origins,
+    sessionHeader: "x-talon-blackbaud-session",
+    healthCheck: true,
+    now,
+    routes: [
+      route(
+        "POST",
+        "/students/log",
+        signedIn((student, c) => {
+          const v = parse(c.body) as { device?: unknown; rows?: unknown } | undefined;
+          if (!text(v?.device, 40) || !v.device || !Array.isArray(v.rows) || v.rows.length > 500)
+            return bad();
+          if (!v.rows.every(isRow)) return bad();
+          return store.addLog(student, v.device, v.rows)
+            ? { status: 200, body: { ok: true } }
+            : { status: 507, body: { error: "This log is full." } };
+        }),
+        1024 * 1024,
+      ),
+      route(
+        "DELETE",
+        "/students/log",
+        signedIn((student) => (store.deleteLog(student), { status: 200, body: { ok: true } })),
+      ),
+      route(
+        "GET",
+        "/students/plan",
+        signedIn((student) => ({
+          status: 200,
+          body: { owner: student, ...(store.readPlan(student) ?? { revision: 0, data: null }) },
+        })),
+      ),
+      route(
+        "PUT",
+        "/students/plan",
+        signedIn((student, c) => {
+          const v = parse(c.body) as
+            { base?: unknown; data?: unknown; owner?: unknown } | undefined;
+          if (!count(v?.base, 1e9) || !v.data || typeof v.data !== "object") return bad();
+          // The plan on this device was made by someone else.
+          if (v.owner !== student) return { status: 403, body: { error: "not yours" } };
+          const result = store.savePlan(student, v.base, v.data);
+          return result.saved
+            ? { status: 200, body: { owner: student, revision: result.revision } }
+            : { status: 409, body: { owner: student, ...result.plan } };
+        }),
+        2 * 1024 * 1024,
+      ),
+      route("GET", "/students/flock", async (c) => {
+        const student = c.session ? await identify(c.session).catch(() => null) : null;
+        return { status: 200, body: store.readFlock(student ?? undefined) };
+      }),
+      route(
+        "PUT",
+        "/students/flock",
+        signedIn((student, c) => {
+          const entry = flockEntry(parse(c.body));
+          if (typeof entry === "string") return bad(entry);
+          return store.setFlock(student, entry)
+            ? { status: 200, body: store.readFlock(student) }
+            : { status: 409, body: { error: "Someone already has that name. Pick another." } };
+        }),
+        4096,
+      ),
+    ],
+  });
+}

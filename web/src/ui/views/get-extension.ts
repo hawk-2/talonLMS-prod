@@ -47,12 +47,9 @@ export function extensionSettings(app: TalonApp): TemplateResult | typeof nothin
     ${
       app.extensionLinked
         ? html`<p class="note">
-            <b>Connected.</b> Click Talon's toolbar icon to change your sites.
+            <b>Connected</b>
           </p>`
-        : html`<p class="note">
-              When you drift to a site like YouTube during a block, it offers to move your evening.
-            </p>
-            <button @click=${() => (app.gettingExtension = true)}>Get the extension</button>`
+        : html`<button @click=${() => (app.gettingExtension = true)}>Get the extension</button>`
     }`;
 }
 
@@ -76,10 +73,7 @@ export function getExtensionView(app: TalonApp): TemplateResult {
           </li>`,
       )}
     </ol>
-    <p class="install-note">
-      Works in Chrome, Edge, Brave, Vivaldi and Opera. Keep the folder, because deleting it removes
-      the extension.
-    </p>
+    <p class="install-note">Keep the folder. Deleting it removes the extension.</p>
     <button class="primary" @click=${close}>Got it</button>
   </dialog>`;
 }

@@ -1,5 +1,5 @@
 // Starts the model service. MODEL_KEY is the provider key; AI_ORIGINS lists the sites that use it.
-import { createGatewayServer } from "@hawk/gateway-kit";
+import { createGatewayServer } from "@hawk2/rook";
 import { createRater, DEFAULT_ESTIMATE_MODEL } from "../estimates/rate.ts";
 import { createQuestionGenerator, DEFAULT_QUIZ_MODEL } from "../quiz/generate.ts";
 import { createProposer } from "../test-dates/propose.ts";

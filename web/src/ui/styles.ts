@@ -5,155 +5,12 @@ import { css } from "lit";
  * Fonts are declared once in index.html (shadow DOM cannot declare them).
  */
 export const styles = css`
-  :host {
-    /* Night */
-    --night-bg: #0b1428;
-    --night-surface: #121d38;
-    --night-raised: #1a2848;
-    --night-divider: #2a3960;
-    --night-text: #f5efe3;
-    --night-muted: #aebad4;
-    --night-outline: #4f669c;
-    /* Day, "Blue Wash" */
-    --page: #fcfdff;
-    --band: #dce6fa;
-    --ink: #202b3b;
-    --ink-muted: #4b5970;
-    --line: #e3e8f0;
-    --fixed: #eef2f7;
-    /* Accent and warning */
-    --gold: #f2bd6b;
-    --on-gold: #1a1830;
-    --gold-pressed: #d9a253;
-    --ember: #f08a5d;
-    --ember-card: #fae8df;
-    --ember-ink: #a64d1f;
-    /* Class colors, assigned per course in a stable order */
-    --class-teal: #cdebea;
-    --class-blue: #d1dafb;
-    --class-green: #dde8d1;
-    --class-light-blue: #e8f5f9;
-    --class-lavender: #e3e2f6;
-    /* Type */
-    --font-display: "Krona One", "Figtree", system-ui, sans-serif;
-    --font-body: "Figtree", system-ui, sans-serif;
-    --title-size: 54px;
-    --title-size-long: 40px;
-    --heading-size: 24px;
-    --body-size: 18px;
-    --quiz-question-size: 36px;
-    --quiz-answer-size: 20px;
-    --timer-size: 96px;
-    /* Shape and layout */
-    --radius: 10px;
-    --focus-width: 3px;
-    --safe-top: env(safe-area-inset-top, 0px);
-    /* The home bar needs less room than iOS sets aside. */
-    --safe-bottom: max(0px, env(safe-area-inset-bottom, 0px) - 14px);
-    --topbar-height: calc(64px + var(--safe-top));
-    --band-height: 94px;
-    --action-bar-height: 80px;
-    --bottom-nav-height: 0px;
-    --gutter: max(48px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-    --content-width: 1184px;
-    display: block;
-    font-family: var(--font-body);
-    font-size: var(--body-size);
-    min-height: 100vh;
-    min-height: 100dvh;
-  }
-  @media (max-width: 699.98px) {
-    :host {
-      --title-size: 34px;
-      --title-size-long: 23px;
-      --heading-size: 17px;
-      --body-size: 16px;
-      --quiz-question-size: 24px;
-      --quiz-answer-size: 17px;
-      --timer-size: 72px;
-      --topbar-height: calc(60px + var(--safe-top));
-      --band-height: 70px;
-      --action-bar-height: 69px;
-      --bottom-nav-height: calc(70px + var(--safe-bottom));
-      --gutter: 18px;
-    }
-  }
-
-  /* An installed iPhone app starts below the clock, but iOS blurs the first few pixels. */
-  @supports (-webkit-touch-callout: none) {
-    @media (display-mode: standalone) {
-      :host {
-        --safe-top: calc(env(safe-area-inset-top, 0px) + 14px);
-      }
-    }
-  }
-
-  /* Theme aliases. The day theme is the default. */
-  .app {
-    --bg: var(--page);
-    --fg: var(--ink);
-    --fg-muted: var(--ink-muted);
-    --rule: var(--line);
-    --card: var(--fixed);
-    --btn-bg: var(--page);
-    --btn-border: var(--line);
-    --field-bg: var(--page);
-    --field-border: var(--line);
-    --title-color: var(--ink);
-    --band-bg: var(--band);
-    display: flex;
-    flex-direction: column;
-    min-height: 100vh;
-    min-height: 100dvh;
-    box-sizing: border-box;
-    background: var(--bg);
-    color: var(--fg);
-    font-family: var(--font-body);
-    font-size: var(--body-size);
-    line-height: 1.45;
-  }
-  .app[data-theme="night"] {
-    --bg: var(--night-bg);
-    --fg: var(--night-text);
-    --fg-muted: var(--night-muted);
-    --rule: var(--night-divider);
-    --card: var(--night-surface);
-    --btn-bg: var(--night-surface);
-    --btn-border: var(--night-outline);
-    --field-bg: var(--night-surface);
-    --field-border: var(--night-outline);
-    --title-color: var(--night-text);
-    --band-bg: transparent;
-  }
-
-  /* Top bar */
-  .topbar {
-    display: flex;
-    align-items: center;
-    gap: 64px;
-    box-sizing: border-box;
-    height: var(--topbar-height);
-    /* An installed app can draw under the phone's clock. */
-    padding-top: var(--safe-top);
-    padding-inline: max(var(--gutter), calc((100% - var(--content-width)) / 2));
-    background: var(--night-bg);
-    color: var(--night-muted);
-    flex: none;
-  }
-  .topbar > .top-nav + .settings-button {
-    margin-left: auto;
-  }
-  .wordmark {
-    margin: 0;
-    font: 400 28px/1 var(--font-display);
-    color: var(--gold);
-    text-transform: lowercase;
-  }
+  /* Tabs */
   .who {
-    margin: 0 0 0 auto;
+    margin: 0;
     font-size: 13px;
     font-weight: 600;
-    color: var(--night-muted);
+    color: var(--fg-muted);
     overflow-wrap: anywhere;
     text-align: right;
   }
@@ -164,7 +21,16 @@ export const styles = css`
     padding: 0;
   }
   .top-nav ul {
-    gap: 56px;
+    gap: 28px;
+  }
+  .band .nav-item,
+  .band .nav-item:hover:not(:disabled) {
+    color: var(--fg-muted);
+  }
+  .band .nav-item[aria-current="page"] {
+    color: var(--fg);
+    box-shadow: inset 0 -3px var(--gold);
+    border-radius: 0;
   }
   .nav-item {
     display: flex;
@@ -190,17 +56,21 @@ export const styles = css`
     flex: none;
   }
 
-  /* Header band */
+  /* Title row */
   .band {
     display: flex;
     align-items: center;
+    gap: 32px;
     box-sizing: border-box;
     min-height: var(--band-height);
-    padding: 8px max(var(--gutter), calc((100% - var(--content-width)) / 2));
+    padding: calc(8px + var(--safe-top)) max(var(--gutter), calc((100% - var(--content-width)) / 2))
+      8px;
     background: var(--band-bg);
     flex: none;
   }
   .page-title {
+    flex: 1;
+    min-width: 0;
     margin: 0;
     font: 400 var(--title-size) / 1.1 var(--font-display);
     color: var(--title-color);
@@ -214,6 +84,43 @@ export const styles = css`
     .page-title.xlong {
       font-size: var(--title-size-long);
     }
+  }
+
+  @media (max-width: 349.98px) {
+    .page-title {
+      font-size: var(--title-size-long);
+    }
+  }
+  /* Hallmark · component: header hawk · genre: atmospheric · theme: Talon's night tokens */
+  .band.with-hawk {
+    position: relative;
+    isolation: isolate;
+    align-items: flex-start;
+    height: calc(216px + var(--safe-top));
+    overflow: hidden;
+    background: var(--night-bg);
+    --title-color: var(--night-text);
+    --fg: var(--night-text);
+    --fg-muted: var(--night-muted);
+  }
+  .band.with-hawk .sky-backdrop {
+    position: absolute;
+  }
+  .band.with-hawk .city,
+  .band.with-hawk .disc {
+    display: none;
+  }
+  .band talon-hawk {
+    position: absolute;
+    top: calc(66px + var(--safe-top));
+    left: 50%;
+    width: 160px;
+    height: 160px;
+    margin-left: -80px;
+    pointer-events: none;
+  }
+  .app[data-opening] talon-hawk {
+    visibility: hidden;
   }
 
   /* Content */
@@ -256,19 +163,6 @@ export const styles = css`
     font-weight: 600;
     color: var(--fg-muted);
   }
-  input,
-  select {
-    box-sizing: border-box;
-    display: block;
-    max-width: 100%;
-    margin-top: 6px;
-    padding: 12px 14px;
-    font: 500 16px var(--font-body);
-    color: var(--fg);
-    background: var(--field-bg);
-    border: 1px solid var(--field-border);
-    border-radius: var(--radius);
-  }
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -276,37 +170,14 @@ export const styles = css`
   }
 
   /* Buttons: secondary by default, gold for the one primary action */
-  button {
-    box-sizing: border-box;
-    max-width: 100%;
-    margin: 4px 4px 4px 0;
-    padding: 12px 18px;
-    font: 600 16px/1.2 var(--font-body);
-    color: var(--fg);
-    background: var(--btn-bg);
-    border: 1px solid var(--btn-border);
-    border-radius: var(--radius);
-    cursor: pointer;
-  }
   button.primary {
     color: var(--on-gold);
     background: var(--gold);
     border-color: var(--gold);
   }
-  button.primary:active {
-    background: var(--gold-pressed);
-    border-color: var(--gold-pressed);
-  }
   button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-  button:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  summary:focus-visible {
-    outline: var(--focus-width) solid var(--gold);
-    outline-offset: 2px;
   }
   @media (prefers-reduced-motion: no-preference) {
     button {
@@ -366,14 +237,12 @@ export const styles = css`
     .top-nav {
       display: none;
     }
-    .topbar {
+    .band {
       gap: 12px;
-    }
-    .wordmark {
-      font-size: 26px;
     }
     .who {
       font-size: 12px;
+      max-width: 52px;
     }
     .bottom-nav {
       position: fixed;
@@ -394,7 +263,7 @@ export const styles = css`
       content: "";
       position: absolute;
       inset: 6px auto 6px 8px;
-      width: calc(100% / 3 - 16px);
+      width: calc(100% / 4 - 16px);
       background: var(--night-raised);
       border-radius: 16px;
       transform: translateX(calc(var(--tab) * (100% + 16px)));

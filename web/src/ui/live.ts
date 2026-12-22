@@ -1,4 +1,4 @@
-import type { AssignmentContent } from "@hawk/lms-client";
+import type { AssignmentContent } from "@hawk2/osprey";
 import type { SchoolHomework } from "../core/live/index.ts";
 import type { GenerateQuestions } from "../core/learning/index.ts";
 import type { Candidate, Proposer } from "../core/test-dates/index.ts";
@@ -10,7 +10,7 @@ export interface AccountStatus {
   /** False when this copy of Talon hasn't been set up for it. */
   ready: boolean;
   linked: boolean;
-  signIn: { state: "idle" | "waiting" | "finishing" | "failed"; message?: string };
+  signIn: { state: "idle" | "waiting" | "finishing" | "failed"; message?: string; url?: string };
 }
 /** What can be linked, from the helper on this computer or the hosted copy of Talon. */
 export interface HelperStatus {
@@ -122,9 +122,10 @@ async function change(path: string, body: object): Promise<HelperStatus> {
     typeof error === "string" ? error : "Too many tries. Wait a minute, then try again.",
   );
 }
-export const signIn = (account: AccountId, username = "") =>
+export const pasteCallback = (url: string) => hosted!.paste(url);
+export const signIn = (account: AccountId, username = "", manual = false) =>
   hosted
-    ? hosted.link(username)
+    ? hosted.link(username, manual)
     : change("/live/sign-in", { account, ...(username ? { username } : {}) });
 export const signOut = (account: AccountId) =>
   hosted ? hosted.unlink() : change("/live/sign-out", { account });

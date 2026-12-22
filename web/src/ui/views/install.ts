@@ -45,8 +45,8 @@ export function installView(app: TalonApp): TemplateResult {
   const why = !steps
     ? "It opens from your Home screen, full screen."
     : app.linkedAccounts.length
-      ? "The app keeps its own sign-in and plans, so you'll link your school there once more."
-      : "Then you only sign in once, inside the app.";
+      ? "You'll link your school once more, in the app."
+      : "Then you only sign in once.";
   return html`<dialog
     class="install"
     aria-labelledby="install-title"
@@ -68,7 +68,7 @@ export function installView(app: TalonApp): TemplateResult {
                   </li>`,
               )}
             </ol>
-            ${steps ? html`<p class="install-note">These are Safari's buttons, at the bottom of the screen.</p>` : nothing}
+            ${steps ? html`<p class="install-note">Safari's buttons are at the bottom of the screen.</p>` : nothing}
             <button class="primary" @click=${app.closeInstall}>Got it</button>`
         : html`<img src="/icons/icon-192.png" alt="" width="96" height="96" />
             <button class="primary" @click=${app.install}>Install</button>

@@ -6,3 +6,7 @@ test-results/
 briefs/
 .env*
 recordings/
+
+server/deploy/corvus-src/
+server/deploy/.corvus-src.*/
+.vercel/

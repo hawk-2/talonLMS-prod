@@ -14,7 +14,7 @@ function school(app: TalonApp): TemplateResult | typeof nothing {
   const names = app.linkedAccounts.map((a) => a.name).join(" and ");
   if (!names)
     return html`<div class="school-line">
-      <p>No school is linked, so add your work below.</p>
+      <p>No school linked.</p>
       <button @click=${app.openConnect}>Link a school</button>
     </div>`;
   return html`<div class="school-line">
@@ -61,22 +61,21 @@ export function homeworkView(app: TalonApp): TemplateResult {
     ${school(app)}
     ${
       work.length
-        ? html`<h3 class="section-title">Pick what you'll work on tonight</h3>
-            <ul class="work-list">
-              <li class="work-row">
-                <label>
-                  <input
-                    type="checkbox"
-                    .checked=${chosen === work.length}
-                    .indeterminate=${chosen > 0 && chosen < work.length}
-                    @change=${(e: Event) => app.chooseAll((e.target as HTMLInputElement).checked)}
-                  />
-                  <span class="work-text"><strong>Select all (${work.length})</strong></span>
-                </label>
-              </li>
-              ${work.map((a) => row(app, a, now))}
-            </ul>`
-        : html`<p class="note">Nothing to do yet. Homework you add or import shows up here.</p>`
+        ? html`<ul class="work-list" aria-label="Pick what you'll work on tonight">
+            <li class="work-row">
+              <label>
+                <input
+                  type="checkbox"
+                  .checked=${chosen === work.length}
+                  .indeterminate=${chosen > 0 && chosen < work.length}
+                  @change=${(e: Event) => app.chooseAll((e.target as HTMLInputElement).checked)}
+                />
+                <span class="work-text"><strong>Select all (${work.length})</strong></span>
+              </label>
+            </li>
+            ${work.map((a) => row(app, a, now))}
+          </ul>`
+        : html`<p class="note">Nothing to do yet.</p>`
     }
     <details class="card" ?open=${!work.length && !app.linkedAccounts.length}>
       <summary>Add other work</summary>

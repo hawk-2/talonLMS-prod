@@ -31,7 +31,7 @@ function row(app: TalonApp, a: Assignment, i: number): TemplateResult {
           changed
             ? html`<span class="time-note">Talon said ${talon.shownMinutes}</span>`
             : talon.rough
-              ? html`<span class="time-note">rough estimate</span>`
+              ? html`<span class="time-note">rough</span>`
               : nothing
         }</span
       >
@@ -82,7 +82,6 @@ const text = (a: Assignment) =>
 export function estimatesView(app: TalonApp): TemplateResult {
   const ready = app.work.every((a) => app.minutesFor(a.id) !== undefined);
   return html`<section class="estimate">
-    <p class="note">These are Talon's estimates. Press one to change it.</p>
     <ul class="time-list">
       ${app.work.map((a, i) => row(app, a, i))}
     </ul>

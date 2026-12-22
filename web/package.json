@@ -8,8 +8,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@hawk/lms-client": "workspace:*",
-    "@hawk/scheduler": "workspace:*",
+    "@hawk2/osprey": "workspace:*",
+    "@hawk2/weaver": "workspace:*",
     "@mercuryworkshop/epoxy-transport": "3.0.2",
     "@mercuryworkshop/scramjet": "2.1.0",
     "@mercuryworkshop/scramjet-controller": "0.1.0",

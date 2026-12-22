@@ -6,8 +6,8 @@
     "./rating.ts": "./estimates/rating.ts"
   },
   "dependencies": {
-    "@hawk/ai-call": "workspace:*",
-    "@hawk/gateway-kit": "workspace:*",
-    "@hawk/lms-client": "workspace:*"
+    "@hawk2/myna": "workspace:*",
+    "@hawk2/rook": "workspace:*",
+    "@hawk2/osprey": "workspace:*"
   }
 }

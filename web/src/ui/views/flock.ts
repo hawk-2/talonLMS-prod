@@ -1,0 +1,249 @@
+import { html, nothing, svg, type TemplateResult } from "lit";
+import { repeat } from "lit/directives/repeat.js";
+import type { TalonApp } from "../main.ts";
+import type { Bird, Flock } from "../account.ts";
+import { LOOKS, picture } from "../hawk/looks.ts";
+import { nightBackdrop } from "../scene/backdrop.ts";
+
+const FIRST = ["Quiet", "Bright", "Early", "Steady", "Silver", "Little", "Brave", "Northern"];
+const SECOND = ["Heron", "Kestrel", "Swift", "Owl", "Finch", "Osprey", "Wren", "Plover"];
+const pick = (from: string[]) => from[Math.floor(Math.random() * from.length)]!;
+/** Offered so nobody shares their real name by accident. The number makes a clash unlikely. */
+const suggested = `${pick(FIRST)} ${pick(SECOND)} ${10 + Math.floor(Math.random() * 90)}`;
+
+const ROOM = 52;
+const COLUMNS = 3;
+/** Where each bird flies, in pixels above the rooftops. A bird never flies below one that's done less. */
+export function formation(heights: readonly number[]): {
+  sky: number;
+  spots: { column: number; up: number }[];
+} {
+  const rows = Math.ceil(heights.length / COLUMNS);
+  const sky = Math.max(300, rows * ROOM + 40);
+  const top = sky - ROOM;
+  const order = heights.map((_, i) => i).sort((a, b) => heights[a]! - heights[b]!);
+  const spots = heights.map(() => ({ column: 0, up: 0 }));
+  order.forEach((bird, rank) => {
+    const under = rank >= COLUMNS ? spots[order[rank - COLUMNS]!]!.up + ROOM : 0;
+    const above = Math.floor((order.length - 1 - rank) / COLUMNS);
+    const wanted = Math.max(under, heights[bird]! * top);
+    spots[bird] = { column: rank % COLUMNS, up: Math.min(wanted, top - above * ROOM) };
+  });
+  return { sky, spots };
+}
+
+const hawk = (look: unknown) =>
+  html`<img class="bird" src=${picture(look)} alt="" width="78" height="46" />`;
+const rooftops = svg`<svg class="rooftops" aria-hidden="true" focusable="false"><defs><pattern id="roofs" width="390" height="60" patternUnits="userSpaceOnUse"><path d="M0 60V28h40v6h26V16h34v12h44v-8h30v14h40V10h30v20h36v-8h30v12h34V18h26v10h20v32z"></path></pattern></defs><rect width="100%" height="60" fill="url(#roofs)"></rect></svg>`;
+
+const sample = (you: number, look: string): Flock => ({
+  you: { name: "Sample student", shown: true },
+  birds: [
+    { name: "Night Owl", look: "snow", state: "flying", height: 0.75, you: false },
+    { name: "Quiet Heron", look: "lagoon", state: "flying", height: 0.5, you: false },
+    { name: "Sample student", look, state: "flying", height: you, you: true },
+    { name: "Paper Kite", look: "violet", state: "flying", height: 0.2, you: false },
+    { name: "Swift", look: "golden", state: "landed", height: 1, rating: 1375, you: false },
+    { name: "Juniper", look: "rose", state: "landed", height: 1, rating: 1280, you: false },
+  ],
+});
+
+const percent = (b: Bird) => `${Math.round(b.height * 100)}% of the plan done`;
+
+function join(app: TalonApp, flock: Flock): TemplateResult {
+  if (!app.account.usable)
+    return html`<p class="join-note">Link your school in Settings to join.</p>`;
+  return html`<form
+    class="join"
+    @submit=${async (e: SubmitEvent) => {
+      e.preventDefault();
+      const name = String(new FormData(e.target as HTMLFormElement).get("name") ?? "");
+      app.flockProblem = await app.account.setFlock(name, true);
+    }}
+  >
+    <h4>Join the Flock</h4>
+    <label for="flock-name">Your Flock name</label>
+    <input
+      id="flock-name"
+      name="name"
+      maxlength="20"
+      autocomplete="off"
+      required
+      .defaultValue=${flock.you?.name ?? suggested}
+      aria-describedby="flock-sees"
+    />
+    <p id="flock-sees" class="join-note">
+      Others see this name, your hawk, your progress and your rating. Never your real name, school
+      or homework.
+    </p>
+    ${app.flockProblem ? html`<p role="alert" class="join-problem">${app.flockProblem}</p>` : nothing}
+    <button class="primary">Join</button>
+  </form>`;
+}
+
+/** The Flock tab: who's working tonight, and how far along they are. */
+export function flockView(app: TalonApp): TemplateResult {
+  const mine = app.runner?.flight.blocks ?? [];
+  const flock = app.live
+    ? app.flock
+    : sample(
+        mine.length ? mine.filter((b) => b.state === "done").length / mine.length : 0.35,
+        app.look,
+      );
+  const birds = flock?.birds ?? [];
+  const flying = birds.filter((b) => b.state === "flying");
+  const landed = birds.filter((b) => b.state === "landed");
+  const { sky, spots } = formation(flying.map((b) => b.height));
+  const alone = flying.length === 1 && flying[0]!.you && !landed.length;
+  const heading = !flock
+    ? app.flockError
+      ? "No Flock right now"
+      : "Looking for the Flock"
+    : alone
+      ? "You're the first one up tonight"
+      : birds.length
+        ? [
+            flying.length ? `${flying.length} flying` : "",
+            landed.length ? `${landed.length} landed` : "",
+          ]
+            .filter(Boolean)
+            .join(", ")
+        : "Nobody's up yet";
+  return html`<section class="night-scene tab-scene flock-scene">
+    ${nightBackdrop(app.clock.now())}
+    <div class="tab-body">
+      <div class="tab-lead">
+        ${app.live ? nothing : html`<p class="lead-label">Sample data</p>`}
+        <h3 aria-live="polite">${heading}</h3>
+        ${app.flockError ? html`<p class="lead-note">${app.flockError}</p>` : nothing}
+      </div>
+      ${
+        flying.length
+          ? html`<div class="flock-sky">
+              <ul style=${`height:${sky}px`} aria-label="Flying">
+                ${repeat(
+                  flying,
+                  (b) => b.name,
+                  (b, i) =>
+                    html`<li
+                      class=${b.you ? "you" : ""}
+                      style=${`left:${(spots[i]!.column * 100) / COLUMNS}%;transform:translateY(${-spots[i]!.up}px)`}
+                    >
+                      ${hawk(b.you ? app.look : b.look)}<span class="name"
+                        >${b.you ? "You" : b.name}</span
+                      >
+                      <span class="sr-only">${percent(b)}</span>
+                    </li>`,
+                )}
+              </ul>
+              ${rooftops}
+            </div>`
+          : nothing
+      }
+      ${
+        landed.length
+          ? html`<h4>Landed</h4>
+              <ul class="landed-rows">
+                ${landed.map(
+                  (b) =>
+                    html`<li class=${b.you ? "you" : ""}>
+                      ${hawk(b.you ? app.look : b.look)}
+                      <span class="name">${b.you ? "You" : b.name}</span>
+                      <span class="amount">${b.rating ?? "Flight done"}</span>
+                    </li>`,
+                )}
+              </ul>`
+          : nothing
+      }
+      ${flock && !flock.you?.shown ? join(app, flock) : nothing}
+      ${
+        app.runner
+          ? html`<button
+              class="${flock?.you?.shown ? "primary" : ""} back-to-flight"
+              @click=${app.closePanel}
+            >
+              Back to my Flight
+            </button>`
+          : nothing
+      }
+    </div>
+  </section>`;
+}
+
+/** Eight hawks to tap. The pick shows in Flock, in the header and during a Flight. */
+export function hawkPicker(app: TalonApp): TemplateResult {
+  return html`<fieldset class="hawk-picker">
+    <legend>Your hawk</legend>
+    ${LOOKS.map(
+      ([id, name]) =>
+        html`<label title=${name}
+          ><input
+            type="radio"
+            name="hawk"
+            aria-label=${name}
+            .checked=${app.look === id}
+            @change=${() => app.setLook(id)} /><img
+            src=${picture(id)}
+            alt=""
+            width="78"
+            height="46"
+        /></label>`,
+    )}
+  </fieldset>`;
+}
+
+export function flockSettings(app: TalonApp): TemplateResult | typeof nothing {
+  const you = app.flock?.you;
+  if (!app.account.usable || !you) return nothing;
+  return html`<h2>Flock</h2>
+    <label class="flock-switch"
+      ><input
+        type="checkbox"
+        .checked=${you.shown}
+        @change=${async (e: Event) => {
+          const box = e.target as HTMLInputElement;
+          app.flockProblem = await app.account.setFlock(you.name, box.checked);
+          box.checked = app.flock?.you?.shown ?? false;
+        }}
+      /><span>Show me in Flock as ${you.name}</span></label
+    >
+    <form
+      class="flock-rename"
+      @submit=${async (e: SubmitEvent) => {
+        e.preventDefault();
+        const name = String(new FormData(e.target as HTMLFormElement).get("name") ?? "");
+        app.flockProblem = await app.account.setFlock(name, app.flock?.you?.shown ?? false);
+      }}
+    >
+      <label for="flock-rename">Flock name</label>
+      <input
+        id="flock-rename"
+        name="name"
+        maxlength="20"
+        autocomplete="off"
+        required
+        .defaultValue=${you.name}
+      />
+      <button>Save name</button>
+    </form>
+    ${app.flockProblem ? html`<p role="alert" class="warning">${app.flockProblem}</p>` : nothing}`;
+}
+
+/** Shown when this device and another both changed the plan while apart. */
+export function otherPlanView(app: TalonApp): TemplateResult | typeof nothing {
+  if (!app.otherPlan) return nothing;
+  return html`<dialog
+    class="install other-plan"
+    aria-labelledby="other-plan-title"
+    @cancel=${(e: Event) => e.preventDefault()}
+  >
+    <h2 id="other-plan-title">Which plan do you want to keep?</h2>
+    <p class="install-note">
+      You have a different plan saved from another device. The one you don't pick is replaced.
+    </p>
+    <button class="primary" @click=${() => app.account.settle("this")}>
+      Keep this device's plan
+    </button>
+    <button @click=${() => app.account.settle("other")}>Use the other device's plan</button>
+  </dialog>`;
+}

@@ -43,7 +43,7 @@ for (const width of [390, 1280]) {
       await expect(page.getByText("Sample student", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       // Every estimate is there at once, and Talon's number stands unless it's changed.
-      await expect(page.getByText("rough estimate")).toHaveCount(5);
+      await expect(page.getByText("rough", { exact: true })).toHaveCount(5);
       for (const [i, title] of work.entries()) await setMinutes(page, title, i < 2 ? 15 : 20);
       await expect(page.getByText(/^Talon said \d+$/)).toHaveCount(5);
       await page.getByRole("button", { name: "Continue", exact: true }).click();

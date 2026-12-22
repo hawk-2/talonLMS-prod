@@ -32,8 +32,9 @@ export function endView(app: TalonApp): TemplateResult {
     ${nightBackdrop(app.clock.now())}
     <div class="stage">
       <h3 class="block-title">Confirm open blocks</h3>
-      <p class="time-label">Quiz is optional.</p>
-      <div class="hawk-slot" aria-hidden="true" data-hawk></div>
+      <div class="hawk-slot" aria-hidden="true" data-hawk>
+        <talon-hawk look=${app.look}></talon-hawk>
+      </div>
     </div>
     <div class="after">
       ${open.map(
