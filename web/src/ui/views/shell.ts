@@ -28,6 +28,8 @@ function quizTitle(app: TalonApp): string {
 export function pageTitle(app: TalonApp): string {
   if (app.panel === "connect") return "Link your school";
   if (app.panel === "settings") return "Settings";
+  if (app.panel === "topics") return "Topics";
+  if (app.panel === "report") return "Report";
   switch (app.screen) {
     case "homework":
       return "Tonight's homework";
@@ -70,14 +72,21 @@ const ITEMS: { id: NavItem; label: string }[] = [
   { id: "report", label: "Report" },
 ];
 
-/** Labels only: the app has no free navigation between these areas yet. */
 function navList(app: TalonApp): TemplateResult {
-  const current = navFor(app.screen);
+  const home = navFor(app.screen);
+  const current = app.panel === "topics" || app.panel === "report" ? app.panel : home;
   return html`<ul>
     ${ITEMS.map(
       (item) =>
-        html`<li class="nav-item" aria-current=${item.id === current ? "page" : "false"}>
-          ${icon(item.id)}<span>${item.label}</span>
+        html`<li>
+          <button
+            class="nav-item"
+            aria-current=${item.id === current ? "page" : "false"}
+            ?disabled=${item.id === "plan" && home !== "plan" && !(app.live && home === "report")}
+            @click=${() => app.openTab(item.id, item.id === home)}
+          >
+            ${icon(item.id)}<span>${item.label}</span>
+          </button>
         </li>`,
     )}
   </ul>`;

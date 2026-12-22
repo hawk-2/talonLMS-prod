@@ -1,6 +1,5 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
-import { askToRecord } from "./choices.ts";
 import { calendarLinkView } from "./calendar-link.ts";
 import type { Assignment } from "../../core/records/index.ts";
 import { EXTERNAL, openWork } from "../../core/live/index.ts";
@@ -59,7 +58,7 @@ export function homeworkView(app: TalonApp): TemplateResult {
     .toReversed();
   const events = app.state.fixedEvents.filter((e) => Date.parse(e.end) > now);
   return html`<section class="homework">
-    ${school(app)} ${askToRecord(app)}
+    ${school(app)}
     ${
       work.length
         ? html`<h3 class="section-title">Pick what you'll work on tonight</h3>

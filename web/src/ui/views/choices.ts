@@ -4,16 +4,34 @@ import type { TalonApp } from "../main.ts";
 
 const WHAT = "It keeps what you pick, move and finish, with times. No names or homework titles.";
 
-/** Asked once, on the homework list. */
+/** Asked once, over the homework list. Nothing is kept until the student accepts. */
 export function askToRecord(app: TalonApp): TemplateResult | typeof nothing {
-  if (!app.live || app.recording) return nothing;
-  return html`<div class="feed" role="group" aria-label="Test log">
-    <p><b>Testing Talon today?</b> Keep a log of your choices on this device. ${WHAT}</p>
-    <div class="actions">
-      <button @click=${() => app.setRecording(true)}>Keep a log</button>
-      <button @click=${() => app.setRecording(false)}>No thanks</button>
-    </div>
-  </div>`;
+  if (!app.live || app.recording || app.installing || app.panel || app.screen !== "homework")
+    return nothing;
+  return html`<dialog
+    class="install ask-log"
+    aria-labelledby="ask-log-title"
+    @cancel=${(e: Event) => {
+      e.preventDefault();
+      app.setRecording(false);
+    }}
+  >
+    <h2 id="ask-log-title">Talon records your test</h2>
+    <h3>Recorded</h3>
+    <ul class="kept">
+      <li>What you pick, move and finish</li>
+      <li>When, and for how long</li>
+      <li>Quiz scores</li>
+    </ul>
+    <h3>Never recorded</h3>
+    <ul class="left-out">
+      <li>Your name</li>
+      <li>Your classes and homework titles</li>
+    </ul>
+    <p class="install-note">It stays on this device until you share it from Settings.</p>
+    <button class="primary" @click=${() => app.setRecording(true)}>Accept</button>
+    <button class="link" @click=${() => app.setRecording(false)}>No thanks</button>
+  </dialog>`;
 }
 
 export function choiceLogView(app: TalonApp): TemplateResult {

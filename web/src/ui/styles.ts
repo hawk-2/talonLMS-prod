@@ -47,16 +47,20 @@ export const styles = css`
     /* Shape and layout */
     --radius: 10px;
     --focus-width: 3px;
-    --topbar-height: 64px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    /* The home bar needs less room than iOS sets aside. */
+    --safe-bottom: max(0px, env(safe-area-inset-bottom, 0px) - 14px);
+    --topbar-height: calc(64px + var(--safe-top));
     --band-height: 94px;
     --action-bar-height: 80px;
     --bottom-nav-height: 0px;
-    --gutter: 48px;
+    --gutter: max(48px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     --content-width: 1184px;
     display: block;
     font-family: var(--font-body);
     font-size: var(--body-size);
     min-height: 100vh;
+    min-height: 100dvh;
   }
   @media (max-width: 699.98px) {
     :host {
@@ -67,11 +71,20 @@ export const styles = css`
       --quiz-question-size: 24px;
       --quiz-answer-size: 17px;
       --timer-size: 72px;
-      --topbar-height: 60px;
+      --topbar-height: calc(60px + var(--safe-top));
       --band-height: 70px;
       --action-bar-height: 69px;
-      --bottom-nav-height: 70px;
+      --bottom-nav-height: calc(70px + var(--safe-bottom));
       --gutter: 18px;
+    }
+  }
+
+  /* An installed iPhone app starts below the clock, but iOS blurs the first few pixels. */
+  @supports (-webkit-touch-callout: none) {
+    @media (display-mode: standalone) {
+      :host {
+        --safe-top: calc(env(safe-area-inset-top, 0px) + 14px);
+      }
     }
   }
 
@@ -91,6 +104,7 @@ export const styles = css`
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+    min-height: 100dvh;
     box-sizing: border-box;
     background: var(--bg);
     color: var(--fg);
@@ -119,6 +133,8 @@ export const styles = css`
     gap: 64px;
     box-sizing: border-box;
     height: var(--topbar-height);
+    /* An installed app can draw under the phone's clock. */
+    padding-top: var(--safe-top);
     padding-inline: max(var(--gutter), calc((100% - var(--content-width)) / 2));
     background: var(--night-bg);
     color: var(--night-muted);
@@ -151,11 +167,20 @@ export const styles = css`
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 16px;
-    font-weight: 600;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    font: 600 16px/1.2 var(--font-body);
     color: var(--night-muted);
+    background: none;
+    border: 0;
   }
-  .nav-item[aria-current="page"] {
+  .nav-item:hover:not(:disabled) {
+    color: var(--night-text);
+    background: none;
+  }
+  .nav-item[aria-current="page"],
+  .nav-item[aria-current="page"]:hover {
     color: var(--gold);
   }
   .nav-item svg {
@@ -348,13 +373,18 @@ export const styles = css`
       display: block;
       box-sizing: border-box;
       height: var(--bottom-nav-height);
+      padding-bottom: var(--safe-bottom);
       background: var(--night-bg);
     }
     .bottom-nav ul {
       height: 100%;
     }
-    .bottom-nav .nav-item {
+    .bottom-nav li {
       flex: 1;
+    }
+    .bottom-nav .nav-item {
+      width: 100%;
+      height: 100%;
       flex-direction: column;
       justify-content: center;
       gap: 4px;

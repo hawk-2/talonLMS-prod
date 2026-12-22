@@ -360,4 +360,18 @@ export const dayStyles = css`
       transition: opacity 0.3s;
     }
   }
+  .tab .topic-rows {
+    margin-bottom: 32px;
+  }
+  .as-typed .topic-name {
+    text-transform: none;
+  }
+  .tab .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: var(--band);
+    border-radius: var(--radius);
+  }
+  .tab .stat h3 {
+    color: var(--ink-muted);
+  }
 `;

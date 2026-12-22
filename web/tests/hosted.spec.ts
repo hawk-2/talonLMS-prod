@@ -54,7 +54,13 @@ async function gateway(page: Page, address: string, relay = `ws://127.0.0.1:${RE
 }
 /** How many times the homework has been read. */
 let reads = 0;
-test.beforeEach(() => void (reads = 0));
+test.beforeEach(async ({ page }) => {
+  reads = 0;
+  // Answers the test log's question, which has its own test.
+  await page
+    .context()
+    .addInitScript(() => localStorage.setItem("talon-choice-log", '{"recording":"off"}'));
+});
 async function start(page: Page) {
   await page.getByLabel("School username or email").fill("student");
   await page.getByRole("button", { name: "Link Blackbaud" }).click();

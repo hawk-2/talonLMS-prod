@@ -43,7 +43,7 @@ export const nightStyles = css`
   @media (max-width: 699.98px) {
     .sky-backdrop {
       --city-h: 150px;
-      --ground: 204px;
+      --ground: calc(204px + var(--safe-bottom));
     }
   }
   .sky-backdrop .sky,
@@ -162,7 +162,10 @@ export const nightStyles = css`
   .night-scene [data-pose="dip"] .hawk-slot {
     margin-top: 150px;
   }
-  .work-details {
+  .stage-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-top: 14px;
   }
   .work-details dialog {
@@ -435,5 +438,85 @@ export const nightStyles = css`
   .calendar-link:focus-visible {
     outline: var(--focus-width) solid var(--gold);
     outline-offset: 2px;
+  }
+  dialog.after {
+    display: block;
+    inset: auto;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    color: inherit;
+  }
+  .open-schedule,
+  .close-schedule {
+    display: none;
+  }
+  @media (max-width: 699.98px) {
+    .night-scene .open-schedule {
+      display: inline-block;
+    }
+    dialog.after:not([open]) {
+      display: none;
+    }
+    .night-scene dialog.after[open] {
+      position: fixed;
+      inset: 0;
+      box-sizing: border-box;
+      width: calc(100vw - 28px);
+      height: fit-content;
+      max-height: calc(
+        100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+      );
+      margin: auto;
+      padding: 18px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      background: var(--night-bg);
+      border-radius: 22px;
+      box-shadow: none;
+      clip-path: none;
+    }
+    dialog.after::backdrop {
+      background: rgb(11 20 40 / 0.6);
+    }
+    .close-schedule {
+      display: block;
+      width: 100%;
+      margin-top: 18px;
+    }
+    /* A running block is one screen. Only a phone too short for it scrolls, and only inside. */
+    .app:has(.one-screen) {
+      position: fixed;
+      inset: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .app:has(.one-screen) main {
+      min-height: 0;
+      padding-bottom: calc(73px + var(--action-bar-height) + var(--bottom-nav-height));
+      overflow-y: auto;
+      overscroll-behavior: none;
+    }
+    .night-scene.one-screen .stage {
+      min-height: 0;
+      padding-bottom: 0;
+    }
+    .night-scene.one-screen .stage .hawk-slot {
+      margin-top: 0;
+    }
+    /* A passing message floats, so the timer doesn't jump. */
+    .app:has(.one-screen) .banner {
+      position: fixed;
+      inset: calc(var(--topbar-height) + 4px) var(--gutter) auto;
+      z-index: 4;
+      margin: 0;
+    }
+    /* Text crosses the moon on a narrow screen. */
+    .sky-backdrop .disc {
+      filter: opacity(0.35);
+    }
   }
 `;

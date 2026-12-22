@@ -92,4 +92,31 @@ export const installStyles = css`
   .get-extension a {
     color: var(--ink);
   }
+  .ask-log h3 {
+    margin: 18px 0 8px;
+    font-size: 16px;
+  }
+  .ask-log ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ask-log li {
+    display: flex;
+    gap: 10px;
+    padding: 4px 0;
+  }
+  .ask-log li::before {
+    flex: none;
+    width: 1em;
+    font-weight: 700;
+    content: "✓" / "";
+  }
+  .ask-log .left-out li::before {
+    color: var(--ember-ink);
+    content: "✕" / "";
+  }
+  .ask-log .install-note {
+    margin: 18px 0 14px;
+  }
 `;

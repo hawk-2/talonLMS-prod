@@ -110,12 +110,14 @@ import { installView } from "./views/install.ts";
 import { homeworkView } from "./views/homework.ts";
 import { connectView } from "./views/connect.ts";
 import { settingsView } from "./views/settings.ts";
+import { reportView, topicsView } from "./views/sections.ts";
 import { goalView } from "./views/goal.ts";
 import { estimatesView } from "./views/estimate.ts";
 import { planningView } from "./views/planning.ts";
 import { flightView } from "./views/flight.ts";
 import { extensionView } from "./views/extension.ts";
 import { getExtensionView } from "./views/get-extension.ts";
+import { askToRecord } from "./views/choices.ts";
 import {
   extensionMessage,
   postToExtension,
@@ -216,7 +218,7 @@ export class TalonApp extends LitElement {
   declare helper: HelperStatus | null;
   declare helperChecked: boolean;
   /** Shown over the current screen, which is kept as it was. */
-  declare panel: "" | "connect" | "settings";
+  declare panel: "" | "connect" | "settings" | "topics" | "report";
   /** A sign-in or sign-out request is on its way to the helper. */
   declare linking: boolean;
   declare syncing: boolean;
@@ -494,6 +496,27 @@ export class TalonApp extends LitElement {
     this.panel = "settings";
     if (this.live) void this.checkHelper().then(() => (this.helperChecked = true));
     scrollTo(0, 0);
+  }
+  /** `home` is the tab the current screen belongs to, so going there closes whatever covers it. */
+  openTab(tab: "plan" | "topics" | "report", home: boolean) {
+    if (home) {
+      if (this.panel) this.closePanel();
+    } else if (tab === "plan") {
+      // Only offered once the evening's report is up, so nothing in progress is lost.
+      this.panel = "";
+      this.newEvening();
+    } else {
+      this.error = "";
+      this.panel = tab;
+    }
+    scrollTo(0, 0);
+  }
+  /** Shows a message that needs no answer, then takes it away. */
+  private flash(text: string) {
+    this.message = text;
+    setTimeout(() => {
+      if (this.message === text) this.message = "";
+    }, 5000);
   }
   openConnect() {
     this.error = "";
@@ -811,7 +834,7 @@ export class TalonApp extends LitElement {
         { id, assignmentId, kind: "pasted", text },
       ],
     };
-    this.message = "Notes saved.";
+    this.flash("Notes saved.");
     this.save();
   }
   /** Tonight's minutes on one assignment, across every block it had. */
@@ -1172,14 +1195,16 @@ export class TalonApp extends LitElement {
     }
   }
   notify(text: string) {
-    this.message = text;
+    this.flash(text);
     void showNotification(text);
   }
   async allowNotifications() {
     this.notificationAllowed = await askToNotify();
-    this.message = this.notificationAllowed
-      ? "Notifications are on."
-      : "Notifications will appear on this page.";
+    this.flash(
+      this.notificationAllowed
+        ? "Notifications are on."
+        : "Notifications will appear on this page.",
+    );
   }
   goal(e: SubmitEvent) {
     e.preventDefault();
@@ -1461,9 +1486,8 @@ export class TalonApp extends LitElement {
             ],
           };
       }
-      this.message = r.state.deferred.length
-        ? "Some work no longer fits. Choose what to defer."
-        : "Plan updated.";
+      if (r.state.deferred.length) this.message = "Some work no longer fits. Choose what to defer.";
+      else this.flash("Plan updated.");
       this.error = "";
       this.save();
     } catch (e) {
@@ -1750,11 +1774,11 @@ export class TalonApp extends LitElement {
       ${topBar(this)}${band(this)}
       <main>
         ${this.message ? html`<aside class="banner" role="status">${this.message}</aside>` : nothing}${this.error ? html`<p role="alert" class="warning">${this.error}</p>` : nothing}
-        ${this.panel === "connect" ? connectView(this) : this.panel === "settings" ? settingsView(this) : this.screenView()}
+        ${this.panel === "connect" ? connectView(this) : this.panel === "settings" ? settingsView(this) : this.panel === "topics" ? topicsView(this) : this.panel === "report" ? reportView(this) : this.screenView()}
         ${this.live || this.panel ? nothing : controlsView(this)}
       </main>
       ${bottomNav(this)} ${this.installing ? installView(this) : nothing}
-      ${this.gettingExtension ? getExtensionView(this) : nothing}
+      ${this.gettingExtension ? getExtensionView(this) : nothing} ${askToRecord(this)}
     </div>`;
   }
   screenView() {

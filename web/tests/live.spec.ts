@@ -7,7 +7,12 @@ const PORT = 4191;
 const HOME = `http://127.0.0.1:${PORT}/`;
 let helper: ChildProcess;
 
-test.beforeEach(async () => {
+test.beforeEach(async ({ page }) => {
+  // Most tests aren't about the test log, so they start with its question answered.
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("talon-choice-log"))
+      localStorage.setItem("talon-choice-log", '{"recording":"off"}');
+  });
   helper = spawn("bun", ["web/tests/live-fixture.ts"], {
     cwd: path.resolve(import.meta.dirname, "../.."),
     env: { ...process.env, PORT: String(PORT) },
@@ -34,6 +39,22 @@ test.afterEach(async () => {
   await gone;
 });
 
+/** On a phone the schedule is a pop-up. A wider screen shows it under the timer. */
+const openSchedule = async (page: Page) => {
+  const button = page.getByRole("button", { name: "Flight schedule" });
+  if (await button.isVisible()) await button.click();
+};
+const closeSchedule = async (page: Page) => {
+  const button = page.getByRole("button", { name: "Done", exact: true });
+  if (await button.isVisible()) await button.click();
+};
+/** Leaves the test log's question unanswered on the first load. */
+const askAgain = (page: Page) =>
+  page.addInitScript(() => {
+    if (sessionStorage.getItem("asked")) return;
+    sessionStorage.setItem("asked", "1");
+    localStorage.removeItem("talon-choice-log");
+  });
 /** Links one account from the linking screen. */
 async function link(page: Page, name: "Blackbaud" | "Google Classroom") {
   if (name === "Blackbaud") await page.getByLabel("School username or email").fill("student");
@@ -117,9 +138,11 @@ for (const width of [390, 1280]) {
       await place(page, "Late worksheet", 6);
       await page.getByRole("button", { name: "Confirm Flight" }).click();
       await expect(page.getByRole("heading", { name: "Flight in progress" })).toBeVisible();
+      await openSchedule(page);
       const saved = page.waitForEvent("download");
       await page.getByRole("link", { name: "Add to calendar" }).click();
       expect((await saved).suggestedFilename()).toBe("talon.ics");
+      await closeSchedule(page);
 
       // Closing the tab loses nothing, and the real clock keeps running.
       await page.reload();
@@ -127,6 +150,7 @@ for (const width of [390, 1280]) {
       await page.clock.fastForward("20:00");
       await expect(page.getByRole("heading", { name: "Acids reading", exact: true })).toBeVisible();
       await holdToFinish(page);
+      await openSchedule(page);
       await page.getByRole("button", { name: "End Flight" }).click();
       await page.getByRole("button", { name: "Take quiz" }).click();
       await page.getByRole("button", { name: "A neutron" }).click();
@@ -362,15 +386,43 @@ test.describe("on an Android phone", () => {
     await place(page, "Goggles form", 2);
     await page.getByRole("button", { name: "Confirm Flight" }).click();
     await expect(page.getByRole("heading", { name: "Flight in progress" })).toBeVisible();
+    await openSchedule(page);
     const add = page.getByRole("link", { name: "Add Goggles form to Google Calendar" });
     await expect(add).toHaveAttribute("href", /action=TEMPLATE&text=Goggles\+form&dates=20261221T/);
     await expect(page.getByRole("link", { name: "Add to calendar" })).toHaveCount(0);
 
     await page.context().grantPermissions(["clipboard-read", "clipboard-write", "notifications"]);
     await page.getByRole("button", { name: "Turn on notifications" }).click();
-    await expect(page.getByText("Notifications are on.")).toBeVisible();
+    await expect(page.getByText("Notifications are on.")).toBeAttached();
     await expect(page.getByRole("button", { name: "Turn on notifications" })).toHaveCount(0);
+    await closeSchedule(page);
+    await page.clock.fastForward("00:06");
+    await expect(page.getByText("Notifications are on.")).toHaveCount(0);
     await page.clock.fastForward("30:00");
+    await expect(page.getByRole("timer")).toBeVisible();
+
+    // A running block is one screen: there's nothing past the skyline to scroll to.
+    await page.mouse.move(195, 300);
+    await page.mouse.wheel(0, 3000);
+    expect(
+      await page.evaluate(() => {
+        const main = document.querySelector("talon-app")!.shadowRoot!.querySelector("main")!;
+        return [
+          scrollY,
+          document.documentElement.scrollHeight - innerHeight,
+          main.scrollHeight - main.clientHeight,
+        ];
+      }),
+    ).toEqual([0, 0, 0]);
+
+    // The tabs open over the Flight, which keeps running.
+    await page.getByRole("button", { name: "Report", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Tonight so far" })).toBeVisible();
+    await expect(page.getByText("Goggles form", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Topics", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "No topics yet" })).toBeVisible();
+    await page.clock.fastForward("01:00");
+    await page.getByRole("button", { name: "Plan", exact: true }).click();
     await expect(page.getByRole("timer")).toBeVisible();
     await page.getByRole("button", { name: "Assignment details" }).click();
     const about = page.getByRole("dialog", { name: "Goggles form" });
@@ -392,15 +444,33 @@ test.describe("on an Android phone", () => {
       .toContainEqual(expect.stringMatching(/Goggles form started/));
   });
 
+  test("saying no to the log, or pressing Escape, keeps nothing", async ({ page }) => {
+    await askAgain(page);
+    await page.goto(HOME);
+    await page.getByRole("button", { name: "Add my homework by hand" }).click();
+    const ask = page.getByRole("dialog", { name: "Talon records your test" });
+    await expect(ask).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(ask).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
+    await expect(ask).toHaveCount(0);
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.getByText("The log is off.")).toBeVisible();
+  });
+
   test("a tester's log keeps choices on the device, without homework titles", async ({ page }) => {
+    await askAgain(page);
     await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
     const sent: string[] = [];
     page.on("request", (r) => sent.push(r.postData() ?? ""));
     await page.goto(HOME);
     await link(page, "Blackbaud");
     await page.getByRole("button", { name: "Continue to homework" }).click();
-    await page.getByRole("button", { name: "Keep a log" }).click();
-    await expect(page.getByRole("button", { name: "Keep a log" })).toHaveCount(0);
+    const ask = page.getByRole("dialog", { name: "Talon records your test" });
+    await expect(ask).toBeVisible();
+    await ask.getByRole("button", { name: "Accept" }).click();
+    await expect(ask).toHaveCount(0);
     await page.getByRole("button", { name: "Plan 1 assignment", exact: true }).click();
     await expect(page.getByRole("button", { name: /Goggles form.*unplaced/ })).toBeEnabled();
     await setTimes(page, ["Goggles form"], 20);

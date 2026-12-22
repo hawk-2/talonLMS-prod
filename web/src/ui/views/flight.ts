@@ -94,6 +94,14 @@ function calendarLink(app: TalonApp): TemplateResult | typeof nothing {
   >`;
 }
 
+/** On a phone the rest of the Flight opens over the timer. A wider screen has room for both. */
+const schedule = (e: Event) =>
+  (e.currentTarget as HTMLElement)
+    .closest(".flight-scene")
+    ?.querySelector<HTMLDialogElement>("dialog.after");
+const openSchedule = (e: Event) => schedule(e)?.showModal();
+const closeSchedule = (e: Event) => schedule(e)?.close();
+
 export function flightView(app: TalonApp): TemplateResult {
   const now = app.clock.now();
   const running = app.runner?.flight.blocks.find((b) => b.state === "running");
@@ -104,10 +112,25 @@ export function flightView(app: TalonApp): TemplateResult {
   const left = running ? wholeSeconds(timeLeft(app.runner!, running.id, app.clock)) : 0;
   const pauseLeft = pause ? wholeSeconds((Date.parse(pause.end) - now.getTime()) / 60000) : 0;
   const shown = pause ? pauseLeft : left;
+  const rest = html`<div class="stage-links">
+      <button @click=${app.endFlight}>End Flight</button
+      >${app.notificationAllowed ? nothing : html`<button class="ghost" @click=${app.allowNotifications}>Turn on notifications</button>`}
+    </div>
+    ${calendarLink(app)}
+    <h3 class="schedule-title">Flight schedule</h3>
+    ${scheduleView(app)}
+    ${
+      app.runner?.deferred.length
+        ? html`<h3 class="schedule-title">Work to defer</h3>
+            <ul class="schedule">
+              ${app.runner.deferred.map((d) => html`<li>${title(d.block, app.state.assignments)}: ${d.minutes} minutes</li>`)}
+            </ul>`
+        : nothing
+    }`;
   return html`<section
     class=${
       running && !app.requestedAction && !open.length
-        ? "night-scene flight-scene tall"
+        ? `night-scene flight-scene tall ${app.live ? "one-screen" : ""}`
         : "night-scene flight-scene"
     }
   >
@@ -131,13 +154,20 @@ export function flightView(app: TalonApp): TemplateResult {
               </div>
               <p class="planned">
                 <span class="num">${plannedMinutes(app, running)}</span> min planned
-              </p>
-              ${workDetails(
+              </p>`
+          : html`<p class="block-title">Waiting for the next block.</p>`
+      }
+      <div class="stage-buttons">
+        ${
+          running
+            ? workDetails(
                 app,
                 app.state.assignments.find((a) => a.id === running.assignmentId),
-              )}`
-          : html`<p class="block-title">Waiting for the next block.</p>`
-      }${app.requestedAction ? nothing : html`<div class="hawk-slot" aria-hidden="true" data-hawk></div>`}
+              )
+            : nothing
+        }${app.live ? html`<button class="ghost open-schedule" aria-haspopup="dialog" @click=${openSchedule}>Flight schedule</button>` : nothing}
+      </div>
+      ${app.requestedAction ? nothing : html`<div class="hawk-slot" aria-hidden="true" data-hawk></div>`}
     </div>
     ${minutesForm(app)}${open.map(
       (b) =>
@@ -156,23 +186,14 @@ export function flightView(app: TalonApp): TemplateResult {
           </div>
         </div>`,
     )}
-    <div class="after">
-      <div class="stage-links">
-        <button @click=${app.endFlight}>End Flight</button
-        >${app.notificationAllowed ? nothing : html`<button class="ghost" @click=${app.allowNotifications}>Turn on notifications</button>`}
-      </div>
-      ${calendarLink(app)}
-      <h3 class="schedule-title">Flight schedule</h3>
-      ${scheduleView(app)}
-      ${
-        app.runner?.deferred.length
-          ? html`<h3 class="schedule-title">Work to defer</h3>
-              <ul class="schedule">
-                ${app.runner.deferred.map((d) => html`<li>${title(d.block, app.state.assignments)}: ${d.minutes} minutes</li>`)}
-              </ul>`
-          : nothing
-      }
-    </div>
+    ${
+      app.live
+        ? html`<dialog class="after" aria-label="Flight schedule">
+            ${rest}
+            <button class="primary close-schedule" @click=${closeSchedule}>Done</button>
+          </dialog>`
+        : html`<div class="after">${rest}</div>`
+    }
     ${
       running && !app.requestedAction
         ? html`<div class="dock">
