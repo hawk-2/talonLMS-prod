@@ -81,8 +81,16 @@ for (const width of [390, 1280]) {
       ).toBeVisible();
       await page.getByRole("button", { name: "Next day", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Next-day report" })).toBeVisible();
-      await expect(page.getByText("Chemistry: titration").first()).toBeVisible();
-      await expect(page.getByText("Avery: 1375")).toBeVisible();
+      await expect(
+        page
+          .getByRole("listitem")
+          .filter({ hasText: "titration" })
+          .filter({ hasText: "Review" })
+          .first(),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("listitem").filter({ hasText: /^\s*Avery\s*1375\s*$/ }),
+      ).toBeVisible();
       await page.getByRole("button", { name: "Open titration review · 10 minutes" }).click();
       await page.getByRole("button", { name: "Reacting amounts match the required ratio" }).click();
       await expect(page.getByText("Correct.", { exact: true })).toBeVisible();
@@ -123,12 +131,15 @@ for (const width of [390, 1280]) {
             "A weekend account",
           ]) {
             await expect(
-              page.getByText(
-                new RegExp(`${assignment}: planned \\d+ minutes; actual \\d+ minutes`),
-              ),
+              page
+                .getByRole("listitem")
+                .filter({ hasText: assignment })
+                .getByText(/^\d+ of \d+ min$/),
             ).toBeVisible();
           }
-          await expect(page.getByText(/^Sample student \(You\): \d+$/)).toBeVisible();
+          await expect(
+            page.getByRole("listitem").filter({ hasText: /^\s*You\s*\d+\s*$/ }),
+          ).toBeVisible();
         }
       });
     }

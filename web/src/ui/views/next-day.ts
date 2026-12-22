@@ -1,7 +1,19 @@
-import { html, svg, nothing, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import { weakTopics, reviewFor } from "../../core/learning/index.ts";
+import type { Report } from "../../core/report/index.ts";
 import { SAMPLE_GROUP } from "../../sample/group.ts";
+import { NIGHT_COLORS, courseColor, courseOrder } from "../calendar/index.ts";
+import { lead, scene, skyline, starRow, type Work } from "./sections.ts";
+
+/** A test date has no time of day, so it's read as noon to stay on its own day. */
+const day = (date: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(`${date}T12:00:00Z`));
 
 /** Each digit sits in its own equal-width cell so a changing number does not jitter. */
 const digits = (n: number | string) =>
@@ -28,136 +40,138 @@ function standing(rating: number, members: readonly { name: string; rating: numb
   };
 }
 
-const skyline = svg`<svg class="skyline" viewBox="0 0 1280 90" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 90V40h130v8h70V28h90V22h150V34h20v-8h110V10h95V30h70V22h90v26h130V14h130v34h70V24h110V8h40v82z"></path></svg>`;
+/** Planned and worked minutes from the report, in each class's color. */
+function work(app: TalonApp, report: Report): Work[] {
+  const { assignments } = app.state;
+  const order = courseOrder(assignments.map((a) => a.course));
+  const runner = app.completedRunner;
+  const recorded = (id: string) =>
+    runner?.intervals.some((i) =>
+      runner.flight.blocks.some((b) => b.id === i.blockId && b.assignmentId === id),
+    );
+  return report.assignments.map((a) => ({
+    name: a.title,
+    color: courseColor(
+      assignments.find((x) => x.id === a.assignmentId)?.course ?? "",
+      order,
+      NIGHT_COLORS,
+    ),
+    planned: a.plannedMinutes.value,
+    worked: a.actualMinutes.value,
+    missing: recorded(a.assignmentId)
+      ? undefined
+      : `${Math.round(a.plannedMinutes.value)} min planned, none recorded`,
+  }));
+}
 
 export function nextDayView(app: TalonApp): TemplateResult {
   const review = app.reviewTopic;
   const report = app.report;
   const rating = report?.rating ? report.rating.value : null;
   // The other names are made up, so they stay out of a real report.
+  const place = rating !== null && !app.live ? standing(rating, SAMPLE_GROUP.members) : null;
   const group = app.live
     ? []
     : [
         ...SAMPLE_GROUP.members.map((m) => ({ ...m, you: false })),
-        ...(rating !== null ? [{ name: "Sample student (You)", rating, you: true }] : []),
-      ]
-        .sort((a, b) => b.rating - a.rating)
-        .map((m) => ({ ...m, label: `${m.name}: ${Math.round(m.rating)}` }));
-  const place = rating !== null && !app.live ? standing(rating, SAMPLE_GROUP.members) : null;
-  const planned = report?.assignments.reduce((sum, a) => sum + a.plannedMinutes.value, 0) ?? 0;
-  const actual = report?.assignments.reduce((sum, a) => sum + a.actualMinutes.value, 0) ?? 0;
-  const topicList = (topics: { course: string; name: string }[]) =>
-    topics.length
-      ? html`<ul class="stat-topics">
-          ${topics.map((t) => html`<li>${t.course}: ${t.name}</li>`)}
-        </ul>`
-      : html`<p class="stat-topics">No topics yet.</p>`;
-  return html`<section class="next-day">
-    <div class="dawn">
-      <div class="dawn-sun" aria-hidden="true"></div>
-      <div class="rating-card">
-        <p class="rating">
-          <span class="rating-label">Combined rating<span class="sr-only">:</span></span>
-          <span class="num rating-digits"
-            >${rating !== null ? digits(Math.round(rating)) : "Unavailable"}</span
-          >
-        </p>
-      </div>
-      ${
-        group.length
-          ? html`<ol class="flock" aria-label="Sample group tonight">
-              ${group.map((m) => html`<li class=${m.you ? "you" : ""}>${m.label}</li>`)}
-            </ol>`
-          : nothing
-      }
-      ${skyline}
-    </div>
-    ${
-      place
-        ? html`<p class="standing">
-            <span class="num">${place.rank}</span>${ordinal(place.rank)} of
-            <span class="num">${place.total}</span> tonight,
+        ...(rating !== null ? [{ name: "You", rating, you: true }] : []),
+      ].sort((a, b) => b.rating - a.rating);
+  const asked = app.state.topics.filter((t) => t.history.length);
+  const weak = weakTopics(asked, app.state.goal?.courses);
+  const topics = [...weak, ...asked.filter((t) => !weak.includes(t))];
+  return scene(
+    app,
+    html`${
+      report
+        ? html`<div class="tab-lead rating-lead">
+            <p class="rating">
+              <span class="lead-label">Combined rating<span class="sr-only">:</span></span>
+              <span class="rating-digits ${rating === null ? "none" : ""}"
+                >${rating !== null ? digits(Math.round(rating)) : "Unavailable"}</span
+              >
+            </p>
             ${
-              place.above
-                ? html`<span class="num">${place.behind}</span> behind ${place.above.name}`
-                : "leading the group"
+              place
+                ? html`<p class="lead-note">
+                    ${place.rank}${ordinal(place.rank)} of ${place.total} in the sample
+                    group${place.above ? `, ${place.behind} behind ${place.above.name}` : ""}
+                  </p>`
+                : nothing
             }
-          </p>`
-        : nothing
+          </div>`
+        : lead("", "No report yet", "It shows up after your first Flight.")
     }
     ${
       report
-        ? html`<div class="stats">
-              <div class="stat">
-                <p class="num stat-num">${Math.round(planned)}</p>
-                <h3>Planned min</h3>
-              </div>
-              <div class="stat">
-                <p class="num stat-num">${Math.round(actual)}</p>
-                <h3>Actual min</h3>
-              </div>
-              <div class="stat">
-                <p class="num stat-num">${report.holding.length}</p>
-                <h3>Topics known</h3>
-                ${topicList(report.holding)}
-              </div>
-              <div class="stat">
-                <p class="num stat-num">${report.needsWork.length}</p>
-                <h3>To review</h3>
-                ${topicList(report.needsWork)}
-              </div>
-            </div>
-            <p class="summary">${report.worked} ${report.tryTonight}</p>
-            <div class="card">
-              <h3>Planned and actual time</h3>
-              <ul class="plain">
-                ${report.assignments.map((item) => html`<li>${item.title}: planned ${Math.round(item.plannedMinutes.value)} minutes; actual ${app.completedRunner?.intervals.some((i) => app.completedRunner?.flight.blocks.some((b) => b.id === i.blockId && b.assignmentId === item.assignmentId)) ? `${Math.round(item.actualMinutes.value)} minutes` : "not recorded"}</li>`)}
-              </ul>
-            </div>`
-        : html`<p class="card">Report unavailable: no confirmed Flight is recorded.</p>`
+        ? html`<h4>Planned and worked</h4>
+            ${skyline(work(app, report))}
+            <p class="advice">${report.worked} ${report.tryTonight}</p>`
+        : nothing
     }
-    <div class="card">
-      <h3>Weak topics</h3>
-      <ul class="plain">
-        ${weakTopics(app.state.topics, app.state.goal?.courses).map((t) => html`<li>${t.course}: ${t.name}</li>`)}
-      </ul>
-    </div>
-    <div class="card">
-      <h3>${app.live ? "Next review" : "Tomorrow’s plan"}</h3>
-      ${
-        review
-          ? html`<p class="review-line">
-              <span
-                >${review.name.charAt(0).toUpperCase() + review.name.slice(1)}
-                ${app.live ? "review comes up when you next plan" : "review added to tomorrow"}</span
-              >
-              <span><span class="num">${reviewFor(review)?.minutes ?? 10}</span> min</span>
-            </p>`
-          : html`<p>No review is due.</p>`
-      }
-    </div>
-    <h3 class="section-title">Test dates</h3>
-    ${app.dates.map(
-      (d, i) =>
-        html`<div class="card date-item">
-          <p class="date-line">
-            ${d.course}: ${d.date} ${d.confirmed ? "· confirmed" : "· please confirm"}
-          </p>
-          <p class="date-detail">${d.sentence} — ${d.where}</p>
-          <div class="date-actions">
-            <button @click=${() => app.updateDate(i)}>Confirm</button>
-            <form
-              @submit=${(e: SubmitEvent) => {
-                e.preventDefault();
-                app.updateDate(i, String(new FormData(e.target as HTMLFormElement).get("date")));
-              }}
-            >
-              <label>Fix date <input type="date" name="date" required .value=${d.date} /></label
-              ><button>Save date</button>
-            </form>
-          </div>
-        </div>`,
-    )}
+    ${
+      group.length
+        ? html`<h4>Sample group</h4>
+            <ol class="group-rows">
+              ${group.map(
+                (m) =>
+                  html`<li class=${m.you ? "you" : ""}>
+                    <span class="name">${m.name}</span>
+                    <span class="amount">${Math.round(m.rating)}</span>
+                  </li>`,
+              )}
+            </ol>`
+        : nothing
+    }
+    ${
+      topics.length
+        ? html`<h4>Topics</h4>
+            <ul class="stars-list">
+              ${topics.map((t, i) => starRow(app, t, i, topics.length))}
+            </ul>`
+        : nothing
+    }
+    ${
+      app.dates.length
+        ? html`<h4>Test dates</h4>
+            <ul class="date-rows">
+              ${app.dates.map(
+                (d, i) =>
+                  html`<li>
+                    <p class="name">${d.course}: ${day(d.date)}</p>
+                    <p class="date-detail">${d.sentence} (${d.where})</p>
+                    <div class="date-actions">
+                      ${
+                        d.confirmed
+                          ? html`<span class="lit-text">Confirmed</span>`
+                          : html`<button
+                              aria-label="Confirm ${d.course} test date"
+                              @click=${() => app.updateDate(i)}
+                            >
+                              Confirm
+                            </button>`
+                      }
+                      <details>
+                        <summary>Change date</summary>
+                        <form
+                          @submit=${(e: SubmitEvent) => {
+                            e.preventDefault();
+                            const form = e.target as HTMLFormElement;
+                            app.updateDate(i, String(new FormData(form).get("date")));
+                            if (!app.error) form.closest("details")!.open = false;
+                          }}
+                        >
+                          <label
+                            >New date <input type="date" name="date" required .value=${d.date}
+                          /></label>
+                          <button>Save date</button>
+                        </form>
+                      </details>
+                    </div>
+                  </li>`,
+              )}
+            </ul>`
+        : nothing
+    }
     ${
       review || app.live
         ? html`<div class="action-bar">
@@ -180,6 +194,6 @@ export function nextDayView(app: TalonApp): TemplateResult {
             }
           </div>`
         : nothing
-    }
-  </section>`;
+    }`,
+  );
 }

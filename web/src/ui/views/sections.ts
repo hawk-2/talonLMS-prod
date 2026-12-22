@@ -22,12 +22,12 @@ const minutes = (b: { start: string; end: string }) =>
 const due = (app: TalonApp, at: string) =>
   Date.parse(at) <= app.clock.now().getTime() ? "due now" : day(at);
 
-const scene = (app: TalonApp, body: TemplateResult) =>
+export const scene = (app: TalonApp, body: TemplateResult) =>
   html`<section class="night-scene tab-scene">
     ${nightBackdrop(app.clock.now())}
     <div class="tab-body">${body}</div>
   </section>`;
-const lead = (label: string, heading: string, note: string) =>
+export const lead = (label: string, heading: string, note: string) =>
   html`<div class="tab-lead">
     ${label ? html`<p class="lead-label">${label}</p>` : nothing}
     <h3>${heading}</h3>
@@ -54,6 +54,21 @@ function star(topic: Topic, i: number, count: number): TemplateResult {
   </div>`;
 }
 
+export function starRow(app: TalonApp, topic: Topic, i: number, count: number): TemplateResult {
+  const review = reviewFor(topic);
+  return html`<li>
+    ${star(topic, i, count)}
+    <div class="about">
+      <span class="name">${topic.name}</span>
+      ${
+        review
+          ? html`<span class="status">Review ${due(app, review.dueAt)}</span>`
+          : html`<span class="status lit-text">Known</span>`
+      }
+    </div>
+  </li>`;
+}
+
 /** The Topics tab. It only shows what Talon knows, so it's safe to open during a Flight. */
 export function topicsView(app: TalonApp): TemplateResult {
   const { topics } = app.state;
@@ -78,30 +93,54 @@ export function topicsView(app: TalonApp): TemplateResult {
       const own = topics.filter((t) => t.course === course);
       return html`<h4>${course}</h4>
         <ul class="stars-list" aria-label="${course} topics">
-          ${own.map((t, i) => {
-            const review = reviewFor(t);
-            return html`<li>
-              ${star(t, i, own.length)}
-              <div class="about">
-                <span class="name">${t.name}</span>
-                ${
-                  review
-                    ? html`<span class="status">Review ${due(app, review.dueAt)}</span>`
-                    : html`<span class="status lit-text">Known</span>`
-                }
-              </div>
-            </li>`;
-          })}
+          ${own.map((t, i) => starRow(app, t, i, own.length))}
         </ul>`;
     })}`,
   );
 }
 
+export interface Work {
+  name: string;
+  color: string;
+  planned: number;
+  worked: number;
+  /** What to say in place of the worked minutes. */
+  missing?: string;
+}
+
+/** Each piece of work as a building: outlined to its plan, filled to what was worked. */
+export function skyline(work: Work[]): TemplateResult {
+  const tallest = Math.max(1, ...work.flatMap((r) => [r.planned, r.worked]));
+  const height = (n: number) => `${(n / tallest) * 100}%`;
+  return html`<div class="skyline-chart" aria-hidden="true">
+      ${work.map(
+        (r) =>
+          html`<div class="building">
+            <div class="worked" style=${`height:${height(r.worked)};background:${r.color}`}></div>
+            <div class="planned-top" style=${`height:${height(r.planned)}`}></div>
+          </div>`,
+      )}
+    </div>
+    <p class="skyline-key" aria-hidden="true">Outline: planned. Color: worked.</p>
+    <ul class="report-rows">
+      ${work.map(
+        (r) =>
+          html`<li>
+            <span class="swatch" style=${`background:${r.color}`}></span>
+            <span class="name">${r.name}</span>
+            <span class="amount"
+              >${r.missing ?? `${Math.round(r.worked)} of ${Math.round(r.planned)} min`}</span
+            >
+          </li>`,
+      )}
+    </ul>`;
+}
+
 /** Planned and worked minutes for each piece of work in a Flight. */
-function progress(app: TalonApp, runner: FlightState) {
+function progress(app: TalonApp, runner: FlightState): Work[] {
   const { assignments } = app.state;
   const order = courseOrder(assignments.map((a) => a.course));
-  const rows = new Map<string, { name: string; color: string; planned: number; worked: number }>();
+  const rows = new Map<string, Work>();
   const row = (block: FlightState["flight"]["blocks"][number]) => {
     const key = block.assignmentId ?? block.topic ?? block.id;
     const work = assignments.find((a) => a.id === block.assignmentId);
@@ -132,8 +171,6 @@ export function reportView(app: TalonApp): TemplateResult {
     .slice(0, 7);
   if (!runner && !past.length)
     return scene(app, lead("", "No report yet", "It shows up after your first Flight."));
-  const tallest = Math.max(1, ...tonight.flatMap((r) => [r.planned, r.worked]));
-  const height = (n: number) => `${(n / tallest) * 100}%`;
   return scene(
     app,
     html`${
@@ -144,31 +181,7 @@ export function reportView(app: TalonApp): TemplateResult {
                 ${total("worked")} minutes worked of ${total("planned")} planned
               </p>
             </div>
-            <div class="skyline-chart" aria-hidden="true">
-              ${tonight.map(
-                (r) =>
-                  html`<div class="building">
-                    <div
-                      class="worked"
-                      style=${`height:${height(r.worked)};background:${r.color}`}
-                    ></div>
-                    <div class="planned-top" style=${`height:${height(r.planned)}`}></div>
-                  </div>`,
-              )}
-            </div>
-            <p class="skyline-key" aria-hidden="true">Outline: planned. Color: worked.</p>
-            <ul class="report-rows">
-              ${tonight.map(
-                (r) =>
-                  html`<li>
-                    <span class="swatch" style=${`background:${r.color}`}></span>
-                    <span class="name">${r.name}</span>
-                    <span class="amount"
-                      >${Math.round(r.worked)} of ${Math.round(r.planned)} min</span
-                    >
-                  </li>`,
-              )}
-            </ul>`
+            ${skyline(tonight)}`
         : nothing
     }
     ${

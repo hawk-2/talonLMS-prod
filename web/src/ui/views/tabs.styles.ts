@@ -1,4 +1,4 @@
-/* Hallmark · Topics: constellation list · Report: skyline chart · theme: Talon night (existing tokens) · anchor hue: gold */
+/* Hallmark · Topics: constellation list · Report and next-day report: skyline chart · theme: Talon night (existing tokens) · anchor hue: gold */
 import { css } from "lit";
 
 /** The Topics and Report tabs. They share the Flight's sky, without its city. */
@@ -189,6 +189,92 @@ export const tabStyles = css`
   .past-rows .amount {
     font-size: 15px;
     color: var(--night-muted);
+  }
+
+  /* Next-day report: the Report tab, led by the rating */
+  .rating {
+    margin: 0;
+  }
+  .rating .lead-label {
+    display: block;
+  }
+  .rating-digits {
+    display: block;
+    margin: 4px 0 6px;
+    font: 400 clamp(56px, 17vw, 96px) / 1.05 var(--font-display);
+    color: var(--gold);
+  }
+  .rating-digits.none {
+    font-size: clamp(24px, 7vw, 40px);
+    color: var(--night-text);
+  }
+  .rating-digits .digit {
+    display: inline-block;
+    width: 0.82em;
+    text-align: center;
+  }
+  .advice {
+    margin: 18px 0 0;
+    color: var(--night-muted);
+  }
+  .tab-body .group-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .group-rows li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 0;
+    border-top: 1px solid var(--night-divider);
+  }
+  .group-rows .name {
+    font-weight: 600;
+  }
+  .group-rows .amount {
+    color: var(--night-muted);
+  }
+  .group-rows .you,
+  .group-rows .you .amount,
+  .date-rows .lit-text {
+    color: var(--gold);
+  }
+  .date-rows li {
+    padding: 14px 0;
+    border-top: 1px solid var(--night-divider);
+  }
+  .date-rows .name {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .date-rows .date-detail {
+    margin: 2px 0 10px;
+    font-size: 15px;
+    color: var(--night-muted);
+    overflow-wrap: anywhere;
+  }
+  .date-actions,
+  .date-actions form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+  }
+  .date-actions form {
+    align-items: flex-end;
+    padding-top: 10px;
+  }
+  .date-actions summary {
+    min-height: 44px;
+    align-content: center;
+    cursor: pointer;
+  }
+  .date-actions label,
+  .date-actions input,
+  .date-actions button {
+    margin: 0;
   }
 
   @media (prefers-reduced-motion: no-preference) {

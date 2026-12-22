@@ -46,6 +46,45 @@ test("the hawk's color is picked in Settings and stays", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Lagoon" })).toBeChecked();
 });
 
+for (const [width, height] of [
+  [360, 640],
+  [390, 844],
+] as const)
+  test(`the hawk stays clear of the time and the question at ${width} by ${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?scene=block-ending");
+    const drawn = page.locator(".stage talon-hawk canvas");
+    await expect.poll(async () => (await drawn.boundingBox())?.y).toBeGreaterThan(0);
+    // Its picture keeps its shape, and it flies below the time.
+    await expect
+      .poll(async () => {
+        const box = (await drawn.boundingBox())!;
+        return Math.abs(box.width - box.height);
+      })
+      .toBeLessThan(1);
+    const planned = (await page.locator(".planned").boundingBox())!;
+    // The top fifth of the picture is empty sky.
+    await expect
+      .poll(async () => {
+        const box = (await drawn.boundingBox())!;
+        return box.y + box.height / 5 - (planned.y + planned.height);
+      })
+      .toBeGreaterThan(0);
+    await page.locator('aside[aria-label="Sample controls"] details').evaluate((el) => {
+      (el as HTMLDetailsElement).open = true;
+    });
+    const clock = page.getByLabel("Set sample clock");
+    await clock.fill("2026-12-20T16:45");
+    await clock.dispatchEvent("change");
+    await expect(page.getByRole("heading", { name: "Titration reading ended" })).toBeVisible();
+    await expect(drawn).toBeHidden();
+    await expect(page.getByRole("button", { name: "Hold to finish" })).toBeHidden();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Hold to finish" })).toBeVisible();
+  });
+
 test.describe("on a wide screen", () => {
   test.use({ viewport: { width: 2560, height: 1300 } });
   const hawk = (page: Page) => page.locator(".band talon-hawk");

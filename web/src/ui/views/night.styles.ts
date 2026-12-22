@@ -158,7 +158,9 @@ export const nightStyles = css`
     margin-top: 28px;
     pointer-events: none;
   }
+  /* Its canvas fills the nearest positioned box, which has to be this one. */
   .hawk-slot talon-hawk {
+    position: relative;
     display: block;
     width: min(300px, 76vw);
     aspect-ratio: 1;
@@ -271,6 +273,17 @@ export const nightStyles = css`
     .night-scene [data-pose="dip"] .hawk-slot {
       top: 190px;
       margin: 0;
+    }
+  }
+
+  /* A question about the last block comes first on a phone: nothing flies or floats over it. */
+  @media (max-width: 699.98px) {
+    .night-scene:has(> .card) .hawk-slot,
+    .night-scene:has(> .card) .dock-primary {
+      display: none;
+    }
+    .night-scene:has(> .card) .stage {
+      min-height: 0;
     }
   }
 
