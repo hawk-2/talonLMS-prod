@@ -29,6 +29,12 @@ function windowsAt(minute: number): string[][] {
   return cached;
 }
 
+/** The sky's colors from top to horizon, without its stars. */
+export function skyGradient(minute: number): string {
+  const sky = skyAt(minute);
+  return `linear-gradient(to bottom, ${sky.top} 0%, ${sky.middle} ${HORIZON * 0.45}%, ${sky.bottom} ${HORIZON}%, ${sky.bottom} 100%)`;
+}
+
 /**
  * The sky and city behind a night screen. It sits fixed behind the whole page
  * (see night.styles.ts) and follows the sample clock. Nothing in it moves.
@@ -37,13 +43,12 @@ export function nightBackdrop(now: Date): TemplateResult {
   const minute = wrapMinute(minuteOfDay(now));
   const sky = skyAt(minute);
   const veil = veilFor(minute);
-  const gradient = `linear-gradient(to bottom, ${sky.top} 0%, ${sky.middle} ${HORIZON * 0.45}%, ${sky.bottom} ${HORIZON}%, ${sky.bottom} 100%)`;
   const sunTop = sky.sun === null ? null : HORIZON - sky.sun * 68;
   const moonTop = sky.moon === null ? null : HORIZON - sky.moon * 84;
   const lit = windowsAt(minute);
   const viewBox = `0 0 ${WORLD * COPIES} ${BASE}`;
   return html`<div class="sky-backdrop" aria-hidden="true">
-    <div class="sky" style="background:${gradient}"></div>
+    <div class="sky" style="background:${skyGradient(minute)}"></div>
     ${
       sunTop === null
         ? null

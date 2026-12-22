@@ -16,7 +16,7 @@ import "./calendar/index.ts";
 import { clearGround, keepGround } from "./ground.ts";
 import { hawkArrives, type TalonHawk } from "./hawk/hawk.ts";
 import { calm, isLook, openLook, saveLook, wide, wideScreen, type Look } from "./hawk/looks.ts";
-import { openingDue, playOpening } from "./hawk/opening.ts";
+import { opened, openingDue, playOpening } from "./hawk/opening.ts";
 import { minuteOfDay } from "./scene/backdrop.ts";
 import type { CalendarChange, TalonCalendar, UnplacedBlock } from "./calendar/calendar.ts";
 import { openScene, sceneFromLink, type Scene } from "../sample/index.ts";
@@ -670,6 +670,7 @@ export class TalonApp extends LitElement {
       this.undated = result.undated;
       this.announcements = announcementSources(school, now);
       this.syncedAt = now.toISOString();
+      this.dropFinished();
       const classes = schoolClasses(school);
       const complete = school.sources.every((s) => s.ok);
       this.pickToday();
@@ -696,6 +697,30 @@ export class TalonApp extends LitElement {
     } finally {
       this.syncing = false;
     }
+  }
+  /** Reads again when the student comes back, since they may have marked work done at school. */
+  refreshIfOld() {
+    if (!this.live || this.runner || this.signingIn || !this.linkedAccounts.length) return;
+    if (!["homework", "planning"].includes(this.screen)) return;
+    if (this.clock.now().getTime() - Date.parse(this.syncedAt) < 60_000) return;
+    void this.sync();
+  }
+  /** Work marked complete at school leaves a plan that hasn't been confirmed yet. */
+  private dropFinished() {
+    if (this.runner || !["homework", "planning"].includes(this.screen)) return;
+    const gone = this.state.assignments.filter(
+      (a) => a.source === "school" && a.schoolStatus !== "open" && this.tonight.includes(a.id),
+    );
+    if (!gone.length) return;
+    const stays = (id?: string) => !gone.some((a) => a.id === id);
+    this.tonight = this.tonight.filter(stays);
+    this.draft = {
+      ...this.draft,
+      blocks: this.draft.blocks.filter((b) => stays(b.assignmentId)),
+    };
+    this.unplaced = this.unplaced.filter((u) => stays(u.block.assignmentId));
+    if (!this.tonight.length) this.screen = "homework";
+    this.flash(`Marked complete at school: ${gone.map((a) => a.title).join(", ")}.`);
   }
   /** Ticks homework due today. Each is ticked once, so unticking it sticks. */
   pickToday() {
@@ -990,17 +1015,23 @@ export class TalonApp extends LitElement {
   protected firstUpdated() {
     requestAnimationFrame(() => requestAnimationFrame(clearGround));
     const hawk = this.renderRoot.querySelector<TalonHawk>(".band talon-hawk");
+    const due = openingDue();
+    opened();
     if (!hawk) return;
-    if (!openingDue()) return hawk.flyIn();
+    if (!due) return hawk.flyIn();
     this.unveiling = true;
     const spot = () => this.renderRoot.querySelector(".band talon-hawk")?.getBoundingClientRect();
     const card = () => this.renderRoot.querySelector("main")?.getBoundingClientRect();
     void playOpening(
       this.look,
       minuteOfDay(this.clock.now()),
+      this.renderRoot.querySelector<HTMLElement>(".app")!,
       spot,
       wide() ? card : undefined,
-    ).then(() => (this.unveiling = false));
+    ).then((played) => {
+      this.unveiling = false;
+      if (!played) this.renderRoot.querySelector<TalonHawk>(".band talon-hawk")?.flyIn();
+    });
   }
   /** Colors the hawk here, and in Flock if the student has a name there. */
   async setLook(look: unknown) {
@@ -1027,6 +1058,9 @@ export class TalonApp extends LitElement {
     const turned = changed.get("screen") !== undefined || changed.get("panel") !== undefined;
     if (turned && !this.unveiling && (cardFor(this) || (this.panel === "connect" && wide())))
       this.turnPage();
+    // On a phone, coming back to the page with the hawk brings it in from the side.
+    else if (turned && !this.unveiling && !this.hawkWas)
+      this.renderRoot.querySelector<TalonHawk>(".band talon-hawk")?.flyIn();
     if (this.live && this.recording === "on")
       for (const shown of ["message", "error"] as const)
         if (changed.has(shown) && this[shown])

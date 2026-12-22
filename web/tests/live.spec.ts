@@ -667,3 +667,28 @@ test("cancelling a second sign-in stays on the linking screen", async ({ page })
   await page.getByRole("button", { name: "Continue to homework" }).click();
   await expect(page.getByRole("checkbox", { name: /Vocabulary list/ })).toBeVisible();
 });
+
+test("work with nothing to study offers no quiz until notes are added", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("talon-alerts-asked", "1"));
+  await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+  await page.goto(HOME);
+  await link(page, "Blackbaud");
+  await page.getByRole("button", { name: "Plan 1 assignment", exact: true }).click();
+  await setTimes(page, ["Goggles form"], 20);
+  await place(page, "Goggles form", 2);
+  await page.getByRole("button", { name: "Confirm Flight" }).click();
+  await page.getByRole("button", { name: "Start now" }).click();
+  await page.clock.fastForward("05:00");
+  await holdToFinish(page);
+  if (await page.getByRole("button", { name: "End Flight" }).isHidden()) await openSchedule(page);
+  await page.getByRole("button", { name: "End Flight" }).click();
+  await expect(page.getByRole("button", { name: "See report" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /(Take|Skip) quiz/ })).toHaveCount(0);
+  if (process.env.S) await page.screenshot({ path: `${process.env.S}/no-quiz.png` });
+  await page.getByLabel(/Paste notes/).fill("Acids give protons to bases in water. ".repeat(25));
+  await page.getByRole("button", { name: "Save notes" }).click();
+  await expect(page.getByRole("button", { name: "Take quiz" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip quiz" }).click();
+  await expect(page.getByRole("heading", { name: "Next-day report" })).toBeVisible();
+});

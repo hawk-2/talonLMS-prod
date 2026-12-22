@@ -297,12 +297,17 @@ test("the hawk's color follows the student to another device", async ({ browser 
   const phone = await device(browser, "alice.phone");
   await expect.poll(() => saved(phone.page)).toMatchObject({ owner: "alice" });
   await phone.page.getByRole("button", { name: "Settings" }).click();
-  await phone.page.getByRole("radio", { name: /Lagoon/i }).check({ force: true });
+  // A new student's color is random, so pick one this phone doesn't have yet.
+  const had = await phone.page.evaluate(
+    () => (document.querySelector("talon-app") as any).look as string,
+  );
+  const [look, label] = had === "lagoon" ? ["rose", "Rose"] : ["lagoon", "Lagoon"];
+  await phone.page.getByRole("radio", { name: label }).check({ force: true });
   await expect.poll(() => saved(phone.page)).toMatchObject({ dirty: false, revision: 1 });
   const laptop = await device(browser, "alice.laptop");
   await expect
     .poll(() => laptop.page.evaluate(() => (document.querySelector("talon-app") as any).look))
-    .toBe("lagoon");
+    .toBe(look);
 });
 
 test("signing out ends the device's own login too", async ({ browser }) => {

@@ -5,8 +5,8 @@ import { WIDE } from "./wide.ts";
 export const BOX = 160;
 const FRAME_MS = 1000 / 30;
 const REST_MS = 4200;
-/** One steady wingbeat takes 24 of these. */
-const FLAP_MS = 36;
+/** One slow wingbeat, when it never stops. */
+const BEAT_MS = 1300;
 
 /** The desktop images' own width. */
 const BIG_WIDTH = 1700 * WIDE.flight[2]!;
@@ -34,9 +34,9 @@ export function hawkArrives(from?: DOMRect) {
 }
 
 /**
- * The hawk gliding in place, with a soft wingbeat now and then. With `flaps` it never stops beating on
- * a wide screen, `still` holds it for the opening, and `big` uses the desktop images. It never takes a
- * tap.
+ * The hawk gliding in place, with a soft wingbeat now and then. With `flaps` it beats slowly without
+ * stopping, and it flies in again when the student comes back to Talon. `still` holds it for the
+ * opening and `big` uses the desktop images. It never takes a tap.
  */
 export class TalonHawk extends HTMLElement {
   static observedAttributes = ["look", "still", "big"];
@@ -54,12 +54,29 @@ export class TalonHawk extends HTMLElement {
     const arrives = performance.now() - arriving < 1000 && !calm();
     arriving = -Infinity;
     void this.load();
+    document.addEventListener("visibilitychange", this.seen);
     if (arrives) requestAnimationFrame(() => this.flyDown());
   }
   disconnectedCallback() {
     this.ticket++;
     clearTimeout(this.rest);
+    document.removeEventListener("visibilitychange", this.seen);
   }
+  /**
+   * It's out of sight while the page is, so the app switcher and the first frame back don't show it
+   * already in place.
+   */
+  private seen = () => {
+    if (!this.hasAttribute("flaps")) return;
+    const moves = !this.hasAttribute("still") && !calm();
+    if (document.visibilityState === "hidden") {
+      if (moves) this.style.visibility = "hidden";
+      return;
+    }
+    const away = this.style.visibility === "hidden";
+    this.style.visibility = "";
+    if (away && moves) this.flyIn();
+  };
   attributeChangedCallback() {
     if (this.isConnected && this.shadowRoot) void this.load();
   }
@@ -89,7 +106,8 @@ export class TalonHawk extends HTMLElement {
       /* The page works the same without its hawk. */
     }
   }
-  private draw(i: number) {
+  /** Draws image `i`, with `part` of the way blended into image `next`. */
+  private draw(i: number, next = i, part = 0) {
     const frame = this.frames[i];
     const pen = this.canvas.getContext("2d");
     if (!frame || !pen) return;
@@ -98,14 +116,30 @@ export class TalonHawk extends HTMLElement {
       this.canvas.height = frame.height;
     }
     pen.clearRect(0, 0, frame.width, frame.height);
+    pen.globalAlpha = 1 - part;
     pen.drawImage(frame, 0, 0);
+    const into = this.frames[next];
+    if (part && into) {
+      // Adding the two shares keeps the body solid. Laying one over the other makes the wings pulse.
+      pen.globalCompositeOperation = "lighter";
+      pen.globalAlpha = part;
+      pen.drawImage(into, 0, 0);
+      pen.globalCompositeOperation = "source-over";
+    }
+    pen.globalAlpha = 1;
   }
-  /** On a wide screen, the hawk comes in from the left once its images are here. */
+  /** The hawk comes in from the left, as soon as its images are here. */
   flyIn() {
-    this.entering = wide() && !calm();
+    this.entering = !calm();
+    if (this.entering && this.frames.length && !this.hasAttribute("still")) this.enter();
+  }
+  /** One flight at a time. */
+  private land() {
+    for (const old of this.getAnimations()) old.cancel();
   }
   private enter() {
     this.entering = false;
+    this.land();
     const box = this.getBoundingClientRect();
     const away = -(box.right + box.width * 0.1);
     this.animate(
@@ -118,7 +152,7 @@ export class TalonHawk extends HTMLElement {
         { transform: "none" },
       ],
       {
-        duration: this.hasAttribute("big") ? 2200 : 1700,
+        duration: !wide() ? 1300 : this.hasAttribute("big") ? 2200 : 1700,
         easing: "cubic-bezier(0.3, 0.6, 0.25, 1)",
       },
     );
@@ -127,7 +161,7 @@ export class TalonHawk extends HTMLElement {
   glideFrom(from: DOMRect) {
     // While the page loads, flying in comes first.
     if (calm() || this.entering) return;
-    for (const old of this.getAnimations()) old.cancel();
+    this.land();
     const box = this.getBoundingClientRect();
     const dx = from.x + from.width / 2 - (box.x + box.width / 2);
     const dy = from.y + from.height / 2 - (box.y + box.height / 2);
@@ -143,19 +177,19 @@ export class TalonHawk extends HTMLElement {
   }
   private wait() {
     if (calm()) return;
-    if (this.hasAttribute("flaps") && wide()) return this.flap();
+    if (this.hasAttribute("flaps")) return this.flap();
     this.rest = setTimeout(() => this.beat(), REST_MS);
   }
   private flap() {
     const ticket = this.ticket;
     const from = performance.now();
-    let last = 0;
     const step = (now: number) => {
       if (ticket !== this.ticket) return;
-      const beats = Math.max(0, Math.floor((now - from) / FLAP_MS));
-      const i = 1 + (beats % (this.frames.length - 1));
-      if (i < last && !wide()) return this.wait();
-      if (i !== last) this.draw((last = i));
+      // Image 0 is the rest pose, so the beat runs from 1 to the last and back to 1.
+      const beats = this.frames.length - 1;
+      const at = ((Math.max(0, now - from) / BEAT_MS) % 1) * beats;
+      const i = Math.floor(at);
+      this.draw(1 + i, 1 + ((i + 1) % beats), at - i);
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -177,6 +211,7 @@ export class TalonHawk extends HTMLElement {
   }
   /** From its spot in the header down a curve to its place here. The page fades in around it. */
   private flyDown() {
+    this.land();
     const box = this.getBoundingClientRect();
     if (!box.width) return;
     const from = leftFrom ?? new DOMRect(innerWidth / 2 - BOX / 2, 146 - BOX / 2, BOX, BOX);

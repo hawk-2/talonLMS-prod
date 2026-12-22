@@ -104,7 +104,10 @@ export class StudentAccount {
   }
   private touch = () => (this.touched = Date.now());
   private onVisible = () => {
-    if (document.visibilityState === "visible") return this.check();
+    if (document.visibilityState === "visible") {
+      this.app.refreshIfOld();
+      return this.check();
+    }
     if (!this.ready) return;
     void uploadChoices(true);
     void this.push(true);

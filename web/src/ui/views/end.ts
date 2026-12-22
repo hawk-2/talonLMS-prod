@@ -28,6 +28,15 @@ function notes(app: TalonApp): TemplateResult | typeof nothing {
 
 export function endView(app: TalonApp): TemplateResult {
   const open = app.draft.blocks.filter((b) => b.state !== "done" && b.state !== "moved");
+  // With nothing to study from, there's no quiz to take or skip. Notes added above bring it back.
+  const nothingToAsk =
+    app.live &&
+    !!app.helper?.ai &&
+    !app.work.some(
+      (a) =>
+        app.draft.blocks.some((b) => b.state === "done" && b.assignmentId === a.id) &&
+        chooseSource(a, app.state.sources),
+    );
   return html`<section class="night-scene end-scene tall">
     ${nightBackdrop(app.clock.now())}
     <div class="stage">
@@ -51,8 +60,14 @@ export function endView(app: TalonApp): TemplateResult {
     ${app.live ? notes(app) : nothing}
     ${app.busy ? html`<p class="card" role="status">${app.busy}</p>` : nothing}
     <div class="action-bar">
-      <button ?disabled=${!!app.busy} @click=${app.skip}>Skip quiz</button
-      ><button class="primary" ?disabled=${!!app.busy} @click=${app.quiz}>Take quiz</button>
+      ${
+        nothingToAsk
+          ? html`<button class="primary" @click=${app.skip}>See report</button>`
+          : html`<button ?disabled=${!!app.busy} @click=${app.skip}>Skip quiz</button
+              ><button class="primary" ?disabled=${!!app.busy} @click=${app.quiz}>
+                Take quiz
+              </button>`
+      }
     </div>
   </section>`;
 }

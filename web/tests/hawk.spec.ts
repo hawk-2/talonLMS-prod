@@ -8,17 +8,47 @@ test.use({
 });
 const opening = (page: Page) => page.locator("#opening");
 
-test("the opening plays once a day and leaves the page ready", async ({ page }) => {
+test("the opening plays each time Talon is opened, and a reload flies the hawk in", async ({
+  page,
+}) => {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(e.message));
   await page.goto("/");
   await expect(opening(page)).toBeVisible();
   await expect(opening(page)).toHaveCount(0, { timeout: 4000 });
   await expect(page.locator(".band talon-hawk")).toBeVisible();
+  // Nothing the opening did to the page is left behind.
+  expect(await page.locator(".app").getAttribute("style")).toBeFalsy();
   await page.reload();
-  await expect(page.locator(".band talon-hawk")).toBeVisible();
+  const flying = () =>
+    page.locator(".band talon-hawk").evaluate((el) => el.getBoundingClientRect().right);
+  await expect.poll(flying, { intervals: [20] }).toBeLessThan(100);
   await expect(opening(page)).toHaveCount(0);
+  // Closing Talon and opening it again is a new visit.
+  const again = await page.context().newPage();
+  await again.goto("/");
+  await expect(opening(again)).toBeVisible();
   expect(problems).toEqual([]);
+});
+
+test("the page follows the hawk up without ever slipping back", async ({ page }) => {
+  await page.addInitScript(() => {
+    const tops: number[] = ((window as any).tops = []);
+    const look = () => {
+      const app = document.querySelector("talon-app")?.shadowRoot?.querySelector(".app");
+      if (app && document.querySelector("#opening")) tops.push(app.getBoundingClientRect().top);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto("/");
+  await expect(opening(page)).toBeVisible();
+  await expect(opening(page)).toHaveCount(0, { timeout: 5000 });
+  const tops: number[] = await page.evaluate(() => (window as any).tops);
+  expect(tops.length).toBeGreaterThan(20);
+  expect(tops[0]).toBeGreaterThan(600);
+  tops.slice(1).forEach((top, i) => expect(top).toBeLessThanOrEqual(tops[i]!));
+  expect(Math.abs(tops.at(-1)!)).toBeLessThan(2);
 });
 
 test("a tap ends the opening", async ({ page }) => {
@@ -32,7 +62,7 @@ test("a slow or missing opening never holds the student up", async ({ page }) =>
   await page.route("**/hawk/*-opening.bin", () => {});
   await page.goto("/");
   await expect(opening(page)).toBeVisible();
-  await expect(opening(page)).toHaveCount(0, { timeout: 2500 });
+  await expect(opening(page)).toHaveCount(0, { timeout: 3000 });
   await expect(page.getByRole("button", { name: "Add my homework by hand" })).toBeVisible();
 });
 
@@ -89,7 +119,7 @@ test.describe("on a wide screen", () => {
   test.use({ viewport: { width: 2560, height: 1300 } });
   const hawk = (page: Page) => page.locator(".band talon-hawk");
   const seen = (page: Page) =>
-    page.addInitScript(() => localStorage.setItem("talon-opening", new Date().toDateString()));
+    page.addInitScript(() => sessionStorage.setItem("talon-opening", "1"));
 
   test("a reload flies the hawk in from the left to fill the sign-in page", async ({ page }) => {
     await seen(page);

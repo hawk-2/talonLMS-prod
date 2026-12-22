@@ -239,3 +239,34 @@ test("manual linking inside a cross-origin frame without popups", async ({ page 
   expect(finished).toEqual([{ attempt: "a1", callback: CALLBACK }]);
   await expect(frame.getByRole("checkbox", { name: "Chemistry" })).toBeVisible();
 });
+
+test("work marked complete at school leaves the list and the plan when the student comes back", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+  await gateway(page, CALLBACK);
+  const second = { ...homework.assignments[0]!, id: "corvus:2", title: "Bases worksheet" };
+  let done = false;
+  await page.context().route("**/api/snapshot", (route) => {
+    const first = { ...homework.assignments[0]!, status: done ? "submitted" : "open" };
+    return route.fulfill({ json: { ...homework, assignments: [first, second] } });
+  });
+  await page.goto(HOME);
+  const opened = page.waitForEvent("popup");
+  await start(page);
+  const tab = await opened;
+  await goOn(tab);
+  await page.getByRole("checkbox", { name: /Acids reading/ }).check();
+  await page.getByRole("checkbox", { name: /Bases worksheet/ }).check();
+  await page.getByRole("button", { name: "Plan 2 assignments" }).click();
+  await expect(page.getByRole("button", { name: /Acids reading.*unplaced/ })).toBeEnabled();
+  done = true;
+  await page.clock.fastForward("02:00");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("Marked complete at school: Acids reading.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Acids reading/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Bases worksheet.*unplaced/ })).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: /Bases worksheet/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toHaveCount(0);
+});

@@ -122,6 +122,13 @@ export const styles = css`
   .app[data-opening] talon-hawk {
     visibility: hidden;
   }
+  /* While the page rises, opening.ts draws the sky behind it. */
+  .app[data-rising] .band {
+    background: none;
+  }
+  .app[data-rising] .band > * {
+    opacity: var(--unveil, 0);
+  }
   /* Content */
   main {
     flex: 1;

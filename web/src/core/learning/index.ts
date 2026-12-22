@@ -8,6 +8,7 @@ import type {
   Source,
   Topic,
 } from "../records/index.ts";
+import { aboutTheTask, isDirection, pageCanTeach, studyText } from "./quizzable.ts";
 
 export const REVIEW_RULES = Object.freeze({
   missedDays: 1,
@@ -20,7 +21,10 @@ export const MIN_WORDS = 150;
 const words = (s: string) => s.trim().match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
 export const enoughText = (text: string) => words(text) >= MIN_WORDS;
 
-/** Sources are tried individually, in priority order; short unrelated texts are never combined. */
+/**
+ * Sources are tried individually, in priority order; short unrelated texts are never combined.
+ * The assignment's page counts only when enough of it is study text. Notes always count.
+ */
 export function chooseSource(assignment: Assignment, sources: Source[]): Source | undefined {
   const own: Source = {
     id: `assignment:${assignment.id}`,
@@ -34,7 +38,11 @@ export function chooseSource(assignment: Assignment, sources: Source[]): Source 
     own,
     ...matching.filter((s) => s.kind === "pasted"),
     ...matching.filter((s) => s.kind === "wikipedia" && !!s.link && !!s.credit),
-  ].find((s) => enoughText(s.text));
+  ].find((s) =>
+    s.kind === "assignment"
+      ? pageCanTeach(assignment) && enoughText(studyText(s.text))
+      : enoughText(s.text),
+  );
 }
 
 /** Conservative extraction of explicit questions from the assignment. */
@@ -90,6 +98,7 @@ export function validQuestion(
   if (![q.id, q.topic, q.sourceSentence, q.sourceId, q.question, q.explanation].every(nonempty))
     return false;
   if (q.sourceId !== source.id || !source.text.includes(q.sourceSentence as string)) return false;
+  if (isDirection(q.sourceSentence as string) || aboutTheTask(q.question as string)) return false;
   if (
     !Array.isArray(q.choices) ||
     q.choices.length !== 4 ||
