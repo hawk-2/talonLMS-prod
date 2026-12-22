@@ -1,3 +1,4 @@
+import { withFiles } from "../../core/files/index.ts";
 import { LitElement, html, svg, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import { checkPlan, type Problem } from "../../core/flight/index.ts";
@@ -100,12 +101,13 @@ function details(app: TalonApp): Record<string, BlockDetail> {
   return Object.fromEntries(
     app.work.map((a) => {
       const { talon } = estimateView(app.state, a.id);
+      const given = withFiles(a, NO_INSTRUCTIONS).instructions;
       return [
         a.id,
         {
           suggested: talon?.shownMinutes,
           reason: talon?.reason,
-          instructions: NONE.includes(a.instructions) ? undefined : a.instructions,
+          instructions: NONE.includes(given) ? undefined : given,
         },
       ];
     }),

@@ -1,4 +1,6 @@
 import type { AssignmentContent } from "@hawk2/osprey";
+import { shareSpace } from "../core/files/index.ts";
+import type { AttachedFile } from "../core/records/index.ts";
 import type { SchoolHomework } from "../core/live/index.ts";
 import type { GenerateQuestions } from "../core/learning/index.ts";
 import type { Candidate, Proposer } from "../core/test-dates/index.ts";
@@ -144,15 +146,48 @@ export async function readHomework(): Promise<SchoolHomework> {
   return value.snapshot;
 }
 
-/** What the teacher wrote for one assignment, or nothing if it can't be read. */
-export async function readInstructions(id: string): Promise<string | undefined> {
+async function fileBytes(id: string): Promise<Uint8Array | undefined> {
+  if (hosted) return hosted.file(id);
+  const { data } = (await (await post("/live/file", { id }, 45_000)).json()) as { data?: unknown };
+  return typeof data === "string"
+    ? Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))
+    : undefined;
+}
+
+/** A teacher rarely attaches more, and each one is a download on the student's phone. */
+const MAX_FILES = 6;
+
+/** The assignment's page: what the teacher wrote and the files attached to it. Nothing if it can't be read. */
+export async function readPage(
+  id: string,
+): Promise<{ instructions: string; files: AttachedFile[] } | undefined> {
   try {
     const content = hosted
       ? await hosted.assignment(id)
-      : ((await (await post("/live/assignment", { id }, 8000)).json()) as AssignmentContent);
-    const text = typeof content.instructions === "string" ? content.instructions.trim() : "";
-    const files = Array.isArray(content.resources) ? content.resources.join(", ") : "";
-    return [text, files && `Attached: ${files}`].filter(Boolean).join("\n\n").slice(0, 20_000);
+      : ((await (await post("/live/assignment", { id }, 20_000)).json()) as AssignmentContent);
+    const listed = Array.isArray(content.files)
+      ? content.files
+      : (content.resources ?? []).map((name) => ({ id: "", name }));
+    const files = await Promise.all(
+      listed.map(async (file, place): Promise<AttachedFile> => {
+        const name = file.name.trim().slice(0, 200) || "Attached file";
+        if (!file.id) return { name };
+        if (place >= MAX_FILES) return { name, unreadable: true };
+        try {
+          const bytes = await fileBytes(file.id);
+          if (!bytes) return { name, unreadable: true };
+          const { readFile } = await import("./attachments.ts");
+          return { name, ...(await readFile(name, bytes)) };
+        } catch {
+          // The connection failed, so it's tried again the next time Talon opens.
+          return { name };
+        }
+      }),
+    );
+    return {
+      instructions: (content.instructions ?? "").trim().slice(0, 20_000),
+      files: shareSpace(files),
+    };
   } catch {
     return undefined;
   }

@@ -12,7 +12,7 @@ import type { AddressInfo } from "node:net";
 import type { Rater } from "./rating.ts";
 
 /** The largest request body accepted, so a long page of text is refused before it is parsed. */
-export const BODY_LIMIT = 32_000;
+export const BODY_LIMIT = 90_000;
 
 export interface EstimateRequest {
   title: string;

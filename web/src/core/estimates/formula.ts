@@ -1,3 +1,4 @@
+import { UNREAD } from "../files/index.ts";
 import type { RatingInput } from "@talon/estimate-server/rating.ts";
 import { FIXED_MINUTES, kindLabel, kindOfAssignment, type KindOfWork } from "./kinds.ts";
 
@@ -45,6 +46,8 @@ export function validMinutes(value: unknown): value is number {
 
 /** Instructions this short say little about the work, so the range is wider and says so. */
 export function thinInstructions(instructions: string): boolean {
+  // Nobody knows how long an unread file is, however much the teacher wrote around it.
+  if (instructions.includes(UNREAD)) return true;
   const text = instructions.trim();
   return text.split(/\s+/).filter(Boolean).length < 12 || text.length < 60;
 }

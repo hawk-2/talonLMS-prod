@@ -51,6 +51,7 @@ import {
   type Action,
   type FlightState,
 } from "../core/flight/index.ts";
+import { filesWaiting, withFiles } from "../core/files/index.ts";
 import {
   answerQuiz,
   dueReviews,
@@ -90,7 +91,7 @@ import {
   helperStatus,
   openMode,
   readHomework,
-  readInstructions,
+  readPage,
   rememberLinked,
   rememberMode,
   pasteCallback,
@@ -1533,25 +1534,28 @@ export class TalonApp extends LitElement {
     };
     this.save();
   }
-  /** The homework list leaves out what the teacher wrote, so it's read for tonight's work only. */
-  private async withInstructions(a: Assignment): Promise<Assignment> {
-    if (!this.lacksInstructions(a)) return a;
+  /** The homework list leaves out what the teacher wrote and attached, so it's read for tonight's work only. */
+  private async withPage(a: Assignment): Promise<Assignment> {
+    if (!this.lacksPage(a)) return a;
     this.detailed.add(a.id);
-    const instructions = await readInstructions(a.id);
-    if (!instructions) {
+    const page = await readPage(a.id);
+    if (!page) {
       this.detailed.delete(a.id);
       return a;
     }
+    const read = { ...a, instructions: page.instructions || NO_INSTRUCTIONS, files: page.files };
     this.state = {
       ...this.state,
-      assignments: this.state.assignments.map((x) => (x.id === a.id ? { ...x, instructions } : x)),
+      assignments: this.state.assignments.map((x) =>
+        x.id === a.id ? { ...x, instructions: read.instructions, files: read.files } : x,
+      ),
     };
-    return { ...a, instructions };
+    return read;
   }
-  private lacksInstructions = (a: Assignment) =>
+  private lacksPage = (a: Assignment) =>
     this.live &&
     a.id.startsWith("corvus:") &&
-    a.instructions === NO_INSTRUCTIONS &&
+    filesWaiting(a) &&
     this.linkedAccounts.some((x) => x.id === "blackbaud") &&
     !this.detailed.has(a.id);
   /** Works out Talon's number for any of tonight's work that doesn't have one, a few at a time. */
@@ -1561,17 +1565,29 @@ export class TalonApp extends LitElement {
       this.live && this.helper?.ai ? httpRater(fetch.bind(globalThis), "/estimate") : undefined;
     const waiting = this.work.filter(
       (a) =>
-        (needsRating(this.state, a.id, Boolean(rater)) || this.lacksInstructions(a)) &&
+        (needsRating(this.state, a.id, Boolean(rater)) || this.lacksPage(a)) &&
         !this.rating.has(a.id),
     );
     for (const a of waiting) this.rating.add(a.id);
     const rateNext = async () => {
       for (let a = waiting.shift(); a; a = waiting.shift()) {
         const { id } = a;
-        const work = await this.withInstructions(a);
-        const rated = await prepareTalon(this.state, work, rater, () => this.clock.now());
+        const work = withFiles(await this.withPage(a), NO_INSTRUCTIONS);
+        const before = withFiles(a, NO_INSTRUCTIONS).instructions;
+        // The page says more than it did when Talon made its number, so that number is made again.
+        const again =
+          rater &&
+          work.instructions !== before &&
+          estimateView(this.state, id).finalMinutes === undefined;
+        const state = again
+          ? { ...this.state, estimates: this.state.estimates.filter((x) => x.assignmentId !== id) }
+          : this.state;
+        const rated = await prepareTalon(state, work, rater, () => this.clock.now());
         this.rating.delete(id);
-        const estimate = rated.estimates.find((x) => x.assignmentId === id);
+        const made = rated.estimates.find((x) => x.assignmentId === id);
+        const old = this.state.estimates.find((x) => x.assignmentId === id);
+        // A rough number never replaces a worked-out one.
+        const estimate = old && !old.rough && made?.rough ? old : made;
         // Only this estimate: the rest may have changed in the meantime.
         if (estimate)
           this.state = {

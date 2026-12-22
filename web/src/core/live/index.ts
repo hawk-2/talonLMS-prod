@@ -38,7 +38,7 @@ export function importHomework(
   at: (local: string) => string,
 ): { state: State; undated: number } {
   let undated = 0;
-  const before = new Map(state.assignments.map((a) => [a.id, a.instructions]));
+  const before = new Map(state.assignments.map((a) => [a.id, a]));
   const incoming = new Map<string, Assignment>();
   for (const a of school.assignments) {
     const title = clean(a.title, 200);
@@ -57,9 +57,14 @@ export function importHomework(
       course: clean(a.course, 100) || NO_CLASS,
       type: "Homework",
       dueAt,
-      instructions: clean(a.instructions, 20_000) || before.get(a.id) || NO_INSTRUCTIONS,
+      instructions:
+        clean(a.instructions, 20_000) || before.get(a.id)?.instructions || NO_INSTRUCTIONS,
       schoolStatus: a.status,
       source: "school",
+      // Old work lets go of its files' text, which would otherwise pile up.
+      ...(before.get(a.id)?.files && Date.parse(dueAt) >= now.getTime() - LATE_DAYS * DAY
+        ? { files: before.get(a.id)!.files }
+        : {}),
     });
   }
   const working = school.sources.filter((s) => s.ok).map((s) => `${s.id}:`);
@@ -135,11 +140,14 @@ export function tonightOnly(state: State, tonight: readonly string[]) {
 export function finishWork(state: State, id: string, now: Date, minutes?: number): State {
   if (state.finishedWork.some((w) => w.assignmentId === id)) return state;
   const assignment = state.assignments.find((a) => a.id === id);
+  // Later estimates don't look inside its files.
+  const copy = assignment && { ...assignment };
+  delete copy?.files;
   const work: FinishedWork = {
     assignmentId: id,
     doneAt: now.toISOString(),
     ...(minutes && minutes >= 1 ? { reportedMinutes: Math.round(minutes) } : {}),
-    ...(assignment ? { assignment: structuredClone(assignment) } : {}),
+    ...(copy ? { assignment: structuredClone(copy) } : {}),
   };
   return { ...state, finishedWork: [...state.finishedWork, work] };
 }

@@ -4,6 +4,7 @@ import {
   AccountError,
   finishSignIn,
   getAssignment,
+  getFile,
   isBlackbaudCallback,
   loadSnapshot,
   openSignInPopup,
@@ -302,7 +303,11 @@ export async function keepSignedIn(): Promise<void> {
 let renewedAt = 0;
 /** One assignment's full page. */
 export const assignment = (id: string): Promise<AssignmentContent> =>
-  withAccount((account) => getAssignment(request, "", account, id, AbortSignal.timeout(8000)));
+  withAccount((account) => getAssignment(request, "", account, id, AbortSignal.timeout(20_000)));
+
+/** One attached file's bytes, or nothing if it can't be sent. */
+export const file = (id: string): Promise<Uint8Array | undefined> =>
+  withAccount((account) => getFile(request, "", account, id, AbortSignal.timeout(45_000)));
 
 /** Asks with the school session. One that ran out since the last read is renewed once. */
 export async function withAccount<T>(ask: (account: Account) => Promise<T>): Promise<T> {

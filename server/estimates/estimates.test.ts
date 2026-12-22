@@ -132,8 +132,8 @@ describe("instructions are data", () => {
   });
   test("long text is cut before it is sent", () => {
     expect(
-      sentFields({ ...assignment, instructions: "x".repeat(10_000) }).instructions,
-    ).toHaveLength(6000);
+      sentFields({ ...assignment, instructions: "x".repeat(30_000) }).instructions,
+    ).toHaveLength(20_000);
   });
 });
 
@@ -231,7 +231,7 @@ describe("route", () => {
       }),
     ).toMatchObject({ status: 200, body: { ok: true, rating: goodReply } });
     expect(calls).toBe(1);
-    expect(route.bodyLimit).toBe(32_000);
+    expect(route.bodyLimit).toBe(90_000);
   });
   test("the model call is limited in a burst, and the limit answers with the fallback", async () => {
     const rater = createRater({

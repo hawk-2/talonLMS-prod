@@ -26,6 +26,19 @@ export const enoughText = (text: string) => words(text) >= MIN_WORDS;
  * The assignment's page counts only when enough of it is study text. Notes always count.
  */
 export function chooseSource(assignment: Assignment, sources: Source[]): Source | undefined {
+  // A reading or notes the teacher attached come ahead of the page they're attached to.
+  const attached = (assignment.files ?? []).flatMap((file, i): Source[] =>
+    file.text
+      ? [
+          {
+            id: `file:${assignment.id}:${i}`,
+            assignmentId: assignment.id,
+            kind: "assignment",
+            text: file.text,
+          },
+        ]
+      : [],
+  );
   const own: Source = {
     id: `assignment:${assignment.id}`,
     assignmentId: assignment.id,
@@ -35,6 +48,7 @@ export function chooseSource(assignment: Assignment, sources: Source[]): Source 
   const matching = sources.filter((s) => s.assignmentId === assignment.id);
   return [
     ...matching.filter((s) => s.kind === "assignment"),
+    ...attached,
     own,
     ...matching.filter((s) => s.kind === "pasted"),
     ...matching.filter((s) => s.kind === "wikipedia" && !!s.link && !!s.credit),
@@ -162,8 +176,8 @@ export async function makeQuiz(
       )
       .map((b) => b.assignmentId),
   );
-  for (const assignment of input.assignments.filter((a) => eligible.has(a.id))) {
-    const source = chooseSource(assignment, input.sources);
+  for (const { files = [], ...assignment } of input.assignments.filter((a) => eligible.has(a.id))) {
+    const source = chooseSource({ ...assignment, files }, input.sources);
     if (!source) {
       result.notEnough.push(assignment.id);
       continue;
@@ -171,7 +185,16 @@ export async function makeQuiz(
     result.sources.push(source);
     const count = Math.min(3, 8 - result.questions.length);
     if (!count) continue;
-    const avoid = assignmentQuestions(assignment.instructions);
+    // The work an attached file asks for is the student's to do, like the work on the page.
+    const given = files.map((file) => file.text ?? "").join("\n");
+    const avoid = [
+      ...assignmentQuestions(assignment.instructions),
+      ...assignmentQuestions(given),
+      ...assignmentTasks(given).filter(isDirection),
+    ];
+    const answers = `${assignment.instructions}\n${expectedAnswers(given)
+      .map((answer) => `Answer: ${answer}.`)
+      .join("\n")}`;
     const accepted: Question[] = [];
     for (let attempt = 0; attempt < 2 && accepted.length < count; attempt++) {
       let candidates: unknown[] = [];
@@ -190,7 +213,7 @@ export async function makeQuiz(
       for (const candidate of candidates)
         if (
           accepted.length < count &&
-          validQuestion(candidate, source, avoid, assignment.instructions) &&
+          validQuestion(candidate, source, avoid, answers) &&
           ![...result.questions, ...accepted].some(
             (q) =>
               q.id === candidate.id || normalized(q.question) === normalized(candidate.question),

@@ -6,6 +6,7 @@ import {
   AccountError,
   finishSignIn,
   getAssignment,
+  getFile,
   loadSnapshot,
   startSignIn,
   type Account,
@@ -348,9 +349,28 @@ export function liveRoutes(options: LiveOptions): Route[] {
         if (typeof id !== "string" || !/^corvus:[\w.-]{1,100}$/.test(id))
           return { status: 400, body: { error: "Unknown assignment." } };
         try {
-          const signal = AbortSignal.timeout(8000);
+          const signal = AbortSignal.timeout(20_000);
           const account = { teamCode, blackbaud };
           return { status: 200, body: await getAssignment(fetchFn, gateway, account, id, signal) };
+        } catch (error) {
+          return { status: 502, body: { error: failure(error) } };
+        }
+      },
+    },
+    {
+      method: "POST",
+      path: "/live/file",
+      bodyLimit: 1000,
+      handler: async ({ body }) => {
+        const { id } = fields(body);
+        const blackbaud = await session.read();
+        if (!gateway || !blackbaud) return { status: 401, body: { error: "Link your school first." } };
+        if (typeof id !== "string" || !/^[\w.:-]{1,100}$/.test(id))
+          return { status: 400, body: { error: "Unknown file." } };
+        try {
+          const signal = AbortSignal.timeout(45_000);
+          const bytes = await getFile(fetchFn, gateway, { teamCode, blackbaud }, id, signal);
+          return { status: 200, body: { data: bytes ? Buffer.from(bytes).toString("base64") : null } };
         } catch (error) {
           return { status: 502, body: { error: failure(error) } };
         }
@@ -369,6 +389,7 @@ export function liveRoutes(options: LiveOptions): Route[] {
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json",
   ".webmanifest": "application/manifest+json",

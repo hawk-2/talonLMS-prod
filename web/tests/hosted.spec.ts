@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 // Browsers treat any .localhost name as secure, and Talon treats this one as a website.
@@ -269,4 +270,69 @@ test("work marked complete at school leaves the list and the plan when the stude
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: /Bases worksheet/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toHaveCount(0);
+});
+
+test("reads the files a teacher attached, then rates the work they really hold", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+  await gateway(page, CALLBACK);
+  const attached = ["limits.pdf", "scan.pdf", "enzymes.docx", "lost.pdf"];
+  const asked: string[] = [];
+  let lost = true;
+  const context = page.context();
+  await context.route("**/api/blackbaud/assignment", (route) =>
+    route.fulfill({
+      json: {
+        instructions: "Finish the attached sheet.",
+        resources: attached,
+        files: attached.map((name, i) => ({ id: `1:${i}`, name })),
+      },
+    }),
+  );
+  await context.route("**/api/blackbaud/file", (route) => {
+    const { id } = route.request().postDataJSON() as { id: string };
+    asked.push(id);
+    const name = attached[Number(id.split(":")[1])]!;
+    if (name === "lost.pdf" && lost) return route.fulfill({ status: 502, json: {} });
+    const file = name === "lost.pdf" ? "limits.pdf" : name;
+    return route.fulfill({
+      contentType: "application/octet-stream",
+      body: readFileSync(path.join(import.meta.dirname, "files", file)),
+    });
+  });
+  await context.route("**/ai/healthz", (route) => route.fulfill({ json: { ok: true } }));
+  const rated: string[] = [];
+  await context.route("**/estimate", (route) => {
+    const { instructions } = route.request().postDataJSON() as { instructions: string };
+    rated.push(instructions);
+    const rating = { complexity: 3, volume: 3, reason: "The limits sheet has eight problems." };
+    return route.fulfill({ json: { ok: true, rating } });
+  });
+  await page.goto(HOME);
+  const opened = page.waitForEvent("popup");
+  await start(page);
+  await goOn(await opened);
+  await page.getByRole("checkbox", { name: /Acids reading/ }).check();
+  await page.getByRole("button", { name: "Plan 1 assignment" }).click();
+  await expect.poll(() => rated.length, { timeout: 15_000 }).toBe(1);
+  expect(rated[0]).toContain("Attached file: limits.pdf (2 pages, ");
+  expect(rated[0]).toContain("Show your work for every problem on this sheet.");
+  expect(rated[0]).toContain("\n8. Find the limit of (x^2 - 64) / (x - 8) as x approaches 8.");
+  expect(rated[0]).toContain("scan.pdf (2 pages). Talon couldn't read what's inside.");
+  expect(rated[0]).toContain(
+    "Enzymes & heat\nAn enzyme lowers the energy a reaction needs to start.",
+  );
+  expect(rated[0]).toContain("Attached file: lost.pdf. Talon couldn't read what's inside.");
+
+  // The one that failed is read the next time Talon opens, and the time is worked out again.
+  lost = false;
+  await page.getByRole("button", { name: /Acids reading.*unplaced/ }).click();
+  const details = page.getByRole("dialog");
+  await expect(details.getByText(/8\. Find the limit/)).toBeVisible();
+  await page.reload();
+  await expect.poll(() => rated.length, { timeout: 15_000 }).toBe(2);
+  expect(rated[1]).toContain("Attached file: lost.pdf (2 pages, ");
+  expect(asked.filter((id) => id === "1:3").length).toBe(2);
 });

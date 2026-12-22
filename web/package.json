@@ -14,8 +14,10 @@
     "@mercuryworkshop/scramjet": "2.1.0",
     "@mercuryworkshop/scramjet-controller": "0.1.0",
     "@talon/estimate-server": "workspace:*",
+    "fflate": "^0.8.4",
     "ical.js": "2.2.1",
-    "lit": "^3.3.0"
+    "lit": "^3.3.0",
+    "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
     "vite": "^7.2.0"

@@ -1,4 +1,5 @@
 import { html, nothing, type TemplateResult } from "lit";
+import { withFiles } from "../../core/files/index.ts";
 import { NO_INSTRUCTIONS } from "../../core/live/index.ts";
 import type { Assignment } from "../../core/records/index.ts";
 import type { TalonApp } from "../main.ts";
@@ -25,6 +26,7 @@ export function workDetails(
   a: Assignment | undefined,
 ): TemplateResult | typeof nothing {
   if (!app.live || !a) return nothing;
+  const given = withFiles(a, NO_INSTRUCTIONS).instructions;
   return html`<div class="work-details">
     <button class="ghost" aria-haspopup="dialog" @click=${(e: Event) => dialog(e)?.showModal()}>
       Assignment details
@@ -38,7 +40,7 @@ export function workDetails(
         <p class="about">${a.course} · due ${format(a.dueAt)}</p>
         ${a.type ? html`<p class="about">${a.type}</p>` : nothing}
         <div class="instructions" tabindex="0" role="region" aria-label="Instructions">
-          ${NONE.includes(a.instructions.trim()) ? "Talon didn't find any instructions for this one." : linked(a.instructions)}
+          ${NONE.includes(given.trim()) ? "Talon didn't find any instructions for this one." : linked(given)}
         </div>
         <button class="primary">Back to work</button>
       </form>

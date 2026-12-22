@@ -1,3 +1,4 @@
+import { UNREAD } from "../files/index.ts";
 import type { Assignment, Estimate, State } from "../records/index.ts";
 import { kindOfAssignment, type KindOfWork } from "./kinds.ts";
 import { historyFactor, similarWork } from "./history.ts";
@@ -32,6 +33,11 @@ export {
   type Rater,
 } from "./formula.ts";
 export { httpRater } from "./rater.ts";
+
+const thinNote = (instructions: string) =>
+  instructions.includes(UNREAD)
+    ? "Talon couldn't read an attached file, so the range is wider."
+    : "The instructions are brief, so the range is wider.";
 
 /** An estimate as Talon works it out. The score uses `scoreMinutes`; the student sees `shownMinutes`. */
 export interface TalonNumber {
@@ -75,7 +81,7 @@ export function talonNumber(
       ...fixed,
       shownMinutes: fixed.talonMinutes,
       similarCount: 0,
-      ...(thin ? { rangeNote: "The instructions are brief, so the range is wider." } : {}),
+      ...(thin ? { rangeNote: thinNote(assignment.instructions) } : {}),
     };
   }
   const score = Math.max(leastMinutes(assignment), expectedMinutes(read.complexity, read.volume));
@@ -93,7 +99,7 @@ export function talonNumber(
     reason: read.reason,
     rough: false,
     thin,
-    ...(thin ? { rangeNote: "The instructions are brief, so the range is wider." } : {}),
+    ...(thin ? { rangeNote: thinNote(assignment.instructions) } : {}),
     range: rangeOf(round5(talon * factor), false, thin),
     similarCount: used,
   };

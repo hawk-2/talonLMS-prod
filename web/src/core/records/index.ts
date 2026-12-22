@@ -8,6 +8,18 @@ export interface Assignment {
   instructions: string;
   schoolStatus: string;
   source: "school" | "own" | "sample";
+  /** Missing until the assignment's page has been read. */
+  files?: AttachedFile[];
+}
+/** A file the teacher attached, with the words Talon found in it. */
+export interface AttachedFile {
+  name: string;
+  pages?: number;
+  /** In the whole file, though a long one keeps only the start of its text. */
+  words?: number;
+  text?: string;
+  /** A picture, a scan or a damaged file. One without text or this mark still has to be read. */
+  unreadable?: boolean;
 }
 export interface Estimate {
   assignmentId: string;
@@ -186,6 +198,17 @@ const array =
   (check: Check): Check =>
   (v) =>
     Array.isArray(v) && v.every(check);
+const files = optional(
+  array(
+    object({
+      name: str,
+      pages: optional(minutes),
+      words: optional(minutes),
+      text: optional(str),
+      unreadable: optional(bool),
+    }),
+  ),
+);
 const block = object({
   id: str,
   kind: one("homework", "review"),
@@ -223,6 +246,7 @@ const checks: Record<Exclude<keyof State, "goal">, Check> = {
     instructions: str,
     schoolStatus: str,
     source: one("school", "own", "sample"),
+    files,
   }),
   estimates: object({
     assignmentId: str,
@@ -307,6 +331,7 @@ const checks: Record<Exclude<keyof State, "goal">, Check> = {
         instructions: str,
         schoolStatus: str,
         source: one("school", "own", "sample"),
+        files,
       }),
     ),
   }),
