@@ -102,7 +102,9 @@ for (const width of [390, 1280]) {
           await page.getByRole("button", { name: "Move it" }).click();
           await page.getByLabel("Move no earlier than").fill("2026-12-20T16:45");
           await page.getByRole("button", { name: "Update plan" }).click();
-          await expect(page.getByText(/Titration reading:.*6:30 PM.*planned/)).toBeVisible();
+          await expect(
+            page.getByRole("listitem").filter({ hasText: /Titration reading.*6:30 PM.*planned/s }),
+          ).toBeVisible();
         }
         if (scene === "quiz") {
           await page.getByRole("button", { name: "Take quiz" }).click();

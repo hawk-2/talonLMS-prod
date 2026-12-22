@@ -4,6 +4,7 @@ import { historyFactor, similarWork } from "./history.ts";
 import {
   expectedMinutes,
   fixedEstimate,
+  leastMinutes,
   rangeOf,
   readRating,
   round5,
@@ -77,7 +78,7 @@ export function talonNumber(
       ...(thin ? { rangeNote: "The instructions are brief, so the range is wider." } : {}),
     };
   }
-  const score = expectedMinutes(read.complexity, read.volume);
+  const score = Math.max(leastMinutes(assignment), expectedMinutes(read.complexity, read.volume));
   const talon = Math.max(5, Math.round(score));
   const { factor, used } = historyFactor(
     similarWork(assignment, state).map((match) => match.ratio),

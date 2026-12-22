@@ -52,7 +52,7 @@ export function validReason(
   if (text.length < 8 || text.length > 240) return false;
   const ends = text.match(/[.!?]+(?=\s|$)/g) ?? [];
   if (ends.length > 1) return false;
-  const words = contentWords(input.instructions);
+  const words = contentWords(`${input.title} ${input.instructions}`);
   return (
     (contentWords(text).size > 0 && [...contentWords(text)].some((word) => words.has(word))) ||
     false

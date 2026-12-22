@@ -75,6 +75,32 @@ export const connectStyles = css`
     flex: 1;
     min-width: 0;
   }
+  .hard-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hard-list label {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 48px;
+    margin: 0;
+    color: var(--fg);
+    border-bottom: 1px solid var(--rule);
+    cursor: pointer;
+  }
+  .hard-list span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .hard-list input {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: var(--ink);
+  }
   .connect-side h3 {
     margin: 0 0 8px;
   }

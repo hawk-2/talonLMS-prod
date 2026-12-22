@@ -373,3 +373,18 @@ describe("rater over HTTP", () => {
     ).toBeNull();
   });
 });
+
+test("a worksheet never comes out at five minutes, and a notice still can", () => {
+  const state = { estimates: [], finishedWork: [] };
+  const least = (title: string, instructions = "") =>
+    talonNumber(
+      { title, type: "Homework", instructions },
+      { complexity: 1, volume: 1, reason: `Named in ${title}.` },
+      state,
+    );
+  expect(least("Chapter 5 worksheet").shownMinutes).toBe(15);
+  expect(least("Section 5.2", "Finish the packet.").shownMinutes).toBe(15);
+  expect(least("Bring your calculator").shownMinutes).toBe(5);
+  // The title counts as something to name, since many assignments come with nothing else.
+  expect(least("Chapter 5 worksheet").rough).toBe(false);
+});

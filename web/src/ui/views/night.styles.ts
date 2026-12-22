@@ -162,6 +162,53 @@ export const nightStyles = css`
   .night-scene [data-pose="dip"] .hawk-slot {
     margin-top: 150px;
   }
+  .work-details {
+    margin-top: 14px;
+  }
+  .work-details dialog {
+    width: min(520px, calc(100vw - 32px));
+    max-height: min(640px, calc(100dvh - 48px));
+    margin: auto;
+    padding: 0;
+    color: var(--ink);
+    background: var(--page);
+    border: 0;
+    border-radius: 20px;
+  }
+  .work-details dialog::backdrop {
+    background: rgb(11 20 40 / 60%);
+  }
+  .work-details form {
+    display: flex;
+    flex-direction: column;
+    max-height: inherit;
+    padding: 24px;
+    box-sizing: border-box;
+  }
+  .work-details h2 {
+    margin: 0 0 6px;
+    color: var(--ink);
+    font-size: 20px;
+    overflow-wrap: anywhere;
+  }
+  .work-details .about {
+    margin: 0;
+    color: var(--ink-muted);
+  }
+  .work-details .instructions {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 16px 0;
+    overflow-y: auto;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .work-details .text {
+    white-space: pre-wrap;
+  }
+  .work-details .instructions a {
+    color: var(--ink);
+  }
   .night-scene .stage-links {
     display: flex;
     flex-wrap: wrap;
@@ -270,6 +317,55 @@ export const nightStyles = css`
     border-top: 1px solid var(--night-divider);
     overflow-wrap: anywhere;
   }
+  .night-scene .schedule:has(.tile) li {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 24px;
+    column-gap: 14px;
+    align-items: center;
+  }
+  .schedule .tile {
+    grid-row: 1 / 3;
+    display: grid;
+    place-items: center;
+    height: 44px;
+    color: var(--night-bg);
+    border-radius: 12px;
+  }
+  .schedule .what {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .schedule .when {
+    grid-column: 2;
+    color: var(--night-muted);
+  }
+  .schedule .add {
+    grid-area: 1 / 3 / 3 / 4;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0 -10px;
+    color: var(--gold);
+    border-radius: 12px;
+  }
+  .schedule .add:focus-visible {
+    outline: var(--focus-width) solid var(--gold);
+  }
+  .schedule .state {
+    grid-area: 1 / 3 / 3 / 4;
+    display: grid;
+  }
+  .schedule [data-state="running"] .state,
+  .schedule [data-state="unconfirmed"] .state {
+    color: var(--gold);
+  }
+  .schedule [data-state="done"] .tile,
+  .schedule [data-state="moved"] .tile {
+    opacity: 0.55;
+  }
   .night-scene .quiet {
     margin: 12px 0;
     color: var(--night-muted);
@@ -320,5 +416,24 @@ export const nightStyles = css`
       min-width: 0;
       height: 49px;
     }
+  }
+
+  .calendar-link {
+    display: grid;
+    place-items: center;
+    max-width: 420px;
+    min-height: 50px;
+    margin: 16px auto;
+    padding: 0 18px;
+    color: var(--night-text);
+    font: 600 16px/1.2 var(--font-body);
+    text-decoration: none;
+    background: var(--night-raised);
+    border: 1px solid var(--night-outline);
+    border-radius: var(--radius);
+  }
+  .calendar-link:focus-visible {
+    outline: var(--focus-width) solid var(--gold);
+    outline-offset: 2px;
   }
 `;

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const PORT = 4191;
@@ -46,18 +47,18 @@ async function fits(page: Page, width: number) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(wide).toBeLessThanOrEqual(width);
 }
-async function setGoal(page: Page, course: string) {
-  await expect(page.getByText("Tick any classes you've found difficult recently")).toBeVisible();
-  await page.getByRole("checkbox", { name: course }).check();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-}
-/** Sets every assignment's minutes on the time screen, then goes on to the planner. */
+/** Sets each waiting block's length in its pop-up. */
 async function setTimes(page: Page, titles: string[], minutes: number) {
   for (const title of titles) {
-    await page.getByRole("button", { name: new RegExp(title) }).click();
-    await page.getByRole("slider", { name: `Minutes for ${title}` }).fill(String(minutes));
+    await page.getByRole("button", { name: new RegExp(`${title}.*unplaced`) }).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    const bars = dialog.getByRole("slider", { name: `Minutes for ${title}` });
+    while (Number(await bars.getAttribute("aria-valuenow")) > minutes)
+      await bars.press("ArrowLeft");
+    while (Number(await bars.getAttribute("aria-valuenow")) < minutes)
+      await bars.press("ArrowRight");
+    await dialog.getByRole("button", { name: "Done" }).click();
   }
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
 }
 /** Moves a waiting block onto the calendar, `steps` places below the first one. */
 async function place(page: Page, title: string, steps: number) {
@@ -84,10 +85,6 @@ for (const width of [390, 1280]) {
       await page.goto(HOME);
       await link(page, "Blackbaud");
       await page.getByRole("button", { name: "Continue to homework" }).click();
-      // The class question waits for the homework, then lists every class, even one with no work.
-      await expect(page.getByRole("checkbox")).toHaveCount(4);
-      await expect(page.getByRole("checkbox", { name: "Studio Art" })).toBeVisible();
-      await setGoal(page, "Chemistry");
       await expect(page.getByLabel(/Acids reading/).first()).toBeVisible();
       await expect(page.getByText("Late", { exact: true })).toBeVisible();
 
@@ -105,11 +102,12 @@ for (const width of [390, 1280]) {
       await page.getByRole("checkbox", { name: /Map quiz practice/ }).check();
       await page.getByRole("checkbox", { name: /Late worksheet/ }).check();
       await page.getByRole("button", { name: "Plan 3 assignments" }).click();
-      // Picking the wrong assignment can be undone from the time screen and from the planner.
-      await expect(page.getByRole("button", { name: /Map quiz practice/ })).toBeVisible();
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await expect(page.getByRole("button", { name: /Map quiz.*unplaced/ })).toBeVisible();
-      await page.getByRole("button", { name: "Back", exact: true }).click();
+      // Picking the wrong assignment can be undone from the planner.
+      await expect(page.getByRole("button", { name: /Map quiz.*unplaced/ })).toBeEnabled();
+      // The pop-up has the teacher's own words, which the homework list leaves out.
+      await page.getByRole("button", { name: /Map quiz.*unplaced/ }).click();
+      await expect(page.getByRole("dialog").getByText("Label the rivers.")).toBeVisible();
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
       await page.getByRole("button", { name: "Back", exact: true }).click();
       await page.getByRole("checkbox", { name: /Map quiz practice/ }).uncheck();
       await page.getByRole("button", { name: "Plan 2 assignments" }).click();
@@ -119,6 +117,9 @@ for (const width of [390, 1280]) {
       await place(page, "Late worksheet", 6);
       await page.getByRole("button", { name: "Confirm Flight" }).click();
       await expect(page.getByRole("heading", { name: "Flight in progress" })).toBeVisible();
+      const saved = page.waitForEvent("download");
+      await page.getByRole("link", { name: "Add to calendar" }).click();
+      expect((await saved).suggestedFilename()).toBe("talon.ics");
 
       // Closing the tab loses nothing, and the real clock keeps running.
       await page.reload();
@@ -162,7 +163,6 @@ for (const width of [390, 1280]) {
       await expect(page.getByRole("button", { name: /Sign out/ })).toHaveCount(0);
       await link(page, "Google Classroom");
       await page.getByRole("button", { name: "Continue to homework" }).click();
-      await setGoal(page, "Latin");
       await expect(page.getByRole("checkbox", { name: /Vocabulary list/ })).toBeVisible();
       await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toBeVisible();
 
@@ -170,6 +170,11 @@ for (const width of [390, 1280]) {
       await page.goto(`${HOME}?mode=demo`);
       await expect(page.getByText("Your homework · America/New_York")).toBeAttached();
       await page.getByRole("button", { name: "Settings" }).click();
+      // Every class can be marked as difficult here, even one with no work, and it's kept.
+      await page.getByRole("checkbox", { name: "Studio Art" }).check();
+      await page.reload();
+      await page.getByRole("button", { name: "Settings" }).click();
+      await expect(page.getByRole("checkbox", { name: "Studio Art" })).toBeChecked();
       await expect(page.getByRole("button", { name: "Turn on mock data" })).toBeDisabled();
       await expect(
         page.getByText("Sign out of Blackbaud and Google Classroom to use mock data."),
@@ -206,7 +211,7 @@ for (const width of [390, 1280]) {
       await page.goto(HOME);
       await link(page, "Google Classroom");
       await page.getByRole("button", { name: "Continue to homework" }).click();
-      await expect(page.getByRole("checkbox", { name: "Latin" })).toBeVisible();
+      await expect(page.getByRole("checkbox", { name: /Vocabulary list/ })).toBeVisible();
       await page.route("**/live/**", (route) => route.abort());
       await page.getByRole("button", { name: "Settings" }).click();
       await expect(page.getByRole("alert")).toHaveText(/Talon's helper stopped/);
@@ -241,11 +246,7 @@ for (const width of [390, 1280]) {
       await page.getByRole("button", { name: "Add busy time" }).click();
       await expect(page.getByText(/Dinner:/)).toBeVisible();
       await fits(page, width);
-      // By hand, the class question comes when planning starts, and planning then carries on.
       await page.getByRole("button", { name: "Plan 1 assignment", exact: true }).click();
-      // External work isn't a class.
-      await expect(page.getByRole("checkbox")).toHaveCount(1);
-      await setGoal(page, "English");
       await expect(page.getByRole("button", { name: /Essay draft/ })).toBeVisible();
       await page.reload();
       await expect(page.getByRole("button", { name: /Essay draft/ })).toBeVisible();
@@ -268,3 +269,170 @@ for (const width of [390, 1280]) {
     });
   });
 }
+
+test.describe("on an Android phone", () => {
+  test.use({
+    ...{ viewport: { width: 412, height: 839 }, hasTouch: true, isMobile: true },
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  const LINK = (name: string) => `https://calendar.google.com/calendar/ical/${name}/basic.ics`;
+  const PHONE_LINK = "webcal://p01-caldav.icloud.com/published/2/family";
+
+  test("brings in a calendar, sends blocks to Google Calendar and notifies", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+    await page.goto(HOME);
+    await link(page, "Blackbaud");
+    await page.getByRole("button", { name: "Continue to homework" }).click();
+    await page.getByText("Busy times").click();
+    await page.getByText("Import from my calendar").click();
+    await expect(page.getByRole("button", { name: "Google", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // A wrong link says so, and nothing is kept.
+    const typed = page.getByLabel("Or type it here");
+    await typed.fill("https://example.com/calendar.ics");
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("isn't a calendar link");
+    await typed.fill(LINK("gone"));
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("doesn't work any more");
+
+    await page.evaluate((text) => navigator.clipboard.writeText(text), LINK("me"));
+    await page.getByRole("button", { name: "Paste my link" }).click();
+    await expect(page.getByText("2 events coming up.")).toBeVisible();
+    await fits(page, 412);
+
+    // One that's taken out stays out after the calendar is read again.
+    await page.getByRole("button", { name: "Remove Swim practice" }).last().click();
+    await page.getByRole("button", { name: "Refresh" }).last().click();
+    await expect(page.getByText("1 event coming up.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("Busy times (1)")).toBeVisible();
+
+    // A second calendar adds its own event. The practice they share shows once, or not at all if
+    // it was taken out.
+    await page.getByText("Busy times").click();
+    await page.getByText("Add another calendar").click();
+    await page.evaluate((text) => navigator.clipboard.writeText(text), PHONE_LINK);
+    await page.getByRole("button", { name: "Paste my link" }).click();
+    const calendars = page.getByRole("list", { name: "Linked calendars" });
+    const rows = calendars.getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1)).toContainText("iPhone: Family");
+    await expect(rows.nth(1)).toContainText("2 events coming up.");
+    await expect(page.getByRole("button", { name: "Remove Swim practice" })).toHaveCount(1);
+    await expect(page.getByText("Busy times (2)")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Paste my link" })).toBeHidden();
+    await fits(page, 412);
+
+    // The second one stops working. Its events stay, and it's the one named.
+    await page.getByRole("button", { name: "Refresh" }).last().click();
+    await expect(calendars.getByRole("alert")).toHaveCount(1);
+    await expect(calendars.getByRole("alert")).toContainText("iPhone: Family wasn't updated.");
+    await expect(rows.nth(0)).toContainText("1 event coming up.");
+    await expect(page.getByRole("button", { name: "Remove Dentist" })).toBeVisible();
+    await expect(page.getByText(/icloud\.com|basic\.ics/)).toHaveCount(0);
+    await fits(page, 412);
+
+    // Without the first, the practice they share now comes from the second.
+    const unlink = page.getByRole("button", { name: "Unlink Google calendar" });
+    expect((await unlink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await unlink.click();
+    await expect(rows).toHaveCount(1);
+    await expect(page.getByText("Busy times (2)")).toBeVisible();
+    await page.getByRole("button", { name: "Unlink iPhone: Family" }).click();
+    await expect(page.getByText("Import from my calendar")).toBeVisible();
+    await expect(page.getByText("Busy times (")).toHaveCount(0);
+
+    // Linked again, with nothing taken out this time.
+    await page.getByText("Import from my calendar").click();
+    await page.evaluate((text) => navigator.clipboard.writeText(text), LINK("me"));
+    await page.getByRole("button", { name: "Paste my link" }).click();
+    await page.getByRole("button", { name: "Remove Swim practice" }).last().click();
+    await expect(page.getByText("Busy times (1)")).toBeVisible();
+
+    // Goggles form is due today, so it's already ticked.
+    await page.getByRole("button", { name: "Plan 1 assignment", exact: true }).click();
+    await expect(page.getByText("Swim practice")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Goggles form.*unplaced/ })).toBeEnabled();
+    await place(page, "Goggles form", 2);
+    await page.getByRole("button", { name: "Confirm Flight" }).click();
+    await expect(page.getByRole("heading", { name: "Flight in progress" })).toBeVisible();
+    const add = page.getByRole("link", { name: "Add Goggles form to Google Calendar" });
+    await expect(add).toHaveAttribute("href", /action=TEMPLATE&text=Goggles\+form&dates=20261221T/);
+    await expect(page.getByRole("link", { name: "Add to calendar" })).toHaveCount(0);
+
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write", "notifications"]);
+    await page.getByRole("button", { name: "Turn on notifications" }).click();
+    await expect(page.getByText("Notifications are on.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn on notifications" })).toHaveCount(0);
+    await page.clock.fastForward("30:00");
+    await expect(page.getByRole("timer")).toBeVisible();
+    await page.getByRole("button", { name: "Assignment details" }).click();
+    const about = page.getByRole("dialog", { name: "Goggles form" });
+    await expect(about).toContainText("Chemistry · due Dec 21, 2026");
+    await expect(about.getByRole("region", { name: "Instructions" })).toContainText(
+      "Get it signed.",
+    );
+    await expect(about.getByRole("link")).toHaveAttribute("href", "https://example.com/form");
+    await about.getByRole("button", { name: "Back to work" }).click();
+    await expect(about).toHaveCount(0);
+    // Android only shows a notification that the service worker made.
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const worker = await navigator.serviceWorker.getRegistration("/notify/");
+          return (await worker!.getNotifications()).map((n) => n.body);
+        }),
+      )
+      .toContainEqual(expect.stringMatching(/Goggles form started/));
+  });
+
+  test("a tester's log keeps choices on the device, without homework titles", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+    const sent: string[] = [];
+    page.on("request", (r) => sent.push(r.postData() ?? ""));
+    await page.goto(HOME);
+    await link(page, "Blackbaud");
+    await page.getByRole("button", { name: "Continue to homework" }).click();
+    await page.getByRole("button", { name: "Keep a log" }).click();
+    await expect(page.getByRole("button", { name: "Keep a log" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Plan 1 assignment", exact: true }).click();
+    await expect(page.getByRole("button", { name: /Goggles form.*unplaced/ })).toBeEnabled();
+    await setTimes(page, ["Goggles form"], 20);
+    await place(page, "Goggles form", 2);
+    await page.getByRole("button", { name: "Confirm Flight" }).click();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.getByText("The log is on.")).toBeVisible();
+    // Without a share sheet the log downloads.
+    await page.evaluate(() => Object.assign(navigator, { canShare: undefined }));
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Share my log" }).click();
+    const csv = readFileSync(await (await download).path(), "utf8");
+    expect(csv).toMatch(/"Set time","Work 1, [a-z ]+","Talon \d+ min, student 20 min"/);
+    expect(csv).toMatch(/"Placed homework","Work 1, [a-z ]+","\d+:\d\d PM, 20 min"/);
+    expect(csv).toContain('"Went to","","flight"');
+    expect(csv).not.toContain("Goggles");
+    expect(sent.join()).not.toContain("Placed homework");
+    page.once("dialog", (d) => void d.accept());
+    await page.getByRole("button", { name: "Delete log" }).click();
+    await expect(page.getByText("0 choices kept.")).toBeVisible();
+  });
+
+  test("Settings shows how to install when the browser makes no offer", async ({ page }) => {
+    await page.goto(HOME);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await link(page, "Blackbaud");
+    await page.getByRole("button", { name: "Continue to homework" }).click();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Install Talon" }).click();
+    const dialog = page.getByRole("dialog", { name: "Install Talon" });
+    await expect(dialog.getByRole("listitem")).toHaveCount(2);
+    await dialog.getByRole("button", { name: "Got it" }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+});

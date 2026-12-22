@@ -5,12 +5,14 @@ import { createGatewayServer, createHandler, limiter, type Route } from "@hawk/g
 import {
   AccountError,
   finishSignIn,
+  getAssignment,
   loadSnapshot,
   startSignIn,
   type Account,
   type Blackbaud,
   type Snapshot,
 } from "@hawk/lms-client";
+import { feedAddress, readFeed } from "../../web/src/core/calendar-feed/address.ts";
 import { estimateRoute } from "../estimates/server.ts";
 import type { Rater } from "../estimates/rating.ts";
 import { quizRoute } from "../quiz/server.ts";
@@ -255,7 +257,7 @@ export function liveRoutes(options: LiveOptions): Route[] {
       ],
     }) satisfies LiveStatus;
   const starts = limiter({ max: 6, windowMs: 60_000 });
-  const fields = (body: string | undefined): { account?: unknown; username?: unknown } => {
+  const fields = (body: string | undefined): { account?: unknown; username?: unknown; id?: unknown; url?: unknown } => {
     try {
       return (JSON.parse(body ?? "") ?? {}) as object;
     } catch {
@@ -314,6 +316,44 @@ export function liveRoutes(options: LiveOptions): Route[] {
         // Blackbaud renewals work once, so two reads never run together.
         reading ??= read().finally(() => (reading = undefined));
         return reading;
+      },
+    },
+    {
+      method: "POST",
+      path: "/live/calendar",
+      bodyLimit: 3000,
+      handler: async ({ body }) => {
+        const { url } = fields(body);
+        if (typeof url !== "string" || !feedAddress(url))
+          return { status: 400, body: { error: "That isn't a calendar link." } };
+        try {
+          const text = await readFeed(url, (address, signal) =>
+            fetchFn(address, { redirect: "manual", signal }),
+          );
+          return { status: 200, body: { text } };
+        } catch (error) {
+          const said = error instanceof Error && error.message.startsWith("That ");
+          return { status: 502, body: { error: said ? error.message : "Your calendar didn't load. Try again." } };
+        }
+      },
+    },
+    {
+      method: "POST",
+      path: "/live/assignment",
+      bodyLimit: 1000,
+      handler: async ({ body }) => {
+        const { id } = fields(body);
+        const blackbaud = await session.read();
+        if (!gateway || !blackbaud) return { status: 401, body: { error: "Link your school first." } };
+        if (typeof id !== "string" || !/^corvus:[\w.-]{1,100}$/.test(id))
+          return { status: 400, body: { error: "Unknown assignment." } };
+        try {
+          const signal = AbortSignal.timeout(8000);
+          const account = { teamCode, blackbaud };
+          return { status: 200, body: await getAssignment(fetchFn, gateway, account, id, signal) };
+        } catch (error) {
+          return { status: 502, body: { error: failure(error) } };
+        }
       },
     },
     ...(options.ai

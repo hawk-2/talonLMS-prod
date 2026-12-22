@@ -4,9 +4,10 @@ import { screenStyles } from "./views/screens.styles.ts";
 import { nightStyles } from "./views/night.styles.ts";
 import { dayStyles } from "./views/day.styles.ts";
 import { homeworkStyles } from "./views/homework.styles.ts";
+import { installStyles } from "./views/install.styles.ts";
 import { connectStyles } from "./views/connect.styles.ts";
 import "./calendar/index.ts";
-import type { CalendarChange, UnplacedBlock } from "./calendar/calendar.ts";
+import type { CalendarChange, TalonCalendar, UnplacedBlock } from "./calendar/calendar.ts";
 import { openScene, sceneFromLink, type Scene } from "../sample/index.ts";
 import { sampleAnnouncements } from "../sample/announcements.ts";
 import { sampleEvening } from "../sample/evening.ts";
@@ -20,6 +21,7 @@ import {
 } from "../core/estimates/index.ts";
 import {
   EXTERNAL,
+  NO_INSTRUCTIONS,
   announcementSources,
   finishWork,
   importHomework,
@@ -77,6 +79,7 @@ import {
   helperStatus,
   openMode,
   readHomework,
+  readInstructions,
   rememberLinked,
   rememberMode,
   signIn,
@@ -86,6 +89,24 @@ import {
   type HelperStatus,
   type Mode,
 } from "./live.ts";
+import { FEED_ID } from "../core/calendar-feed/address.ts";
+import { allBusy, type Calendars, type LinkedCalendar } from "../core/calendar-feed/links.ts";
+import {
+  CALENDAR_KEY,
+  addCalendar,
+  checkLink,
+  forgetCalendar,
+  leaveOut,
+  openCalendars,
+  refreshCalendar,
+  savedCalendars,
+} from "./feed.ts";
+import { canInstall, installNow, onApple, postponeInstall, watchInstall } from "./install.ts";
+import { keepChoices, recording, setRecording, type Recording } from "./choices.ts";
+import type { Moment } from "../core/choices/index.ts";
+import { kindOfAssignment } from "../core/estimates/kinds.ts";
+import { askToNotify, canNotify, showNotification } from "./notifications.ts";
+import { installView } from "./views/install.ts";
 import { homeworkView } from "./views/homework.ts";
 import { connectView } from "./views/connect.ts";
 import { settingsView } from "./views/settings.ts";
@@ -129,7 +150,15 @@ const storage = (kind: "localStorage" | "sessionStorage" = "localStorage") => {
 };
 
 export class TalonApp extends LitElement {
-  static styles = [styles, screenStyles, nightStyles, dayStyles, homeworkStyles, connectStyles];
+  static styles = [
+    styles,
+    screenStyles,
+    nightStyles,
+    dayStyles,
+    homeworkStyles,
+    connectStyles,
+    installStyles,
+  ];
   static properties = {
     state: { state: true },
     screen: { state: true },
@@ -156,7 +185,28 @@ export class TalonApp extends LitElement {
     newClass: { state: true },
     extensionVisit: { state: true },
     extensionUndo: { state: true },
+    installing: { state: true },
+    calendars: { state: true },
+    readingCalendars: { state: true },
+    addingCalendar: { state: true },
+    calendarFailures: { state: true },
+    calendarError: { state: true },
+    calendarKind: { state: true },
+    recording: { state: true },
   };
+  /** The pop-up that shows how to put Talon on the Home Screen. */
+  declare installing: "" | "steps" | "menu" | "button";
+  declare calendars: Calendars;
+  /** The keys of the calendars being read again. */
+  declare readingCalendars: string[];
+  declare addingCalendar: boolean;
+  /** Why a linked calendar's last read failed, by its key. */
+  declare calendarFailures: Record<string, string>;
+  declare calendarError: string;
+  /** Whose steps the import shows. */
+  declare calendarKind: "iphone" | "google";
+  /** Whether the student said yes to the test log. Empty until they're asked. */
+  declare recording: Recording;
   declare helper: HelperStatus | null;
   declare helperChecked: boolean;
   /** Shown over the current screen, which is kept as it was. */
@@ -175,14 +225,16 @@ export class TalonApp extends LitElement {
   /** Homework already ticked or unticked tonight, so Talon doesn't tick it again. */
   decided: string[] = [];
   private rating = new Set<string>();
+  /** Homework whose full page was asked for on this visit. */
+  private detailed = new Set<string>();
   mode: Mode = "live";
   syncedAt = "";
+  /** Set until the linked accounts have been read, so linking and Continue don't both read them. */
+  unread = true;
   undated = 0;
   announcements: DateSource[] = [];
   /** Live only: the classes the school listed at the last read. */
   schoolClasses: string[] = [];
-  /** Set when the class question interrupted planning, which then carries on. */
-  planNext = false;
   watching?: ReturnType<typeof setTimeout>;
   declare state: State;
   declare screen: Screen;
@@ -221,6 +273,14 @@ export class TalonApp extends LitElement {
     this.busy = "";
     this.adjusting = "";
     this.newClass = false;
+    this.installing = "";
+    this.calendars = { links: [], removed: [] };
+    this.readingCalendars = [];
+    this.addingCalendar = false;
+    this.calendarFailures = {};
+    this.calendarError = "";
+    this.recording = recording();
+    this.calendarKind = onApple() ? "iphone" : "google";
     this.extensionVisit = null;
     this.extensionUndo = null;
     this.panel = "";
@@ -240,7 +300,9 @@ export class TalonApp extends LitElement {
     this.message = "";
     this.error = "";
     this.reviewQuestion = false;
-    this.notificationAllowed = false;
+    this.notificationAllowed = canNotify();
+    // Allowed on an earlier visit, so nobody is asked again. This only gets the worker ready.
+    if (this.notificationAllowed) void askToNotify();
     this.clockText = localValue(this.clock.now());
     this.draft = this.newFlight();
     this.screen =
@@ -311,11 +373,6 @@ export class TalonApp extends LitElement {
       .map((a) => a.course);
     return [...new Set([...this.schoolClasses, ...own])];
   }
-  get goalSettled() {
-    const goal = this.state.goal;
-    // Ticking none is an answer too.
-    return !!goal && (!goal.courses.length || goal.courses.some((c) => this.classes.includes(c)));
-  }
   get planned() {
     return this.live ? tonightOnly(this.state, this.tonight) : this.state;
   }
@@ -333,6 +390,8 @@ export class TalonApp extends LitElement {
     this.draft = this.newFlight();
     this.screen = "homework";
     const saved = this.restoreLive();
+    this.calendars = openCalendars(this.state.fixedEvents);
+    this.lastMoment = this.moment();
     if (!begun || !saved) this.panel = "connect";
     void this.connect();
     void this.loadDates();
@@ -358,7 +417,8 @@ export class TalonApp extends LitElement {
       this.decided = saved.decided ?? [];
       this.announcements = saved.announcements ?? [];
       this.schoolClasses = saved.schoolClasses ?? [];
-      if (this.screen === "goal" && !this.classes.length) this.screen = "homework";
+      // Earlier versions asked about classes and times on screens of their own.
+      if (this.screen === "goal" || this.screen === "estimate") this.screen = "homework";
       this.syncedAt = saved.syncedAt ?? "";
       this.undated = saved.undated ?? 0;
       this.clockText = localValue(this.clock.now());
@@ -377,7 +437,7 @@ export class TalonApp extends LitElement {
   }
   /** A plan that was never confirmed ends with its night. */
   dropOldPlan() {
-    if (this.runner || !["homework", "estimate", "planning"].includes(this.screen)) return;
+    if (this.runner || !["homework", "planning"].includes(this.screen)) return;
     if (this.clock.now().getTime() < Date.parse(this.draft.stopTime)) return;
     this.draft = this.newFlight();
     this.unplaced = [];
@@ -392,7 +452,7 @@ export class TalonApp extends LitElement {
     void this.rateWork();
     this.helperChecked = true;
     if (this.signingIn) this.watchSignIn();
-    if (!this.linkedAccounts.length) return;
+    if (!this.linkedAccounts.length) return void this.syncCalendars();
     // Linked in another browser or on an earlier day: there's nothing left to ask.
     if (this.panel === "connect" && !this.signingIn) this.panel = "";
     rememberMode("live");
@@ -443,7 +503,7 @@ export class TalonApp extends LitElement {
   /** Leaves the linking screen for the student's own homework. */
   enter() {
     this.closePanel();
-    if (this.linkedAccounts.length) void this.sync();
+    if (this.linkedAccounts.length && this.unread) void this.sync();
   }
   /** Opens the other set of data from a clean start. Each keeps its own saved plans. */
   switchTo(mode: Mode | "connect") {
@@ -481,12 +541,17 @@ export class TalonApp extends LitElement {
       if (!next) return this.helperStopped();
       this.helper = next;
       rememberLinked(this.linkedAccounts.length > 0);
-      if (this.signingIn) this.watchSignIn();
+      if (this.signingIn) return this.watchSignIn();
+      // Reads while the student is still on this screen, so the homework is there sooner.
+      this.unread = true;
+      if (this.linkedAccounts.length) void this.sync();
     }, 1000);
   }
   async sync() {
     if (this.syncing) return;
+    void this.syncCalendars();
     this.syncing = true;
+    this.unread = false;
     this.error = "";
     try {
       const school = await readHomework();
@@ -501,10 +566,9 @@ export class TalonApp extends LitElement {
       this.pickToday();
       // A read that missed a source can add classes. Only a complete one can take any away.
       this.schoolClasses = complete ? classes : [...new Set([...this.schoolClasses, ...classes])];
-      if (complete && this.screen === "homework" && this.classes.length && !this.goalSettled)
-        this.screen = "goal";
       const failed = school.sources.filter((s) => !s.ok);
       if (failed.length) {
+        this.unread = true;
         this.error = failed
           .map((s) => s.message ?? `${s.name} couldn't be read. Try Refresh.`)
           .join(" ");
@@ -514,6 +578,7 @@ export class TalonApp extends LitElement {
       void this.loadDates();
     } catch (error) {
       this.error = error instanceof Error ? error.message : "Your homework didn't load.";
+      this.unread = true;
       await this.checkHelper();
     } finally {
       this.syncing = false;
@@ -521,8 +586,7 @@ export class TalonApp extends LitElement {
   }
   /** Ticks homework due today. Each is ticked once, so unticking it sticks. */
   pickToday() {
-    if (!this.live || (this.screen !== "homework" && (this.screen !== "goal" || this.planNext)))
-      return;
+    if (!this.live || this.screen !== "homework") return;
     const now = this.clock.now();
     const day = (d: Date) => localValue(d).slice(0, 10);
     const due = openWork(this.state, now)
@@ -609,7 +673,80 @@ export class TalonApp extends LitElement {
       this.error = error instanceof Error ? error.message : "That busy time wasn't added.";
     }
   }
+  /** Takes up the calendars as they're saved now. Busy times the student typed stay. */
+  private showCalendars() {
+    if (!this.live) return;
+    this.calendars = savedCalendars();
+    this.state = { ...this.state, fixedEvents: allBusy(this.state.fixedEvents, this.calendars) };
+    this.save();
+  }
+  /** Reads every linked calendar at once. One that fails keeps the events it had. */
+  async syncCalendars(links: LinkedCalendar[] = savedCalendars().links) {
+    const now = this.clock.now();
+    await Promise.all(
+      links
+        .filter((l) => !this.readingCalendars.includes(l.key))
+        .map(async (link) => {
+          const { [link.key]: _, ...others } = this.calendarFailures;
+          this.calendarFailures = others;
+          this.readingCalendars = [...this.readingCalendars, link.key];
+          try {
+            await refreshCalendar(link, now);
+            this.showCalendars();
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : "Your calendar didn't load.";
+            this.calendarFailures = { ...this.calendarFailures, [link.key]: reason };
+          } finally {
+            this.readingCalendars = this.readingCalendars.filter((k) => k !== link.key);
+          }
+        }),
+    );
+  }
+  /** True once the calendar is linked. */
+  async addCalendar(text: string): Promise<boolean> {
+    if (this.addingCalendar) return false;
+    this.addingCalendar = true;
+    this.calendarError = "";
+    try {
+      const { url, linked } = checkLink(text);
+      if (linked) await this.syncCalendars([linked]);
+      else {
+        await addCalendar(url, this.clock.now());
+        this.showCalendars();
+      }
+      return true;
+    } catch (error) {
+      this.calendarError = error instanceof Error ? error.message : "Your calendar didn't load.";
+      return false;
+    } finally {
+      this.addingCalendar = false;
+    }
+  }
+  async linkCalendar(e: SubmitEvent) {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    if (await this.addCalendar(String(new FormData(form).get("link")))) form.reset();
+  }
+  async pasteCalendar() {
+    let link: string;
+    try {
+      link = await navigator.clipboard.readText();
+    } catch {
+      this.calendarError = "Talon couldn't paste. Hold the box below and paste your link there.";
+      return;
+    }
+    await this.addCalendar(link);
+  }
+  unlinkCalendar(key: string) {
+    forgetCalendar(key);
+    this.calendarError = "";
+    this.showCalendars();
+  }
   removeEvent(id: string) {
+    if (id.startsWith(FEED_ID)) {
+      leaveOut(id);
+      this.calendars = savedCalendars();
+    }
     this.state = {
       ...this.state,
       fixedEvents: this.state.fixedEvents.filter((x) => x.id !== id),
@@ -629,10 +766,10 @@ export class TalonApp extends LitElement {
     const open = new Set(openWork(this.state, this.clock.now()).map((a) => a.id));
     this.tonight = this.tonight.filter((id) => open.has(id));
     if (!this.tonight.length) return;
-    this.planNext = !!this.classes.length && !this.goalSettled;
     this.error = "";
     this.message = "";
-    this.screen = this.planNext ? "goal" : "estimate";
+    this.preparePlan();
+    this.screen = "planning";
     this.save();
     scrollTo(0, 0);
     void this.rateWork();
@@ -681,6 +818,8 @@ export class TalonApp extends LitElement {
       this.extensionUndo = null;
       this.restoreLive();
     }
+    if (this.live && (e.key === LIVE_KEY || e.key === CALENDAR_KEY))
+      this.calendars = savedCalendars();
     if (this.extensionVisit && e.key === this.visitKey(this.extensionVisit.id) && e.newValue)
       this.extensionVisit = null;
   };
@@ -689,16 +828,36 @@ export class TalonApp extends LitElement {
     this.timer = setInterval(() => this.tick(), 1000);
     window.addEventListener("storage", this.onStorage);
     window.addEventListener("message", this.onExtensionMessage);
+    if (this.live) this.stopInstall = watchInstall(this.offerInstall);
     this.publishExtensionBlock(true);
   }
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("storage", this.onStorage);
     window.removeEventListener("message", this.onExtensionMessage);
+    this.stopInstall?.();
     clearTimeout(this.watching);
+    clearTimeout(this.laterEstimates);
     if (this.timer) clearInterval(this.timer);
   }
+  private stopInstall?: () => void;
+  /** Asked before a school is linked: an installed app doesn't share Safari's sign-in. */
+  private offerInstall = () => {
+    if (this.live && !this.runner && !this.signingIn) this.installing = canInstall();
+  };
+  openInstall() {
+    this.installing = canInstall(true);
+  }
+  closeInstall() {
+    postponeInstall();
+    this.installing = "";
+  }
+  async install() {
+    await installNow();
+    this.installing = "";
+  }
   protected updated() {
+    this.renderRoot.querySelector<HTMLDialogElement>("dialog.install:not([open])")?.showModal();
     this.publishExtensionBlock();
     const visit = this.extensionVisit;
     if (!visit) return;
@@ -854,7 +1013,57 @@ export class TalonApp extends LitElement {
       existing,
     );
   }
+  setRecording(on: boolean) {
+    setRecording(on);
+    this.recording = recording();
+    this.lastMoment = this.moment();
+  }
+  private lastMoment?: Moment;
+  /** What the choice log compares from one save to the next. */
+  private moment(): Moment {
+    const flight = this.runner?.flight ?? this.draft;
+    const { state } = this;
+    return {
+      screen: this.screen,
+      roundId: flight.roundId,
+      tonight: [...this.tonight],
+      times: Object.fromEntries(
+        state.estimates.map((e) => {
+          const view = estimateView(state, e.assignmentId);
+          return [e.assignmentId, { talon: view.talon?.shownMinutes, student: view.finalMinutes }];
+        }),
+      ),
+      blocks: flight.blocks.map((b) => ({
+        id: b.id,
+        work: b.assignmentId,
+        kind: b.kind,
+        start: b.start,
+        end: b.end,
+        state: b.state,
+      })),
+      finished: state.finishedWork.map((w) => w.assignmentId),
+      difficultClasses: state.goal?.courses.length ?? 0,
+      calendars: this.calendars.links.length,
+      busyTimes: state.fixedEvents.filter((e) => !e.id.startsWith(FEED_ID)).length,
+      quizzes: state.quizAttempts.map((q) => ({
+        score: q.questions.filter((x, i) => q.answers[i] === x.rightChoice).length,
+        total: q.questions.length,
+        skipped: q.skipped,
+      })),
+    };
+  }
+  private keepChoices() {
+    if (!this.live || this.recording !== "on") return;
+    const now = this.moment();
+    if (this.lastMoment)
+      keepChoices(this.lastMoment, now, this.clock.now(), (id) => {
+        const a = this.state.assignments.find((x) => x.id === id);
+        return a ? kindOfAssignment(a) : "other";
+      });
+    this.lastMoment = now;
+  }
   save() {
+    this.keepChoices();
     this.extensionUndo = null;
     try {
       localStorage.setItem(
@@ -953,25 +1162,12 @@ export class TalonApp extends LitElement {
   }
   notify(text: string) {
     this.message = text;
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      try {
-        const n = new Notification("Talon", { body: text });
-        n.onclick = () => window.focus();
-      } catch {
-        /* The in-page banner remains available. */
-      }
-    }
+    void showNotification(text);
   }
   async allowNotifications() {
-    if (typeof Notification !== "undefined") {
-      try {
-        this.notificationAllowed = (await Notification.requestPermission()) === "granted";
-      } catch {
-        this.notificationAllowed = false;
-      }
-    }
+    this.notificationAllowed = await askToNotify();
     this.message = this.notificationAllowed
-      ? "Browser notifications enabled."
+      ? "Notifications are on."
       : "Notifications will appear on this page.";
   }
   goal(e: SubmitEvent) {
@@ -984,25 +1180,58 @@ export class TalonApp extends LitElement {
         difficulty: String(f.get("difficulty") ?? "").trim(),
       },
     };
-    this.screen = this.live && !this.planNext ? "homework" : "estimate";
-    this.planNext = false;
+    this.screen = "estimate";
     this.save();
     scrollTo(0, 0);
     void this.rateWork();
   }
+  /** Live only, from Settings: a class the student finds difficult. */
+  setHard(course: string, on: boolean) {
+    const { courses = [], difficulty = "" } = this.state.goal ?? {};
+    const rest = courses.filter((c) => c !== course);
+    this.state = {
+      ...this.state,
+      goal: { courses: on ? [...rest, course] : rest, difficulty },
+    };
+    this.save();
+  }
+  /** The homework list leaves out what the teacher wrote, so it's read for tonight's work only. */
+  private async withInstructions(a: Assignment): Promise<Assignment> {
+    if (!this.lacksInstructions(a)) return a;
+    this.detailed.add(a.id);
+    const instructions = await readInstructions(a.id);
+    if (!instructions) {
+      this.detailed.delete(a.id);
+      return a;
+    }
+    this.state = {
+      ...this.state,
+      assignments: this.state.assignments.map((x) => (x.id === a.id ? { ...x, instructions } : x)),
+    };
+    return { ...a, instructions };
+  }
+  private lacksInstructions = (a: Assignment) =>
+    this.live &&
+    a.id.startsWith("corvus:") &&
+    a.instructions === NO_INSTRUCTIONS &&
+    this.linkedAccounts.some((x) => x.id === "blackbaud") &&
+    !this.detailed.has(a.id);
   /** Works out Talon's number for any of tonight's work that doesn't have one, a few at a time. */
   async rateWork() {
-    if (this.screen !== "estimate") return;
+    if (this.screen !== (this.live ? "planning" : "estimate")) return;
     const rater =
       this.live && this.helper?.ai ? httpRater(fetch.bind(globalThis), "/estimate") : undefined;
     const waiting = this.work.filter(
-      (a) => needsRating(this.state, a.id, Boolean(rater)) && !this.rating.has(a.id),
+      (a) =>
+        (needsRating(this.state, a.id, Boolean(rater)) || this.lacksInstructions(a)) &&
+        !this.rating.has(a.id),
     );
     for (const a of waiting) this.rating.add(a.id);
     const rateNext = async () => {
       for (let a = waiting.shift(); a; a = waiting.shift()) {
         const { id } = a;
-        const rated = await prepareTalon(this.state, a, rater, () => this.clock.now());
+        const work = await this.withInstructions(a);
+        const rated = await prepareTalon(this.state, work, rater, () => this.clock.now());
         this.rating.delete(id);
         const estimate = rated.estimates.find((x) => x.assignmentId === id);
         // Only this estimate: the rest may have changed in the meantime.
@@ -1011,9 +1240,27 @@ export class TalonApp extends LitElement {
             ...this.state,
             estimates: [...this.state.estimates.filter((x) => x.assignmentId !== id), estimate],
           };
+        if (this.live) this.showEstimates();
       }
     };
     await Promise.all([rateNext(), rateNext(), rateNext(), rateNext()]);
+    this.save();
+  }
+  private laterEstimates?: ReturnType<typeof setTimeout>;
+  /** Gives waiting blocks Talon's number, but never while the student is moving one. */
+  private showEstimates() {
+    clearTimeout(this.laterEstimates);
+    if (this.renderRoot.querySelector<TalonCalendar>("talon-calendar")?.editing) {
+      this.laterEstimates = setTimeout(() => this.showEstimates(), 300);
+      return;
+    }
+    this.unplaced = this.unplaced.map((u) => {
+      const id = u.block.assignmentId;
+      const view = id ? estimateView(this.state, id) : {};
+      if (!view.talon || (view.finalMinutes !== undefined && !u.pending)) return u;
+      const minutes = view.finalMinutes ?? view.talon.shownMinutes;
+      return { block: u.block, minutes };
+    });
     this.save();
   }
   /** Tonight's minutes for one assignment: the student's number, or Talon's until they change it. */
@@ -1052,10 +1299,8 @@ export class TalonApp extends LitElement {
   }
   /** One step back while planning. Everything entered so far stays. */
   back() {
-    if (this.screen === "planning") this.screen = "estimate";
-    else if (this.screen === "estimate") this.screen = this.live ? "homework" : "goal";
-    else if (this.screen === "goal") this.screen = "homework";
-    this.planNext = false;
+    if (this.screen === "planning") this.screen = this.live ? "homework" : "estimate";
+    else if (this.screen === "estimate") this.screen = "goal";
     this.adjusting = "";
     this.error = "";
     this.message = "";
@@ -1069,7 +1314,9 @@ export class TalonApp extends LitElement {
     );
     this.draft = { ...this.draft, blocks: kept };
     const start = this.opening();
-    const waiting = new Map(this.unplaced.map((u) => [u.block.assignmentId, u.minutes]));
+    const waiting = new Map(
+      this.unplaced.filter((u) => !u.pending).map((u) => [u.block.assignmentId, u.minutes]),
+    );
     const reviews = this.live
       ? dueReviews(this.state.topics, this.clock, this.state.goal?.courses)
           .filter((r) => !kept.some((b) => b.topic === r.topic.name))
@@ -1090,6 +1337,7 @@ export class TalonApp extends LitElement {
           state: "planned" as const,
         },
         minutes: waiting.get(id) ?? this.minutesFor(id) ?? 40,
+        ...(this.minutesFor(id) === undefined ? { pending: true } : {}),
       })),
       ...reviews,
     ];
@@ -1097,7 +1345,20 @@ export class TalonApp extends LitElement {
   calendarChange(e: CustomEvent<CalendarChange>) {
     this.draft = { ...this.draft, blocks: e.detail.blocks };
     this.unplaced = e.detail.unplaced;
+    if (this.live) this.keepLengths();
     this.save();
+  }
+  /** In live mode a block's length is the time the student gives that work. */
+  private keepLengths(confirming = false) {
+    const total = new Map<string, number>();
+    const add = (id: string | undefined, minutes: number) =>
+      id && total.set(id, (total.get(id) ?? 0) + minutes);
+    for (const b of this.draft.blocks)
+      add(b.assignmentId, (Date.parse(b.end) - Date.parse(b.start)) / 60_000);
+    for (const u of this.unplaced) if (!u.pending) add(u.block.assignmentId, u.minutes);
+    for (const [id, minutes] of total)
+      if (confirming || minutes !== this.minutesFor(id))
+        this.state = recordFinal(this.state, id, minutes, this.clock.now());
   }
   confirmFlight() {
     if (
@@ -1116,6 +1377,7 @@ export class TalonApp extends LitElement {
       this.error = `${title(past, this.state.assignments)} starts at a time that has passed. Move it later.`;
       return;
     }
+    if (this.live) this.keepLengths(true);
     const initial = createFlightState(
       this.draft,
       this.state.fixedEvents,
@@ -1480,7 +1742,7 @@ export class TalonApp extends LitElement {
         ${this.panel === "connect" ? connectView(this) : this.panel === "settings" ? settingsView(this) : this.screenView()}
         ${this.live || this.panel ? nothing : controlsView(this)}
       </main>
-      ${bottomNav(this)}
+      ${bottomNav(this)} ${this.installing ? installView(this) : nothing}
     </div>`;
   }
   screenView() {

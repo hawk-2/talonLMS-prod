@@ -1,5 +1,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
+import { askToRecord } from "./choices.ts";
+import { calendarLinkView } from "./calendar-link.ts";
 import type { Assignment } from "../../core/records/index.ts";
 import { EXTERNAL, openWork } from "../../core/live/index.ts";
 import { format, localValue } from "../time.ts";
@@ -42,8 +44,8 @@ const row = (app: TalonApp, a: Assignment, now: number) => {
         ></span
       >
     </label>
-    <button aria-label="Mark ${a.title} finished" @click=${() => app.finishElsewhere(a.id)}>
-      Finished
+    <button aria-label="Mark ${a.title} done" @click=${() => app.finishElsewhere(a.id)}>
+      Done
     </button>
   </li>`;
 };
@@ -57,7 +59,7 @@ export function homeworkView(app: TalonApp): TemplateResult {
     .toReversed();
   const events = app.state.fixedEvents.filter((e) => Date.parse(e.end) > now);
   return html`<section class="homework">
-    ${school(app)}
+    ${school(app)} ${askToRecord(app)}
     ${
       work.length
         ? html`<h3 class="section-title">Pick what you'll work on tonight</h3>
@@ -113,6 +115,7 @@ export function homeworkView(app: TalonApp): TemplateResult {
     </details>
     <details class="card">
       <summary>Busy times${events.length ? ` (${events.length})` : ""}</summary>
+      ${calendarLinkView(app)}
       <ul class="plain">
         ${events.map(
           (e) =>
@@ -137,7 +140,7 @@ export function homeworkView(app: TalonApp): TemplateResult {
     ${
       recent.length
         ? html`<details class="card">
-            <summary>Finished lately (${recent.length})</summary>
+            <summary>Done in the last 3 days (${recent.length})</summary>
             <ul class="plain">
               ${recent.map((w) => {
                 const name = w.assignment?.title ?? "Homework";
@@ -147,7 +150,7 @@ export function homeworkView(app: TalonApp): TemplateResult {
                     aria-label="Put ${name} back"
                     @click=${() => app.putBack(w.assignmentId)}
                   >
-                    Not finished
+                    Not done
                   </button>
                 </li>`;
               })}
@@ -155,15 +158,6 @@ export function homeworkView(app: TalonApp): TemplateResult {
           </details>`
         : nothing
     }
-    <p class="note">
-      ${
-        app.state.goal
-          ? html`${app.state.goal.courses.length ? `Difficult classes: ${app.state.goal.courses.join(", ")}.` : "No difficult classes ticked."}
-              <button class="link" @click=${() => (app.screen = "goal")}>Change</button>`
-          : nothing
-      }
-      Your plans are saved in this browser only.
-    </p>
     <div class="action-bar">
       <button class="primary" ?disabled=${!chosen} @click=${app.startPlanning}>
         ${chosen ? `Plan ${chosen} assignment${chosen === 1 ? "" : "s"}` : "Pick homework to plan"}

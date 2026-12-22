@@ -145,7 +145,7 @@ export const calendarStyles = css`
   }
   .ghost {
     position: fixed;
-    z-index: 5;
+    z-index: 21;
     max-width: 200px;
     padding: 10px 12px;
     transform: translate(-50%, -50%);
@@ -180,15 +180,12 @@ export const calendarStyles = css`
     border: 0;
     text-align: left;
     cursor: grab;
-    touch-action: manipulation;
+    touch-action: none;
     outline: none;
   }
   .block-button:disabled {
     cursor: default;
     color: var(--_muted);
-  }
-  .editable .block-button {
-    padding-right: 28px;
   }
   .title,
   .fixed {
@@ -211,11 +208,42 @@ export const calendarStyles = css`
   .when {
     font-size: 13px;
     line-height: 16px;
-    font-weight: 500;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
     color: var(--_muted);
   }
+  .when.to {
+    margin-top: auto;
+  }
+  /* Too short for a line each: the times and the title share what there is. */
+  .compact .block-button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 18px 1fr;
+    column-gap: 6px;
+    align-items: baseline;
+    padding-block: 2px;
+  }
+  .compact .when.to {
+    align-self: end;
+  }
   .compact .when {
-    display: none;
+    line-height: 14px;
+  }
+  .short .block-button {
+    flex-direction: row;
+    gap: 4px;
+    align-items: center;
+    padding-block: 0;
+    padding-right: 10px;
+  }
+  .short .when {
+    flex: none;
+    margin: 0;
+    font-size: 12px;
+  }
+  .warning .title {
+    padding-right: 20px;
   }
   .lock {
     position: absolute;
@@ -276,15 +304,16 @@ export const calendarStyles = css`
     color: var(--_ember-ink);
   }
 
-  /* Resize handle: a small dash at the bottom right of editable blocks. */
+  /* Resize handle: a grip in the middle of the bottom edge, clear of the end time. */
   .resize {
     position: absolute;
-    right: 0;
+    left: 50%;
     bottom: 0;
     z-index: 2;
-    width: 30px;
-    height: min(30px, 100%);
+    width: 56px;
+    height: 14px;
     padding: 0;
+    transform: translateX(-50%);
     background: transparent;
     border: 0;
     cursor: ns-resize;
@@ -294,17 +323,17 @@ export const calendarStyles = css`
   .resize::after {
     content: "";
     position: absolute;
-    right: 8px;
-    bottom: 7px;
-    width: 16px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--_muted);
+    left: 50%;
+    bottom: 4px;
+    width: 24px;
+    height: 3px;
+    transform: translateX(-50%);
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--_muted) 60%, transparent);
   }
   @media (pointer: coarse) {
     .resize {
-      width: 40px;
-      height: min(40px, 100%);
+      height: 18px;
     }
   }
 
@@ -372,6 +401,48 @@ export const calendarStyles = css`
     margin-top: -8px;
     overflow-y: auto;
   }
+  /* Where a placed block comes off: the whole list side, or a bar over the bottom on a phone. */
+  .drop-here,
+  .drop {
+    display: grid;
+    place-items: center;
+    padding: 12px;
+    border: 2px dashed var(--_muted);
+    border-radius: 12px;
+    background: var(--_fixed);
+    color: var(--_ink);
+    font-size: 15px;
+    font-weight: 700;
+    text-align: center;
+  }
+  .drop-here {
+    min-height: min(50vh, 320px);
+    margin: 0;
+    box-sizing: border-box;
+  }
+  .over .drop-here,
+  .over .drop {
+    border-style: solid;
+    border-color: var(--_ink);
+    background: var(--_gold);
+    color: var(--_on-gold);
+  }
+  .drop {
+    display: none;
+  }
+  @media (max-width: 699px) {
+    .crowded .drop-here {
+      display: none;
+    }
+    .drop {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 20;
+      display: grid;
+      height: max(88px, calc(var(--action-bar-height, 0px) + var(--bottom-nav-height, 0px)));
+      border-radius: 16px 16px 0 0;
+    }
+  }
   .calendar.crowded .unplaced {
     position: static;
     max-height: none;
@@ -438,7 +509,7 @@ export const calendarStyles = css`
     }
   }
 
-  /* Block length sheet. */
+  /* The pop-up a block opens into. */
   .scrim {
     position: fixed;
     inset: 0;
@@ -448,47 +519,114 @@ export const calendarStyles = css`
   }
   .sheet {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    inset: 0;
     z-index: 1000;
-    max-width: 560px;
-    margin: 0 auto;
-    padding: 12px 18px 24px;
-    border-radius: 24px 24px 0 0;
+    width: min(calc(100vw - 28px), 400px);
+    height: fit-content;
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    margin: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 22px;
     background: var(--_page);
-    box-shadow: 0 -8px 32px rgba(32, 43, 59, 0.2);
-    animation: rise 240ms ease-out;
+    box-shadow:
+      0 2px 6px rgba(32, 43, 59, 0.18),
+      0 24px 60px rgba(32, 43, 59, 0.38);
     outline: none;
   }
-  .grip {
-    display: block;
-    width: 40px;
-    height: 4px;
-    margin: 0 auto 18px;
-    border-radius: 2px;
-    background: var(--_hour-line);
+  .sheet-body {
+    padding: 22px 16px 12px;
+  }
+  .sheet.leaving {
+    pointer-events: none;
   }
   .sheet h2 {
     margin: 0;
-    font-family: "Krona One", sans-serif;
-    font-size: 28px;
-    font-weight: 400;
-    line-height: 1.2;
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
   }
   .sheet .sub {
-    margin: 8px 0 0;
-    font-size: 16px;
+    margin: 4px 0 0;
+    font-size: 15px;
     font-weight: 600;
     color: var(--_muted);
+  }
+  .sheet .reason,
+  .sheet .given {
+    margin: 0 0 10px;
+    font-size: 15px;
+    line-height: 1.4;
     overflow-wrap: anywhere;
+  }
+  .sheet .given {
+    max-height: 6.2em;
+    padding: 10px 12px;
+    overflow-y: auto;
+    border-radius: 10px;
+    background: var(--_fixed);
+    color: var(--_muted);
+    white-space: pre-line;
+  }
+
+  /* The bar under the finger is the tallest, and its neighbors fall away from it. */
+  .bars {
+    display: flex;
+    height: 112px;
+    margin: 0 0 14px;
+    border-radius: 10px;
+    cursor: ew-resize;
+    touch-action: none;
+    outline: none;
+  }
+  .bars:focus-visible {
+    outline: 3px solid var(--_gold);
+    outline-offset: 2px;
+  }
+  .bar {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 92px;
+  }
+  .bar i {
+    position: absolute;
+    inset: 0 22%;
+    border-radius: 4px;
+    background: var(--_hour-line);
+    transform: scaleY(var(--h));
+    transform-origin: bottom;
+    transition: transform 160ms ease-out;
+  }
+  .bar.on i {
+    background: var(--_ink);
+  }
+  .held .bar i {
+    transition-duration: 50ms;
+  }
+  .bar b {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--_muted);
   }
   .stepper {
     display: grid;
     grid-template-columns: 64px minmax(0, 1fr) 64px;
     align-items: center;
     gap: 12px;
-    margin: 28px 0 24px;
+    margin: 16px 0 14px;
   }
   .step {
     display: grid;
@@ -519,7 +657,7 @@ export const calendarStyles = css`
     color: var(--_muted);
   }
   .sheet .notes {
-    margin: -8px 0 16px;
+    margin: 0 0 12px;
     padding: 0;
     list-style: none;
     display: grid;
@@ -552,8 +690,12 @@ export const calendarStyles = css`
   .primary:active {
     background: var(--gold-pressed, #d9a253);
   }
+  .pair {
+    display: flex;
+    gap: 8px;
+  }
   .quiet {
-    margin-top: 8px;
+    margin-top: 4px;
     height: 44px;
     border: 0;
     background: transparent;
@@ -566,20 +708,16 @@ export const calendarStyles = css`
     outline-offset: 2px;
     box-shadow: 0 0 0 1px var(--_ink);
   }
-  @keyframes rise {
-    from {
-      transform: translateY(100%);
-    }
-  }
   @keyframes fade {
     from {
       opacity: 0;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .sheet {
-      animation: fade 120ms linear;
+    .bar i {
+      transition: none;
     }
+    .sheet,
     .scrim {
       animation: fade 120ms linear;
     }

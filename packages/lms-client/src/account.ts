@@ -185,6 +185,31 @@ export async function loadSnapshot(
   }
 }
 
+/** What a teacher posted with one assignment. The homework list leaves this out. */
+export type AssignmentContent = { instructions?: string; resources?: string[] };
+
+export async function getAssignment(
+  fetchFn: Fetch,
+  base: string,
+  account: Account,
+  id: string,
+  signal?: AbortSignal,
+): Promise<AssignmentContent> {
+  const response = await connectWithRetry(fetchFn, `${base}/api/blackbaud/assignment`, {
+    method: 'POST',
+    headers: headers(account, { 'content-type': 'application/json' }),
+    body: JSON.stringify({ id }),
+    signal,
+  });
+  const data = await readJson(response);
+  if (response.status === 401 || response.status === 403) throw new AccountError('expired', 'The Blackbaud sign-in has expired. Sign in again.');
+  if (!response.ok) throw new AccountError('unavailable', `Gateway answered ${response.status}`);
+  return {
+    ...(typeof data.instructions === 'string' ? { instructions: data.instructions } : {}),
+    ...(Array.isArray(data.resources) ? { resources: data.resources.filter((name): name is string => typeof name === 'string') } : {}),
+  };
+}
+
 /** The address the app talks to is local when it points at this computer. */
 export const isLocalGateway = (base: string) => /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(base);
 

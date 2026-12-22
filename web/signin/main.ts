@@ -8,7 +8,23 @@ import { isBlackbaudCallback, isGoogleBlock } from "@hawk/lms-client";
 
 const status = document.querySelector<HTMLElement>("#status")!;
 const page = document.querySelector<HTMLIFrameElement>("#page")!;
+const before = document.querySelector<HTMLElement>("#before")!;
 const say = (text: string) => (status.textContent = text);
+
+/** Tells the student what to expect, and waits until they choose to go on. */
+async function explain() {
+  // An iPad calls itself a Mac, but only the iPad has a touch screen.
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const iPad = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  document.querySelector<HTMLElement>(apple || iPad ? "#iphone" : "#other")!.hidden = false;
+  status.hidden = true;
+  before.hidden = false;
+  const button = document.querySelector<HTMLButtonElement>("#continue")!;
+  await new Promise((resolve) => button.addEventListener("click", resolve, { once: true }));
+  before.hidden = true;
+  status.hidden = false;
+  page.hidden = false;
+}
 
 /** Only Blackbaud's own pages open here, whoever made the link. */
 function blackbaudAddress(value: string | null): string | undefined {
@@ -52,6 +68,7 @@ async function open() {
 
   const { relay } = (await (await fetch("/signin/config.json")).json()) as { relay?: string };
   if (!relay) return say("Blackbaud can't be linked on this site yet.");
+  await explain();
   await navigator.serviceWorker.register("/signin/sw.js", { scope: "/signin/" });
   const { active } = await navigator.serviceWorker.ready;
 

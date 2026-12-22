@@ -20,6 +20,14 @@ export function expectedMinutes(complexity: number, volume: number): number {
   return 5 * Math.pow(difficulty(complexity, volume), 1.4);
 }
 
+/** A worksheet or lab report is never a five-minute job, however little the teacher wrote about it. */
+export function leastMinutes(input: Pick<RatingInput, "title" | "type" | "instructions">): number {
+  const kind = kindOfAssignment(input);
+  if (kind === "lab report") return 30;
+  const sheet = /\b(work ?sheets?|packets?)\b/i.test(`${input.title} ${input.instructions}`);
+  return sheet || kind === "problem set" ? 15 : 0;
+}
+
 export const MIN_MINUTES = 5;
 export const MAX_MINUTES = 600;
 

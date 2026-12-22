@@ -1,3 +1,4 @@
+import type { AssignmentContent } from "@hawk/lms-client";
 import type { SchoolHomework } from "../core/live/index.ts";
 import type { GenerateQuestions } from "../core/learning/index.ts";
 import type { Candidate, Proposer } from "../core/test-dates/index.ts";
@@ -140,6 +141,20 @@ export async function readHomework(): Promise<SchoolHomework> {
   if (!value.snapshot)
     throw new Error(typeof value.error === "string" ? value.error : "Your homework didn't load.");
   return value.snapshot;
+}
+
+/** What the teacher wrote for one assignment, or nothing if it can't be read. */
+export async function readInstructions(id: string): Promise<string | undefined> {
+  try {
+    const content = hosted
+      ? await hosted.assignment(id)
+      : ((await (await post("/live/assignment", { id }, 8000)).json()) as AssignmentContent);
+    const text = typeof content.instructions === "string" ? content.instructions.trim() : "";
+    const files = Array.isArray(content.resources) ? content.resources.join(", ") : "";
+    return [text, files && `Attached: ${files}`].filter(Boolean).join("\n\n").slice(0, 20_000);
+  } catch {
+    return undefined;
+  }
 }
 
 export const askQuestions: GenerateQuestions = async (input) => {

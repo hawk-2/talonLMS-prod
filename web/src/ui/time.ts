@@ -6,6 +6,9 @@ export const format = (s: string | Date) =>
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(s));
+/** The time alone, such as 9:20 PM. */
+export const clock = (s: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: zone, timeStyle: "short" }).format(new Date(s));
 export const parts = (date: Date) =>
   Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {

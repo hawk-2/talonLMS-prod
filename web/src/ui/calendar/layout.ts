@@ -6,6 +6,9 @@ export const MIN_BLOCK_PX = 24;
 /** Class colors in the order they are handed out, teal first. */
 export const CLASS_COLORS = ["#cdebea", "#d1dafb", "#dde8d1", "#e8f5f9", "#e3e2f6"] as const;
 
+/** The same classes on a dark screen: each is a stronger shade of the color above it in the list. */
+export const NIGHT_COLORS = ["#4fc4bd", "#8aa2f7", "#9cca72", "#62c3ea", "#b3a3f5"] as const;
+
 /** One thing on the timeline, in milliseconds. Fixed events cannot be moved by the student. */
 export interface Span {
   key: string;
@@ -49,9 +52,13 @@ export function courseOrder(courses: Iterable<string>): string[] {
   return [...new Set(courses)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-export function courseColor(course: string, order: readonly string[]): string {
+export function courseColor(
+  course: string,
+  order: readonly string[],
+  colors: readonly string[] = CLASS_COLORS,
+): string {
   const index = order.indexOf(course);
-  return CLASS_COLORS[(index < 0 ? order.length : index) % CLASS_COLORS.length]!;
+  return colors[(index < 0 ? order.length : index) % colors.length]!;
 }
 
 /**

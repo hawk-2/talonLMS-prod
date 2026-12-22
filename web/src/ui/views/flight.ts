@@ -2,10 +2,13 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import { timeLeft } from "../../core/flight/index.ts";
 import type { Block } from "../../core/records/index.ts";
-import { format } from "../time.ts";
+import { calendarFile } from "../../core/calendar-file/index.ts";
+import { onApple } from "../install.ts";
 import { nightBackdrop } from "../scene/backdrop.ts";
 import "../scene/hold-button.ts";
+import { scheduleView } from "./schedule.ts";
 import { title } from "./shared.ts";
+import { workDetails } from "./work-details.ts";
 
 /** Whole seconds left, rounded up, so the display never shows 00:00 early. */
 const wholeSeconds = (minutes: number) => Math.max(0, Math.ceil(minutes * 60 - 1e-6));
@@ -61,6 +64,36 @@ function minutesForm(app: TalonApp): TemplateResult | typeof nothing {
   </form>`;
 }
 
+let file: { text: string; url: string } | undefined;
+/** Adds what's left of tonight to the student's own calendar, which can alert on a locked phone. */
+function calendarLink(app: TalonApp): TemplateResult | typeof nothing {
+  const now = app.clock.now();
+  const flight = app.runner?.flight;
+  const blocks = flight?.blocks.filter((b) => b.state === "planned" || b.state === "running") ?? [];
+  // Android has no reliable way to open the file, so there each block has a Google Calendar button.
+  if (!app.live || !flight || !blocks.length || /Android/.test(navigator.userAgent)) return nothing;
+  const text = calendarFile(
+    blocks.map((b) => ({
+      id: `${flight.roundId}-${b.id}`,
+      title: title(b, app.state.assignments),
+      start: b.start,
+      end: b.end,
+    })),
+    new Date(flight.confirmedAt ?? now),
+  );
+  if (file?.text !== text) {
+    if (file) URL.revokeObjectURL(file.url);
+    file = { text, url: URL.createObjectURL(new Blob([text], { type: "text/calendar" })) };
+  }
+  // An iPhone opens the file in Calendar's own sheet. Anywhere else it's saved with a name.
+  return html`<a
+    class="calendar-link"
+    href=${file.url}
+    download=${onApple() ? nothing : "talon.ics"}
+    >Add to ${onApple() ? "Apple Calendar" : "calendar"}</a
+  >`;
+}
+
 export function flightView(app: TalonApp): TemplateResult {
   const now = app.clock.now();
   const running = app.runner?.flight.blocks.find((b) => b.state === "running");
@@ -98,7 +131,11 @@ export function flightView(app: TalonApp): TemplateResult {
               </div>
               <p class="planned">
                 <span class="num">${plannedMinutes(app, running)}</span> min planned
-              </p>`
+              </p>
+              ${workDetails(
+                app,
+                app.state.assignments.find((a) => a.id === running.assignmentId),
+              )}`
           : html`<p class="block-title">Waiting for the next block.</p>`
       }${app.requestedAction ? nothing : html`<div class="hawk-slot" aria-hidden="true" data-hawk></div>`}
     </div>
@@ -122,14 +159,11 @@ export function flightView(app: TalonApp): TemplateResult {
     <div class="after">
       <div class="stage-links">
         <button @click=${app.endFlight}>End Flight</button
-        ><button class="ghost" @click=${app.allowNotifications}>
-          Enable browser notifications
-        </button>
+        >${app.notificationAllowed ? nothing : html`<button class="ghost" @click=${app.allowNotifications}>Turn on notifications</button>`}
       </div>
+      ${calendarLink(app)}
       <h3 class="schedule-title">Flight schedule</h3>
-      <ul class="schedule">
-        ${app.runner?.flight.blocks.map((b) => html`<li>${title(b, app.state.assignments)}: ${format(b.start)} – ${format(b.end)} · ${b.state}</li>`)}
-      </ul>
+      ${scheduleView(app)}
       ${
         app.runner?.deferred.length
           ? html`<h3 class="schedule-title">Work to defer</h3>

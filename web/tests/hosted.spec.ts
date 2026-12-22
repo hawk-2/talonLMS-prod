@@ -38,15 +38,28 @@ async function gateway(page: Page, address: string, relay = `ws://127.0.0.1:${RE
       finished.push(request.postDataJSON());
       return route.fulfill({ json: { session: "s1", renewal: "r1", instance: "school" } });
     }
+    if (step === "assignment") {
+      // The first session runs out, and the renewed one is used from then on.
+      if (request.headers()["x-talon-blackbaud-session"] !== "s2")
+        return route.fulfill({ status: 403, json: { error: "denied" } });
+      return route.fulfill({ json: { instructions: "Read pages 4 to 9." } });
+    }
+    if (step === "renew")
+      return route.fulfill({ json: { session: "s2", renewal: "r2", instance: "school" } });
+    if (step === "snapshot") reads++;
     if (step === "snapshot") return route.fulfill({ json: homework });
     return route.fulfill({ status: 401, json: { error: "expired" } });
   });
   return finished;
 }
+/** How many times the homework has been read. */
+let reads = 0;
+test.beforeEach(() => void (reads = 0));
 async function start(page: Page) {
   await page.getByLabel("School username or email").fill("student");
   await page.getByRole("button", { name: "Link Blackbaud" }).click();
 }
+const goOn = (tab: Page) => tab.getByRole("button", { name: "Continue to sign-in" }).click();
 
 for (const width of [390, 1280]) {
   test(`links Blackbaud from the website at ${width}px`, async ({ page }) => {
@@ -57,10 +70,19 @@ for (const width of [390, 1280]) {
     await expect(page.getByText(/Your browser encrypts your password/)).toBeVisible();
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(wide).toBeLessThanOrEqual(width);
+    const opened = page.waitForEvent("popup");
     await start(page);
+    const tab = await opened;
+    await expect(tab.getByRole("heading", { name: "Before you sign in" })).toBeVisible();
+    await expect(tab.locator("#page")).toBeHidden();
+    expect(finished).toEqual([]);
+    await goOn(tab);
+    // Reading starts as soon as the school is linked, and Continue doesn't start it over.
+    await expect.poll(() => reads).toBe(1);
     await page.getByRole("button", { name: "Continue to homework" }).click();
     expect(finished).toEqual([{ attempt: "a1", callback: CALLBACK }]);
-    await expect(page.getByRole("checkbox", { name: "Chemistry" })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toBeVisible();
+    expect(reads).toBe(1);
 
     // The sign-in lasts across visits, and only Settings ends it.
     await page.goto(`${HOME}?mode=demo`);
@@ -72,6 +94,67 @@ for (const width of [390, 1280]) {
     expect(await page.evaluate(() => localStorage.getItem("talon-blackbaud"))).toBeNull();
   });
 }
+
+test("Continue reads again when the first read failed", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+  await gateway(page, CALLBACK);
+  await page.context().route("**/api/snapshot", (route) => {
+    if (reads++) return route.fulfill({ json: homework });
+    const sources = [{ id: "corvus", name: "Blackbaud", ok: false, reason: "unavailable" }];
+    return route.fulfill({ json: { ...homework, sources, assignments: [] } });
+  });
+  await page.goto(HOME);
+  const opened = page.waitForEvent("popup");
+  await start(page);
+  await goOn(await opened);
+  await expect(page.getByText("Blackbaud couldn't be read. Try Refresh.")).toBeVisible();
+  await page.getByRole("button", { name: "Continue to homework" }).click();
+  await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toBeVisible();
+});
+
+test("tonight's work gets its instructions, renewing the sign-in if it ran out", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+  await gateway(page, CALLBACK);
+  await page.goto(HOME);
+  const opened = page.waitForEvent("popup");
+  await start(page);
+  await goOn(await opened);
+  await page.getByRole("button", { name: "Continue to homework" }).click();
+  await page.getByRole("checkbox", { name: /Acids reading/ }).check();
+  await page.getByRole("button", { name: "Plan 1 assignment" }).click();
+  await page.getByRole("button", { name: /Acids reading.*unplaced/ }).click();
+  await expect(page.getByRole("dialog").getByText("Read pages 4 to 9.")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("talon-blackbaud"))).toContain("r2");
+});
+
+test.describe("on an iPhone", () => {
+  test.use({
+    viewport: { width: 390, height: 760 },
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+  });
+  test("asks to be installed before linking, once", async ({ page }) => {
+    await gateway(page, CALLBACK);
+    await page.goto(HOME);
+    const dialog = page.getByRole("dialog", { name: "Install Talon first" });
+    await expect(dialog.getByRole("listitem")).toHaveCount(4);
+    await dialog.getByRole("button", { name: "Got it" }).click();
+    await page.reload();
+    await expect(page.getByLabel("School username or email")).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+  });
+  test("the sign-in page fits without scrolling", async ({ page }) => {
+    await gateway(page, CALLBACK);
+    const url = "https://app.blackbaud.com/signin/";
+    await page.goto(`${HOME}signin/#${new URLSearchParams({ url, attempt: "a" })}`);
+    await expect(page.getByText("Hold the password box, tap AutoFill")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue to sign-in" })).toBeInViewport({
+      ratio: 1,
+    });
+  });
+});
 
 test("a closed sign-in tab says so", async ({ page }) => {
   await gateway(page, "https://app.blackbaud.com/signin/");
@@ -124,6 +207,7 @@ test.describe("with a hostile relay", () => {
     await gateway(page, "https://app.blackbaud.com/signin/");
     const url = "https://app.blackbaud.com/signin/?secret=hunter2";
     await page.goto(`${HOME}signin/#${new URLSearchParams({ url, attempt: "a" })}`);
+    await goOn(page);
     await expect(page.frameLocator("#page").getByText(/InvalidCertificate/)).toBeVisible();
     const seen = await (await fetch(`http://127.0.0.1:${RELAY + 2}/`)).json();
     expect(seen.dialled).toBeGreaterThan(0);

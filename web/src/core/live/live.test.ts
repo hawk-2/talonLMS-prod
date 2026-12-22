@@ -64,6 +64,13 @@ describe("importHomework", () => {
     expect(state.assignments[1]!.instructions).toBe("No instructions were posted.");
     expect(readState(state).assignments).toEqual(state.assignments);
   });
+  test("a list without instructions keeps the ones already read", () => {
+    const first = importHomework(emptyState(), school(), now, at).state;
+    const list = school();
+    delete list.assignments[0]!.instructions;
+    const second = importHomework(first, list, now, at).state;
+    expect(second.assignments[0]!.instructions).toBe("Write it.");
+  });
   test("counts open work without a usable date and leaves it out", () => {
     const base = school().assignments[0]!;
     const { state, undated } = importHomework(

@@ -38,6 +38,7 @@ export function importHomework(
   at: (local: string) => string,
 ): { state: State; undated: number } {
   let undated = 0;
+  const before = new Map(state.assignments.map((a) => [a.id, a.instructions]));
   const incoming = new Map<string, Assignment>();
   for (const a of school.assignments) {
     const title = clean(a.title, 200);
@@ -56,7 +57,7 @@ export function importHomework(
       course: clean(a.course, 100) || NO_CLASS,
       type: "Homework",
       dueAt,
-      instructions: clean(a.instructions, 20_000) || NO_INSTRUCTIONS,
+      instructions: clean(a.instructions, 20_000) || before.get(a.id) || NO_INSTRUCTIONS,
       schoolStatus: a.status,
       source: "school",
     });

@@ -1,5 +1,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
+import { choiceLogView } from "./choices.ts";
+import { canInstall } from "../install.ts";
 
 const list = (names: string[]) => names.join(" and ");
 
@@ -44,7 +46,34 @@ export function settingsView(app: TalonApp): TemplateResult {
                     ${linked.length ? "Link another account" : "Link a school"}
                   </button>`
                 : nothing
-            }`
+            }
+            ${
+              app.classes.length
+                ? html`<h2>Difficult classes</h2>
+                    <p class="note" id="hard-note">Talon reviews these first.</p>
+                    <ul class="hard-list" aria-describedby="hard-note">
+                      ${app.classes.map(
+                        (name) =>
+                          html`<li>
+                            <label
+                              ><input
+                                type="checkbox"
+                                .checked=${app.state.goal?.courses.includes(name) ?? false}
+                                @change=${(e: Event) => app.setHard(name, (e.target as HTMLInputElement).checked)}
+                              /><span>${name}</span></label
+                            >
+                          </li>`,
+                      )}
+                    </ul>`
+                : nothing
+            }
+            ${
+              canInstall(true)
+                ? html`<h2>Home Screen app</h2>
+                    <button @click=${app.openInstall}>Install Talon</button>`
+                : nothing
+            }
+            ${choiceLogView(app)}`
         : nothing
     }
     <h2>Mock data</h2>

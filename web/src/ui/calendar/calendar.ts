@@ -12,6 +12,7 @@ import {
   shownEnd,
   type Span,
 } from "./layout.ts";
+import { barHeight, barLabel, positionAt, positionOf, stopsUpTo } from "./bars.ts";
 import { calendarStyles } from "./styles.ts";
 
 const STEP = 5 * 60_000;
@@ -97,6 +98,14 @@ const plusIcon = html`<svg
 export interface UnplacedBlock {
   block: Block;
   minutes: number;
+  /** Its length isn't known yet, so it can't be placed. */
+  pending?: boolean;
+}
+/** What the pop-up shows about an assignment, beyond its length. */
+export interface BlockDetail {
+  suggested?: number;
+  reason?: string;
+  instructions?: string;
 }
 export interface CalendarChange {
   blocks: Block[];
@@ -132,8 +141,6 @@ interface Edit {
   fromList: boolean;
   offset: number;
   startX: number;
-  /** When a finger that has to hold first touched down, on the event clock. */
-  heldFrom?: number;
   /** Kept from the start of a pointer drag, so the layout doesn't jump under the finger. */
   shown?: number;
   crowded?: boolean;
@@ -143,8 +150,11 @@ interface Edit {
   y?: number;
   overList?: boolean;
 }
-/** How long a finger rests on a block before it lifts. A shorter touch scrolls or taps. */
-const HOLD_MS = 300;
+/** How far a placed block goes sideways before it can leave the timeline. */
+const LEAVE_PX = 32;
+/** A block needs this many minutes to show its two times on separate lines, or to be resized. */
+const TWO_LINES = 25;
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Dragging this close to the top or bottom of the screen scrolls the timeline. */
 const EDGE_PX = 64;
 
@@ -174,9 +184,11 @@ export class TalonCalendar extends LitElement {
     assignments: { attribute: false },
     fixedEvents: { attribute: false },
     now: { attribute: false },
+    details: { attribute: false },
     announcement: { state: true },
     sheet: { state: true },
     clock: { state: true },
+    finger: { state: true },
   };
   declare opening: string;
   declare stopTime: string;
@@ -186,6 +198,10 @@ export class TalonCalendar extends LitElement {
   declare fixedEvents: FixedEvent[];
   /** Time shown by the current-time line (ISO string or epoch ms). Defaults to the real clock. */
   declare now: string | number | undefined;
+  /** Shown in a block's pop-up, by assignment id. */
+  declare details: Record<string, BlockDetail>;
+  /** Where the finger is along the length bars, while it's on them. */
+  declare private finger: number | undefined;
   declare private announcement: string;
   declare private sheet: string | undefined;
   declare private clock: number;
@@ -201,10 +217,13 @@ export class TalonCalendar extends LitElement {
     this.announcement = "";
     this.sheet = undefined;
     this.now = undefined;
+    this.details = {};
+    this.finger = undefined;
     this.clock = Date.now();
   }
   private edit?: Edit;
-  private pressTimer?: ReturnType<typeof setTimeout>;
+  /** A drag ends with a click on the same block, which mustn't open the pop-up. */
+  private dragged = false;
   private ticker?: ReturnType<typeof setInterval>;
   private scroller?: number;
   private sheetReturn?: string;
@@ -225,12 +244,66 @@ export class TalonCalendar extends LitElement {
   }
   protected updated(changed: PropertyValues) {
     if (!changed.has("sheet")) return;
-    if (this.sheet) this.renderRoot.querySelector<HTMLElement>(".sheet")?.focus();
-    else if (this.sheetReturn) {
+    if (this.sheet) {
+      this.renderRoot.querySelector<HTMLElement>(".sheet")?.focus({ preventScroll: true });
+      this.grow();
+    } else if (this.sheetReturn) {
       const id = CSS.escape(this.sheetReturn);
       this.sheetReturn = undefined;
-      this.renderRoot.querySelector<HTMLElement>(`[data-block="${id}"] .block-button`)?.focus();
+      this.renderRoot
+        .querySelector<HTMLElement>(`[data-block="${id}"] .block-button`)
+        ?.focus({ preventScroll: true });
     }
+  }
+  /** Moves the pop-up's box onto its block, so it can grow out of it and shrink back into it. */
+  private fromBlock(sheet: HTMLElement, id: string): Keyframe | undefined {
+    const block = this.renderRoot.querySelector<HTMLElement>(`[data-block="${CSS.escape(id)}"]`);
+    if (!block) return undefined;
+    const from = block.getBoundingClientRect(),
+      to = sheet.getBoundingClientRect();
+    if (!from.width || !to.width || !to.height) return undefined;
+    const x = from.left + from.width / 2 - (to.left + to.width / 2),
+      y = from.top + from.height / 2 - (to.top + to.height / 2);
+    return {
+      transform: `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})`,
+      backgroundColor: getComputedStyle(block).backgroundColor,
+    };
+  }
+  /** The block opens into the pop-up. Everything in it works while it's still moving. */
+  private grow() {
+    const sheet = this.renderRoot.querySelector<HTMLElement>(".sheet");
+    const from = sheet && this.sheet && !calm() ? this.fromBlock(sheet, this.sheet) : undefined;
+    if (!sheet || !from) return;
+    sheet.animate([from, {}], { duration: 340, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" });
+    sheet
+      .querySelector(".sheet-body")
+      ?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }], { duration: 300 });
+  }
+  /** A picture of the pop-up shrinks back into the block. The planner underneath already works. */
+  private shrink() {
+    const sheet = this.renderRoot.querySelector<HTMLElement>(".sheet");
+    const id = this.sheet;
+    if (!sheet || !id || calm()) return;
+    const copy = sheet.cloneNode(true) as HTMLElement;
+    copy.className = "sheet leaving";
+    copy.inert = true;
+    copy.setAttribute("aria-hidden", "true");
+    for (const el of [copy, ...copy.querySelectorAll("[id]")]) el.removeAttribute("id");
+    void this.updateComplete.then(() => {
+      this.renderRoot.append(copy);
+      const to = this.fromBlock(copy, id);
+      copy.querySelector(".sheet-body")?.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 110,
+        fill: "forwards",
+      });
+      const done = () => copy.remove();
+      copy
+        .animate([{}, { ...to, opacity: to ? 0.6 : 0 }], {
+          duration: 220,
+          easing: "cubic-bezier(0.4, 0, 0.6, 1)",
+        })
+        .finished.then(done, done);
+    });
   }
   /** Pairs of items that share time, for a parent that shows an overlap card. */
   get overlaps(): CalendarOverlap[] {
@@ -345,7 +418,10 @@ export class TalonCalendar extends LitElement {
       offset:
         rect && !fromList
           ? startY -
-            (rect.top + ((Date.parse(block.start) - this.start) / this.duration) * rect.height)
+            (rect.top +
+              ((Date.parse(mode === "resize" ? block.end : block.start) - this.start) /
+                this.duration) *
+                rect.height)
           : 0,
     };
     if (pointerId === undefined)
@@ -410,6 +486,10 @@ export class TalonCalendar extends LitElement {
       [...layoutLanes(this.spans()).values()].some((lane) => lane.lanes > 1)
     );
   }
+  /** True while a block is being dragged, moved by keyboard, or open in the pop-up. */
+  get editing() {
+    return !!this.edit || !!this.sheet;
+  }
   private get dragging() {
     return this.edit?.pointerId !== undefined && this.edit.active && !this.sheet;
   }
@@ -421,18 +501,9 @@ export class TalonCalendar extends LitElement {
     this.begin(block.id, mode, event.clientY, event.pointerId, event.clientX);
     if (!this.edit) return;
     selectable(false);
-    const activate = () => {
-      if (this.edit?.pointerId === event.pointerId) {
-        this.edit.active = true;
-        this.announcement = `${this.blockTitle(block)} ready to move.`;
-        this.requestUpdate();
-      }
-    };
-    // The resize handle is only for dragging, so it needs no hold.
-    if (event.pointerType === "touch" && mode === "move") {
-      this.edit.heldFrom = event.timeStamp;
-      this.pressTimer = setTimeout(activate, HOLD_MS);
-    } else activate();
+    this.dragged = false;
+    this.edit.active = true;
+    this.requestUpdate();
     if (event.pointerType !== "touch") event.preventDefault();
     window.addEventListener("pointermove", this.pointerMove, { passive: false });
     window.addEventListener("pointerup", this.pointerUp);
@@ -443,17 +514,6 @@ export class TalonCalendar extends LitElement {
     const edit = this.edit;
     if (!edit || edit.pointerId !== event.pointerId) return;
     const distance = Math.hypot(event.clientX - edit.startX, event.clientY - edit.startY);
-    // On a slow phone the hold can be over before its timer gets to run.
-    if (edit.heldFrom !== undefined && event.timeStamp - edit.heldFrom >= HOLD_MS)
-      edit.active = true;
-    if (!edit.active) {
-      // Moving before the block lifts is a scroll, which the browser handles.
-      if (distance > 8) {
-        this.edit = undefined;
-        this.detach();
-      }
-      return;
-    }
     event.preventDefault();
     if (!edit.moved && distance <= 4) return;
     edit.moved = true;
@@ -483,7 +543,10 @@ export class TalonCalendar extends LitElement {
       : (item?.minutes ?? 5) * 60_000;
     if (edit.mode === "resize" && initial) {
       const start = Date.parse(initial.start);
-      this.setPosition(start, Math.min(this.shown, Math.max(start + STEP, at(edit.y))));
+      this.setPosition(
+        start,
+        Math.min(this.shown, Math.max(start + STEP, at(edit.y - edit.offset))),
+      );
     } else if (length <= this.duration) {
       const start = Math.min(this.shown - length, Math.max(this.start, at(edit.y - edit.offset)));
       this.setPosition(start, start + length);
@@ -510,42 +573,61 @@ export class TalonCalendar extends LitElement {
     }
     this.scroller = requestAnimationFrame(this.edgeScroll);
   };
+  /**
+   * Whether letting go here takes the block off the timeline: anywhere on the list's side of the
+   * screen, or in the bar at the bottom when a phone shows the list under the timeline.
+   */
   private inList(x: number, y: number) {
-    const list = this.renderRoot.querySelector<HTMLElement>(".unplaced")?.getBoundingClientRect();
-    return !!list && x >= list.left && x <= list.right && y >= list.top && y <= list.bottom;
+    const edit = this.edit;
+    const rect = (selector: string) =>
+      this.renderRoot.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
+    const track = rect(".track"),
+      list = rect(".unplaced");
+    if (!edit || !track || !list) return false;
+    if (list.left >= track.right)
+      return x >= list.left && (edit.fromList || x - edit.startX >= LEAVE_PX);
+    const drop = rect(".drop");
+    return (!!drop?.height && y >= drop.top) || (y >= list.top && y <= list.bottom);
   }
   private pointerUp = (event: PointerEvent) => {
     const edit = this.edit;
     if (!edit || event.pointerId !== edit.pointerId) return;
-    if (this.isTap(edit)) {
+    this.dragged = !!edit.moved;
+    // Nothing moved: the click that follows opens the pop-up. Opening it here would put it under
+    // the finger, and an iPhone would then send that click to the backdrop.
+    if (!edit.moved) {
       this.edit = undefined;
-      this.detach();
-      this.openSheet(edit.id);
-      return;
-    }
-    if (!edit.active || (edit.overList && edit.fromList)) this.cancel();
-    else {
-      if (edit.overList) this.unplace();
-      this.commit();
+      this.requestUpdate();
+    } else {
+      this.dragTo();
+      if (edit.overList && edit.fromList) this.cancel();
+      else {
+        if (edit.overList) this.unplace();
+        this.commit();
+      }
     }
     this.detach();
   };
+  private pressed(block: Block) {
+    const { dragged } = this;
+    this.dragged = false;
+    if (!dragged && !this.edit && !block.locked) this.openSheet(block.id);
+  }
   private pointerKey = (event: KeyboardEvent) => {
     if (event.key === "Escape" && this.edit?.pointerId !== undefined) {
       event.preventDefault();
+      this.dragged = true;
       this.cancel();
       this.detach();
     }
   };
   private pointerCancel = (event: PointerEvent) => {
     if (this.edit?.pointerId === event.pointerId) {
-      if (this.edit?.active) this.cancel();
-      else this.edit = undefined;
+      this.cancel();
       this.detach();
     }
   };
   private detach() {
-    clearTimeout(this.pressTimer);
     if (this.scroller !== undefined) cancelAnimationFrame(this.scroller);
     this.scroller = undefined;
     selectable(true);
@@ -610,11 +692,6 @@ export class TalonCalendar extends LitElement {
       this.setPosition(next, next + end - start);
     }
   }
-  /** A press that didn't move the block opens the length sheet. */
-  private isTap(edit: Edit) {
-    if (edit.moved) return false;
-    return JSON.stringify(this.snapshot()) === JSON.stringify(edit.before);
-  }
   private openSheet(id: string) {
     if (!this.edit) this.begin(id, "resize", 0);
     if (!this.edit || this.edit.id !== id) return;
@@ -624,7 +701,7 @@ export class TalonCalendar extends LitElement {
     this.edit.mode = "resize";
     this.sheetReturn = id;
     this.sheet = id;
-    this.announcement = `${this.blockTitle(block)} length. Use the minus and plus buttons, then save.`;
+    this.announcement = `${this.blockTitle(block)} length. Use the arrow keys or buttons, then press Done.`;
   }
   /** Length in minutes of the block in the sheet, with the most and least it may have. */
   private sheetState() {
@@ -649,10 +726,10 @@ export class TalonCalendar extends LitElement {
       max: Math.floor((this.stop - this.start) / STEP) * 5,
     };
   }
-  private stepSheet(direction: 1 | -1) {
+  private setLength(wanted: number) {
     const state = this.sheetState();
     if (!state || !this.edit) return;
-    const minutes = Math.min(state.max, Math.max(5, state.minutes + direction * 5));
+    const minutes = Math.min(state.max, Math.max(5, wanted));
     if (minutes === state.minutes) return;
     if (state.placed) {
       const start = Date.parse(state.block.start);
@@ -664,16 +741,75 @@ export class TalonCalendar extends LitElement {
       this.announcement = `${this.blockTitle(state.block)} length ${minutes} minutes.`;
     }
   }
+  private stepSheet(direction: 1 | -1) {
+    this.setLength((this.sheetState()?.minutes ?? 0) + direction * 5);
+  }
   private saveSheet() {
     const edit = this.edit;
-    this.sheet = undefined;
+    this.closeSheet();
     if (!edit) return;
     if (JSON.stringify(this.snapshot()) === JSON.stringify(edit.before)) this.edit = undefined;
     else this.commit();
   }
   private dismissSheet() {
-    this.sheet = undefined;
+    this.closeSheet();
     this.cancel();
+  }
+  private takeOff() {
+    this.closeSheet();
+    this.unplace();
+    this.commit();
+  }
+  private closeSheet() {
+    this.shrink();
+    this.finger = undefined;
+    this.sheet = undefined;
+  }
+  private barsPointer(event: PointerEvent) {
+    const bars = event.currentTarget as HTMLElement;
+    if (event.type === "pointerdown") {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      bars.focus({ preventScroll: true });
+      bars.setPointerCapture(event.pointerId);
+    } else if (!bars.hasPointerCapture(event.pointerId)) return;
+    const state = this.sheetState();
+    if (!state) return;
+    const stops = stopsUpTo(state.max);
+    const { left, width } = bars.getBoundingClientRect();
+    this.finger = positionAt(event.clientX, left, width, stops.length);
+    this.setLength(stops[Math.round(this.finger)]!);
+  }
+  private barsTemplate(minutes: number, max: number, title: string) {
+    const stops = stopsUpTo(max);
+    const at = positionOf(minutes, stops);
+    const position = this.finger ?? at;
+    const release = () => (this.finger = undefined);
+    const move = (e: PointerEvent) => this.barsPointer(e);
+    return html`<div
+      class="bars ${this.finger === undefined ? "" : "held"}"
+      role="slider"
+      tabindex="0"
+      aria-label=${`Minutes for ${title}`}
+      aria-valuemin="5"
+      aria-valuemax=${max}
+      aria-valuenow=${minutes}
+      aria-valuetext=${`${minutes} minutes`}
+      @pointerdown=${move}
+      @pointermove=${move}
+      @pointerup=${release}
+      @pointercancel=${release}
+      @lostpointercapture=${release}
+    >
+      ${stops.map(
+        (stop, i) =>
+          html`<span
+            class="bar ${i <= at + 0.01 ? "on" : ""}"
+            style=${`--h:${barHeight(i, position).toFixed(3)}`}
+            ><i></i><b>${barLabel(stop)}</b></span
+          >`,
+      )}
+    </div>`;
   }
   private sheetKey(event: KeyboardEvent) {
     if (event.key === "Escape") {
@@ -688,7 +824,9 @@ export class TalonCalendar extends LitElement {
       this.stepSheet(1);
     } else if (event.key === "Tab") {
       const focusable = [
-        ...this.renderRoot.querySelectorAll<HTMLElement>(".sheet button:not(:disabled)"),
+        ...this.renderRoot.querySelectorAll<HTMLElement>(
+          ".sheet:not(.leaving) :is(button:not(:disabled), [tabindex='0'])",
+        ),
       ];
       const first = focusable[0],
         last = focusable.at(-1);
@@ -706,9 +844,12 @@ export class TalonCalendar extends LitElement {
   private sheetTemplate() {
     const state = this.sheetState();
     if (!state) return nothing;
-    const warnings = state.placed ? this.warnings(state.block) : [];
-    const title = this.blockTitle(state.block);
-    return html`<div class="scrim" @click=${() => this.dismissSheet()}></div>
+    const { block, placed, minutes, max } = state;
+    const warnings = placed ? this.warnings(block) : [];
+    const title = this.blockTitle(block);
+    const detail = this.details[block.assignmentId ?? ""] ?? {};
+    const { suggested } = detail;
+    return html`<div class="scrim" @click=${() => this.saveSheet()}></div>
       <div
         class="sheet"
         role="dialog"
@@ -717,39 +858,61 @@ export class TalonCalendar extends LitElement {
         tabindex="-1"
         @keydown=${(e: KeyboardEvent) => this.sheetKey(e)}
       >
-        <span class="grip" aria-hidden="true"></span>
-        <h2 id="sheet-title">Block length</h2>
-        <p class="sub">${title}</p>
-        <div class="stepper">
-          <button
-            class="step"
-            aria-label="Shorten by 5 minutes"
-            ?disabled=${state.minutes <= 5}
-            @click=${() => this.stepSheet(-1)}
-          >
-            ${minusIcon}
-          </button>
-          <div class="number" role="status" aria-label=${`${state.minutes} minutes`}>
-            ${cells(String(state.minutes))}<span class="unit" aria-hidden="true">min</span>
+        <div class="sheet-body">
+          <h2 id="sheet-title">${title}</h2>
+          <p class="sub">
+            ${placed ? `${time(Date.parse(block.start))} to ${time(Date.parse(block.end))}` : "Not on the timeline yet"}
+          </p>
+          <div class="stepper">
+            <button
+              class="step"
+              aria-label="Shorten by 5 minutes"
+              ?disabled=${minutes <= 5}
+              @click=${() => this.stepSheet(-1)}
+            >
+              ${minusIcon}
+            </button>
+            <div class="number" role="status" aria-label=${`${minutes} minutes`}>
+              ${cells(String(minutes))}<span class="unit" aria-hidden="true">min</span>
+            </div>
+            <button
+              class="step"
+              aria-label="Lengthen by 5 minutes"
+              ?disabled=${minutes >= max}
+              @click=${() => this.stepSheet(1)}
+            >
+              ${plusIcon}
+            </button>
           </div>
-          <button
-            class="step"
-            aria-label="Lengthen by 5 minutes"
-            ?disabled=${state.minutes >= state.max}
-            @click=${() => this.stepSheet(1)}
-          >
-            ${plusIcon}
-          </button>
+          ${this.barsTemplate(minutes, max, title)}
+          ${
+            warnings.length
+              ? html`<ul class="notes">
+                  ${warnings.map((w) => html`<li>${warningIcon}${w}</li>`)}
+                </ul>`
+              : nothing
+          }
+          ${
+            suggested && suggested !== minutes && suggested <= max
+              ? html`<button class="quiet" @click=${() => this.setLength(suggested)}>
+                  Use Talon's ${suggested} minutes
+                </button>`
+              : nothing
+          }
+          ${detail.reason ? html`<p class="reason">${detail.reason}</p>` : nothing}
+          ${detail.instructions ? html`<p class="given">${detail.instructions}</p>` : nothing}
+          <button class="primary" @click=${() => this.saveSheet()}>Done</button>
+          <div class="pair">
+            ${
+              placed
+                ? html`<button class="quiet" @click=${() => this.takeOff()}>
+                    Take off timeline
+                  </button>`
+                : nothing
+            }
+            <button class="quiet" @click=${() => this.dismissSheet()}>Cancel</button>
+          </div>
         </div>
-        ${
-          warnings.length
-            ? html`<ul class="notes">
-                ${warnings.map((w) => html`<li>${warningIcon}${w}</li>`)}
-              </ul>`
-            : nothing
-        }
-        <button class="primary" @click=${() => this.saveSheet()}>Save length</button>
-        <button class="quiet" @click=${() => this.dismissSheet()}>Cancel</button>
       </div>`;
   }
   private blockTemplate(block: Block, placed: boolean, layout?: Layout) {
@@ -757,7 +920,8 @@ export class TalonCalendar extends LitElement {
     const title = this.blockTitle(block);
     const tone = courseColor(this.courseOf(block), layout?.order ?? []);
     if (!placed) {
-      const minutes = this.listed().find((u) => u.block.id === block.id)?.minutes ?? 0;
+      const item = this.listed().find((u) => u.block.id === block.id);
+      const minutes = item?.minutes ?? 0;
       const lifted = this.dragging && this.edit?.id === block.id;
       return html`<div
         class="block ${lifted ? "lifted" : ""}"
@@ -767,12 +931,19 @@ export class TalonCalendar extends LitElement {
         <button
           class="block-button"
           aria-label=${`${title}${block.locked ? ", locked" : ", editable"}, unplaced`}
-          ?disabled=${block.locked}
+          ?disabled=${block.locked || item?.pending}
           @pointerdown=${(e: PointerEvent) => this.pointerDown(e, block, "move")}
+          @click=${() => this.pressed(block)}
           @keydown=${(e: KeyboardEvent) => this.keyDown(e, block)}
         >
           <span class="title">${title}</span>
-          <span class="amount">${cells(String(minutes))}<span class="unit">min</span></span>
+          ${
+            item?.pending
+              ? html`<span class="amount"><span class="unit">Estimating…</span></span>`
+              : html`<span class="amount"
+                  >${cells(String(minutes))}<span class="unit">min</span></span
+                >`
+          }
         </button>
       </div>`;
     }
@@ -781,8 +952,8 @@ export class TalonCalendar extends LitElement {
     const minutes = (end - start) / 60_000;
     const lane = layout?.lanes.get(`b:${block.id}`) ?? { lane: 0, lanes: 1 };
     const heightPx = Math.max(MIN_BLOCK_PX, minutes * PX_PER_MINUTE) - 2;
-    const compact = minutes < 45;
-    const lines = linesThatFit(heightPx - (compact ? 0 : 16), 18, 8);
+    const shape = minutes < TWO_LINES ? "short" : minutes < 45 ? "compact" : "";
+    const lines = shape ? 1 : linesThatFit(heightPx - 32, 18, 8);
     const self: Span = { key: `b:${block.id}`, start, end };
     const shades = overlapRanges(self, layout?.spans ?? []);
     const style = [
@@ -795,7 +966,7 @@ export class TalonCalendar extends LitElement {
     ].join(";");
     return html`<div
       class="block placed ${block.locked ? "locked" : "editable"} ${
-        compact ? "compact" : ""
+        shape
       } ${warnings.length ? "warning" : ""} ${
         this.edit?.id === block.id && this.edit.active
           ? this.edit.overList
@@ -818,10 +989,13 @@ export class TalonCalendar extends LitElement {
         aria-label=${`${title}${block.locked ? ", locked" : ", editable"}, ${time(start)} to ${time(end)}`}
         ?disabled=${block.locked}
         @pointerdown=${(e: PointerEvent) => this.pointerDown(e, block, "move")}
+        @click=${() => this.pressed(block)}
         @keydown=${(e: KeyboardEvent) => this.keyDown(e, block)}
       >
+        <span class="when from">${clock(start)}</span>
+        ${shape === "short" ? html`<span class="when to">– ${clock(end)}</span>` : nothing}
         <span class="title">${title}</span>
-        <span class="when">${clock(start)}–${clock(end)}</span>
+        ${shape === "short" ? nothing : html`<span class="when to">${clock(end)}</span>`}
       </button>
       ${block.locked ? lockIcon : nothing}
       ${warnings.map(
@@ -831,7 +1005,10 @@ export class TalonCalendar extends LitElement {
           >`,
       )}
       ${
-        !block.locked
+        // It stays during its own drag, however short the block gets: a phone stops sending a
+        // touch's moves once the thing it started on is gone.
+        !block.locked &&
+        (minutes >= TWO_LINES || (this.edit?.id === block.id && this.edit.mode === "resize"))
           ? html`<button
               class="resize"
               aria-label=${`Resize ${title}`}
@@ -919,21 +1096,22 @@ export class TalonCalendar extends LitElement {
     };
     const crowded = this.edit?.crowded ?? this.crowded();
     const listed = this.listed();
+    const edit = this.edit;
+    /** A placed block is on the move, so show where it can be taken off. */
+    const taking = this.dragging && !!edit?.moved && edit.mode === "move" && !edit.fromList;
     const now = this.nowMs;
     const showNow = now >= this.start && now <= this.shown;
     return html`${
         listed.length
           ? html`<p class="hint">
-              <span class="for-touch"
-                >Hold a block, then drag it onto the timeline. Tap it to change its length.</span
-              ><span class="for-mouse"
-                >Drag a block onto the timeline. Click it to change its length.</span
-              >
+              Drag a block onto the timeline.
+              <span class="for-touch">Tap</span><span class="for-mouse">Click</span> it to change
+              its length.
             </p>`
           : nothing
       }
       <div
-        class="calendar ${crowded ? "crowded" : ""}"
+        class="calendar ${crowded ? "crowded" : ""} ${taking ? "taking" : ""} ${edit?.overList ? "over" : ""}"
         @contextmenu=${(e: Event) => this.dragging && e.preventDefault()}
       >
         <section class="timeline" aria-label="Evening timeline">
@@ -972,9 +1150,13 @@ export class TalonCalendar extends LitElement {
           ${
             listed.length
               ? listed.map((item) => this.blockTemplate(item.block, false, layout))
-              : html`<p class="empty">Everything is placed.</p>`
+              : taking
+                ? nothing
+                : html`<p class="empty">Everything is placed. Drag a block here to take it off.</p>`
           }
+          ${taking ? html`<p class="drop-here">Drop here to take it off</p>` : nothing}
         </section>
+        ${taking && crowded ? html`<div class="drop" aria-hidden="true">Drop here to take it off</div>` : nothing}
       </div>
       <p class="instructions">
         Select a block and use arrow keys to move it. Press R to resize, L to set its length, Delete

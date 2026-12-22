@@ -3,11 +3,14 @@
 import {
   AccountError,
   finishSignIn,
+  getAssignment,
   loadSnapshot,
   openSignInPopup,
+  renewSignIn,
   startSignIn,
   waitForCallback,
   type Account,
+  type AssignmentContent,
 } from "@hawk/lms-client";
 import type { SchoolHomework } from "../core/live/index.ts";
 import type { AccountStatus, HelperStatus } from "./live.ts";
@@ -197,4 +200,32 @@ async function readNow(): Promise<SchoolHomework> {
   } catch (error) {
     return failed(explain(error));
   }
+}
+
+let renewedAt = 0;
+/** One assignment's full page. A sign-in that ran out since the last read is renewed once. */
+export async function assignment(id: string): Promise<AssignmentContent> {
+  const ask = (account: Account) =>
+    getAssignment(request, "", account, id, AbortSignal.timeout(8000));
+  const account = saved();
+  if (!account?.blackbaud) throw new Error("Link your school first.");
+  try {
+    return await ask(account);
+  } catch (error) {
+    if (!(error instanceof AccountError) || error.kind !== "expired") throw error;
+  }
+  const renew = async () => {
+    const latest = saved();
+    if (!latest?.blackbaud) throw new Error("Link your school first.");
+    // Another request may have renewed it already.
+    if (latest.blackbaud.session !== account.blackbaud!.session) return latest;
+    if (Date.now() - renewedAt < 60_000) throw new Error("Renewed a moment ago.");
+    renewedAt = Date.now();
+    const blackbaud = await renewSignIn(request, "", "", latest.blackbaud.renewal);
+    if (saved()?.blackbaud?.renewal !== latest.blackbaud.renewal) throw new Error("Signed out.");
+    const next = { ...latest, blackbaud };
+    save(next);
+    return next;
+  };
+  return ask(await (navigator.locks ? navigator.locks.request(KEY, renew) : renew()));
 }

@@ -1,7 +1,7 @@
-import { html, nothing, type TemplateResult } from "lit";
+import { html, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 
-/** Asked once the homework is in, so every class can be listed. */
+/** Mock data only. With the student's own homework this lives in Settings. */
 export function goalView(app: TalonApp): TemplateResult {
   const goal = app.state.goal;
   return html`<section class="goal">
@@ -26,7 +26,6 @@ export function goalView(app: TalonApp): TemplateResult {
       /></label>
     </form>
     <div class="action-bar">
-      ${app.live ? html`<button class="back" @click=${app.back}>Back</button>` : nothing}
       <button class="primary" form="goal-form">Continue</button>
     </div>
   </section>`;

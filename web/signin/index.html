@@ -28,6 +28,126 @@
         margin: 0;
         padding: 12px 18px;
       }
+      #before {
+        box-sizing: border-box;
+        flex: 1;
+        width: 100%;
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 28px 20px calc(28px + env(safe-area-inset-bottom));
+        overflow-y: auto;
+      }
+      h1 {
+        margin: 0 0 20px;
+        font-size: 26px;
+        line-height: 1.2;
+      }
+      #before p {
+        padding: 0;
+      }
+      #before .note {
+        margin-top: 14px;
+        color: #b9c3d8;
+        font-size: 14px;
+        text-align: center;
+      }
+      ol {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px 12px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li span {
+        display: block;
+        margin-top: 8px;
+        font-weight: 600;
+        line-height: 1.3;
+        text-align: center;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        background: #1a2848;
+        border-radius: 14px;
+      }
+      svg text {
+        fill: #1a1830;
+        font-size: 17px;
+        font-weight: 700;
+      }
+      svg .small {
+        font-size: 13px;
+      }
+      .phone {
+        fill: #0b1428;
+        stroke: #4f669c;
+        stroke-width: 3;
+      }
+      .gold {
+        fill: #f2bd6b;
+      }
+      .white {
+        fill: #fcfdff;
+      }
+      .field {
+        fill: #4f669c;
+      }
+      .faint {
+        fill: #aebad4;
+      }
+      .dark {
+        fill: #1a1830;
+      }
+      .dots,
+      .line,
+      .tick,
+      .no {
+        fill: none;
+        stroke: #202b3b;
+        stroke-width: 7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .line {
+        stroke: #f5efe3;
+        stroke-width: 4;
+      }
+      .tick {
+        stroke: #1a1830;
+        stroke-width: 3.5;
+      }
+      .no {
+        stroke: #f08a5d;
+        stroke-width: 6;
+      }
+      .press {
+        fill: #f08a5d;
+        opacity: 0.35;
+      }
+      .touch {
+        fill: #f08a5d;
+      }
+      button {
+        width: 100%;
+        min-height: 52px;
+        margin-top: 24px;
+        padding: 12px 20px;
+        color: #0b1428;
+        font: inherit;
+        font-weight: 700;
+        background: #ffffff;
+        border: 0;
+        border-radius: 8px;
+      }
+      button:focus-visible {
+        outline: 3px solid #f2c14e;
+        outline-offset: 3px;
+      }
+      [hidden] {
+        display: none !important;
+      }
       iframe {
         flex: 1;
         width: 100%;
@@ -40,7 +160,73 @@
   </head>
   <body>
     <p id="status" role="status">Opening Blackbaud…</p>
-    <iframe id="page" title="Blackbaud sign-in"></iframe>
+    <main id="before" hidden>
+      <h1>Before you sign in</h1>
+      <ol>
+        <li>
+          <svg viewBox="0 0 200 140" aria-hidden="true">
+            <rect x="52" y="10" width="96" height="160" rx="14" class="phone" />
+            <circle cx="100" cy="44" r="15" class="gold" />
+            <path d="M91 43l9-5 9 5-9 5zM95 46v5c3 2 7 2 10 0v-5" class="dark" />
+            <rect x="66" y="70" width="68" height="16" rx="5" class="field" />
+            <rect x="66" y="92" width="68" height="16" rx="5" class="field" />
+            <rect x="66" y="116" width="68" height="16" rx="8" class="gold" />
+          </svg>
+          <span>Use your school account</span>
+        </li>
+        <li id="iphone" hidden>
+          <svg viewBox="0 0 200 140" aria-hidden="true">
+            <rect x="20" y="76" width="160" height="34" rx="9" class="white" />
+            <path d="M34 93h.1M44 93h.1M54 93h.1M64 93h.1" class="dots" />
+            <rect x="48" y="26" width="104" height="32" rx="10" class="gold" />
+            <path d="M92 58l8 9 8-9z" class="gold" />
+            <text x="100" y="47" text-anchor="middle">AutoFill</text>
+            <circle cx="128" cy="96" r="20" class="press" />
+            <circle cx="128" cy="96" r="9" class="touch" />
+          </svg>
+          <span>Hold the password box, tap AutoFill</span>
+        </li>
+        <li id="other" hidden>
+          <svg viewBox="0 0 200 140" aria-hidden="true">
+            <rect x="16" y="42" width="68" height="56" rx="10" class="white" />
+            <path d="M32 70h.1M42 70h.1M52 70h.1M62 70h.1" class="dots" />
+            <path d="M92 70h20m-7-7l7 7-7 7" class="line" />
+            <rect x="122" y="42" width="62" height="56" rx="10" class="phone" />
+            <rect x="130" y="60" width="46" height="20" rx="5" class="gold" />
+            <text x="153" y="74" text-anchor="middle" class="small">Paste</text>
+          </svg>
+          <span>Copy your password first, then paste it</span>
+        </li>
+        <li>
+          <svg viewBox="0 0 200 140" aria-hidden="true">
+            <g transform="translate(56 66)">
+              <circle cx="-4" cy="-14" r="11" class="faint" />
+              <path d="M-24 18c0-26 40-26 40 0z" class="faint" />
+              <path d="M-30-32l58 58M28-32l-58 58" class="no" />
+            </g>
+            <rect x="106" y="50" width="80" height="34" rx="9" class="white" />
+            <path d="M122 67h.1M134 67h.1M146 67h.1M158 67h.1" class="dots" />
+            <circle cx="180" cy="50" r="13" class="gold" />
+            <path d="M174 50l4 4 8-8" class="tick" />
+          </svg>
+          <span>Password, no passkey</span>
+        </li>
+        <li>
+          <svg viewBox="0 0 200 140" aria-hidden="true">
+            <rect x="14" y="34" width="62" height="72" rx="10" class="phone" />
+            <circle cx="45" cy="70" r="15" class="gold" />
+            <path d="M38 70l5 5 9-10" class="tick" />
+            <path d="M88 70h22m-7-7l7 7-7 7" class="line" />
+            <rect x="122" y="37" width="66" height="66" rx="12" fill="#4f669c" />
+            <image href="/icons/icon-192.png" x="125" y="40" width="60" height="60" />
+          </svg>
+          <span>You're sent back to Talon</span>
+        </li>
+      </ol>
+      <button id="continue" type="button">Continue to sign-in</button>
+      <p class="note">Your password is encrypted. Talon's servers can't read it.</p>
+    </main>
+    <iframe id="page" title="Blackbaud sign-in" hidden></iframe>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

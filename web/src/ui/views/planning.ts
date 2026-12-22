@@ -1,7 +1,9 @@
 import { LitElement, html, svg, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import { checkPlan, type Problem } from "../../core/flight/index.ts";
-import type { CalendarOverlap, TalonCalendar } from "../calendar/index.ts";
+import { estimateView } from "../../core/estimates/index.ts";
+import { NO_INSTRUCTIONS } from "../../core/live/index.ts";
+import type { BlockDetail, CalendarOverlap, TalonCalendar } from "../calendar/index.ts";
 
 const warnIcon = svg`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3.5 22 20H2z"></path><path d="M12 10v4.5M12 17.2v.1"></path></svg>`;
 
@@ -91,6 +93,25 @@ function problemText(app: TalonApp, p: Problem): string {
   }
 }
 
+const NONE = [NO_INSTRUCTIONS, "No instructions added."];
+/** What a block's pop-up says about its assignment. Mock data shows this on its own screen. */
+function details(app: TalonApp): Record<string, BlockDetail> {
+  if (!app.live) return {};
+  return Object.fromEntries(
+    app.work.map((a) => {
+      const { talon } = estimateView(app.state, a.id);
+      return [
+        a.id,
+        {
+          suggested: talon?.shownMinutes,
+          reason: talon?.reason,
+          instructions: NONE.includes(a.instructions) ? undefined : a.instructions,
+        },
+      ];
+    }),
+  );
+}
+
 export function planningView(app: TalonApp): TemplateResult {
   const problems = checkPlan(
     app.draft,
@@ -116,6 +137,7 @@ export function planningView(app: TalonApp): TemplateResult {
       .unplaced=${app.unplaced}
       .assignments=${app.state.assignments}
       .fixedEvents=${app.state.fixedEvents}
+      .details=${details(app)}
       .now=${app.clock.now().toISOString()}
       @calendar-change=${app.calendarChange}
     ></talon-calendar>

@@ -41,6 +41,8 @@ The Chrome extension in [`extension`](extension/README.md) notices when you spen
 
 A website can't open a separate Chrome window, so Blackbaud's sign-in page opens in a new tab on Talon's own address. [Scramjet](https://github.com/MercuryWorkshop/scramjet) loads the page there, and [Epoxy](https://github.com/MercuryWorkshop/epoxy-tls) encrypts its traffic inside the browser and checks Blackbaud's certificate. A relay in `server/relay` passes the encrypted bytes along using the Wisp protocol, so it can see which servers the browser talks to but can't read the password. A relay that swaps in its own certificate is refused before anything is sent. The page runs on Talon's address, so you still have to trust the site that hosts it.
 
+A student can also paste private links from Google Calendar or iCloud, up to five, and Talon brings in the events for the next day and a half as busy times. The links stay in their browser. Google and Apple don't let web pages read those links, so the request takes the same encrypted route through the relay.
+
 It needs three things:
 
 1. The relay. `server/relay/fly.toml` runs it on Fly. `RELAY_ORIGINS` lists the sites that may use it, and it can reach any public server but no private network.
