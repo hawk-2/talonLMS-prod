@@ -7,7 +7,7 @@ interface InstallEvent extends Event {
 }
 let offer: InstallEvent | undefined;
 
-const installed = () =>
+export const installed = () =>
   matchMedia("(display-mode: standalone)").matches ||
   (navigator as { standalone?: boolean }).standalone === true;
 

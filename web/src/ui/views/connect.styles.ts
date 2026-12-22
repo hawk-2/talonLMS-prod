@@ -17,6 +17,26 @@ export const connectStyles = css`
   .settings {
     max-width: 760px;
   }
+  /* A link, because it leaves Talon. Drawn like the buttons beside it. */
+  .report-bug {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 48px;
+    margin-bottom: 16px;
+    padding: 12px 18px;
+    font: 600 16px/1.2 var(--font-body);
+    color: var(--fg);
+    text-decoration: none;
+    background: var(--btn-bg);
+    border: 1px solid var(--btn-border);
+    border-radius: var(--radius);
+  }
+  .report-bug:focus-visible {
+    outline: var(--focus-width) solid var(--gold);
+    outline-offset: 2px;
+  }
   .settings h2:not(:first-child) {
     margin-top: 40px;
   }

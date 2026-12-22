@@ -1,7 +1,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import { choiceLogView } from "./choices.ts";
-import { canInstall } from "../install.ts";
+import { canInstall, installed } from "../install.ts";
+import { bugReportUrl } from "../report.ts";
 import { extensionSettings } from "./get-extension.ts";
 import { flockSettings, hawkPicker } from "./flock.ts";
 
@@ -11,6 +12,18 @@ const list = (names: string[]) => names.join(" and ");
 export function settingsView(app: TalonApp): TemplateResult {
   const linked = app.linkedAccounts;
   return html`<section class="settings">
+    <a
+      class="report-bug"
+      href=${bugReportUrl({
+        userAgent: navigator.userAgent,
+        screen: `${screen.width}x${screen.height}`,
+        window: `${innerWidth}x${innerHeight}`,
+        installed: installed(),
+      })}
+      target="_blank"
+      rel="noopener noreferrer"
+      >Report a bug</a
+    >
     ${hawkPicker(app)}
     ${
       app.live
