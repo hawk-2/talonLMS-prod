@@ -115,6 +115,7 @@ import { estimatesView } from "./views/estimate.ts";
 import { planningView } from "./views/planning.ts";
 import { flightView } from "./views/flight.ts";
 import { extensionView } from "./views/extension.ts";
+import { getExtensionView } from "./views/get-extension.ts";
 import {
   extensionMessage,
   postToExtension,
@@ -186,6 +187,8 @@ export class TalonApp extends LitElement {
     extensionVisit: { state: true },
     extensionUndo: { state: true },
     installing: { state: true },
+    extensionLinked: { state: true },
+    gettingExtension: { state: true },
     calendars: { state: true },
     readingCalendars: { state: true },
     addingCalendar: { state: true },
@@ -196,6 +199,9 @@ export class TalonApp extends LitElement {
   };
   /** The pop-up that shows how to put Talon on the Home Screen. */
   declare installing: "" | "steps" | "menu" | "button";
+  /** The extension has said hello in this tab. */
+  declare extensionLinked: boolean;
+  declare gettingExtension: boolean;
   declare calendars: Calendars;
   /** The keys of the calendars being read again. */
   declare readingCalendars: string[];
@@ -274,6 +280,8 @@ export class TalonApp extends LitElement {
     this.adjusting = "";
     this.newClass = false;
     this.installing = "";
+    this.extensionLinked = false;
+    this.gettingExtension = false;
     this.calendars = { links: [], removed: [] };
     this.readingCalendars = [];
     this.addingCalendar = false;
@@ -918,7 +926,10 @@ export class TalonApp extends LitElement {
   private onExtensionMessage = (event: MessageEvent<unknown>) => {
     const message = extensionMessage(event, window, location.origin);
     if (!message) return;
-    if (message.type === "hello") return this.publishExtensionBlock(true);
+    if (message.type === "hello") {
+      this.extensionLinked = true;
+      return this.publishExtensionBlock(true);
+    }
     const visit = { ...message.visit, start: message.visit.start + this.clockOffset() };
     if (this.hasSeenVisit(visit.id)) return this.markVisitSeen(visit.id);
     if (this.screen !== "flight") return;
@@ -1743,6 +1754,7 @@ export class TalonApp extends LitElement {
         ${this.live || this.panel ? nothing : controlsView(this)}
       </main>
       ${bottomNav(this)} ${this.installing ? installView(this) : nothing}
+      ${this.gettingExtension ? getExtensionView(this) : nothing}
     </div>`;
   }
   screenView() {

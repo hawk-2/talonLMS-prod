@@ -31,7 +31,7 @@ function showSites() {
             if (!removed) {
               const { origins } = await chrome.permissions.getAll();
               if (origins?.includes(pattern(site)))
-                return showError("Chrome could not remove permission for that site.");
+                return showError("Your browser didn't remove its access to that site.");
             }
           }
           await save(sites.filter((entry) => entry !== site));
@@ -63,7 +63,7 @@ async function edit(change) {
   try {
     await change();
   } catch {
-    showError("Chrome could not update the site list. Try again.");
+    showError("The site list couldn't be updated. Try again.");
   } finally {
     busy = false;
   }
@@ -78,7 +78,7 @@ form.addEventListener("submit", (event) => {
       return showError("That site is already on the list.");
     if (!STARTING_SITES.includes(site)) {
       const granted = await chrome.permissions.request({ origins: [pattern(site)] });
-      if (!granted) return showError("Allow access in Chrome to add this site.");
+      if (!granted) return showError("To add this site, allow access when your browser asks.");
     }
     await save([...sites, site]);
     form.reset();
@@ -103,5 +103,5 @@ try {
   busy = false;
 } catch {
   blockStatus.textContent = "Talon status is unavailable.";
-  showError("Chrome could not open the site list.");
+  showError("The site list couldn't be opened.");
 }

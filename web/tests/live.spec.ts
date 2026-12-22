@@ -436,3 +436,25 @@ test.describe("on an Android phone", () => {
     await expect(dialog).toHaveCount(0);
   });
 });
+
+test("Settings explains how to get the browser extension", async ({ page }) => {
+  await page.goto(HOME);
+  await page.getByRole("button", { name: "Add my homework by hand" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Get the extension" }).click();
+  const steps = page.getByRole("dialog", { name: "Get the extension" });
+  await expect(steps.getByRole("listitem")).toHaveCount(4);
+  const download = page.waitForEvent("download");
+  await steps.getByRole("link", { name: "Download" }).click();
+  const file = readFileSync(await (await download).path());
+  expect(file.subarray(0, 4).toString("latin1")).toBe("PK\x03\x04");
+  expect(file.includes("talon-extension/manifest.json")).toBe(true);
+  expect(file.includes("talon-extension/test/")).toBe(false);
+  await steps.getByRole("button", { name: "Got it" }).click();
+
+  await page.evaluate(() =>
+    window.postMessage({ source: "talon-extension", type: "hello", version: "1" }, location.origin),
+  );
+  await expect(page.getByText("Click Talon's toolbar icon to change your sites.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Get the extension" })).toHaveCount(0);
+});

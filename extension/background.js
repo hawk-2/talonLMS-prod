@@ -82,6 +82,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   const origin = talonOrigin(sender);
   if (!origin || message?.source !== "talon-page") return;
   const tabId = sender.tab.id;
+  void chrome.storage.local.set({ connected: true });
   if (message.type === "block") {
     const block = message.block;
     if (
@@ -148,5 +149,8 @@ async function ensureAlarm() {
     await chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
 }
 chrome.runtime.onStartup.addListener(() => enqueue(ensureAlarm));
-chrome.runtime.onInstalled.addListener(() => enqueue(ensureAlarm));
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  enqueue(ensureAlarm);
+  if (reason === "install") void chrome.tabs.create({ url: "welcome.html" });
+});
 enqueue(ensureAlarm);

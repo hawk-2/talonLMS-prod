@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { extensionZip } from "./extension-zip.ts";
 
 /** The parts of the sign-in proxy that have to be files of their own. */
 function signInFiles(): Plugin {
@@ -43,8 +44,26 @@ function signInFiles(): Plugin {
   };
 }
 
+/** The browser extension, ready to download from Settings. */
+function extensionDownload(): Plugin {
+  const fileName = "talon-extension.zip";
+  const zip = () => extensionZip(resolve(import.meta.dirname, "../extension"));
+  return {
+    name: "extension-download",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName, source: zip() });
+    },
+    configureServer(server) {
+      server.middlewares.use(`/${fileName}`, (_request, response) => {
+        response.setHeader("content-type", "application/zip");
+        response.end(zip());
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [signInFiles()],
+  plugins: [signInFiles(), extensionDownload()],
   build: {
     rollupOptions: {
       input: {

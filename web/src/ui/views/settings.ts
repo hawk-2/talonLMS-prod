@@ -2,6 +2,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import { choiceLogView } from "./choices.ts";
 import { canInstall } from "../install.ts";
+import { extensionSettings } from "./get-extension.ts";
 
 const list = (names: string[]) => names.join(" and ");
 
@@ -73,7 +74,7 @@ export function settingsView(app: TalonApp): TemplateResult {
                     <button @click=${app.openInstall}>Install Talon</button>`
                 : nothing
             }
-            ${choiceLogView(app)}`
+            ${extensionSettings(app)} ${choiceLogView(app)}`
         : nothing
     }
     <h2>Mock data</h2>

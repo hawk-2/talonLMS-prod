@@ -80,4 +80,16 @@ export const installStyles = css`
     min-height: 50px;
     margin: 4px 0 0;
   }
+  .get-extension {
+    width: min(calc(100vw - 28px), 560px);
+  }
+  .get-extension .install-steps button {
+    width: auto;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 0 14px;
+  }
+  .get-extension a {
+    color: var(--ink);
+  }
 `;

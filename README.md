@@ -35,7 +35,7 @@ For Blackbaud, Talon opens the school's own sign-in page in a separate Chrome wi
 
 On a computer, open Talon in Chrome and press the install icon in the address bar. On an iPhone, open it in Safari and choose Share, then Add to Home Screen. Link your school inside the installed app, because an iPhone keeps its data separate from Safari's. Talon needs a connection to open.
 
-The Chrome extension in [`extension`](extension/README.md) notices when you spend two minutes or more on a site like YouTube during a homework block, and offers to move the rest of the evening. It never blocks a site, and it can only see the sites on your list.
+The browser extension in [`extension`](extension/README.md) notices when you spend two minutes or more on a site like YouTube during a homework block, and offers to move the rest of the evening. It never blocks a site, and it can only see the sites on your list.
 
 ## Put it on a website
 

@@ -2,10 +2,11 @@
   "manifest_version": 3,
   "minimum_chrome_version": "120",
   "name": "Talon",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Offers to readjust your Talon calendar after a break.",
   "permissions": ["storage", "alarms", "notifications"],
   "host_permissions": [
+    "https://talon-lms.vercel.app/*",
     "*://*.youtube.com/*",
     "*://*.instagram.com/*",
     "*://*.tiktok.com/*",
