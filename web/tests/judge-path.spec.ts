@@ -40,7 +40,7 @@ for (const width of [390, 1280]) {
     test("plans, returns to work, answers a quiz, and reviews a topic", async ({ page }) => {
       await page.goto("/");
       await page.getByRole("button", { name: "Turn on mock data" }).click();
-      await expect(page.getByText("Sample student · America/New_York")).toBeVisible();
+      await expect(page.getByText("Sample student", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       // Every estimate is there at once, and Talon's number stands unless it's changed.
       await expect(page.getByText("rough estimate")).toHaveCount(5);

@@ -2,6 +2,7 @@ import { LitElement, html, nothing } from "lit";
 import { styles } from "./styles.ts";
 import { screenStyles } from "./views/screens.styles.ts";
 import { nightStyles } from "./views/night.styles.ts";
+import { tabStyles } from "./views/tabs.styles.ts";
 import { dayStyles } from "./views/day.styles.ts";
 import { homeworkStyles } from "./views/homework.styles.ts";
 import { installStyles } from "./views/install.styles.ts";
@@ -69,7 +70,7 @@ import {
   type Topic,
 } from "../core/records/index.ts";
 import { SettableClock, realClock } from "../core/clock/index.ts";
-import { zone, iso, parts, localInstant, localValue } from "./time.ts";
+import { zone, iso, parts, localInstant, localValue, nextTime } from "./time.ts";
 import { title } from "./views/shared.ts";
 import { controlsView } from "./views/controls.ts";
 import { band, bottomNav, isNight, topBar } from "./views/shell.ts";
@@ -157,6 +158,7 @@ export class TalonApp extends LitElement {
     styles,
     screenStyles,
     nightStyles,
+    tabStyles,
     dayStyles,
     homeworkStyles,
     connectStyles,
@@ -257,7 +259,10 @@ export class TalonApp extends LitElement {
   declare reviewQuestion: boolean;
   declare notificationAllowed: boolean;
   declare report: Report | null;
-  declare requestedAction: { type: "more" | "go-back" | "break" | "move"; blockId: string } | null;
+  declare requestedAction: {
+    type: "more" | "go-back" | "break" | "move" | "adjust";
+    blockId: string;
+  } | null;
   clock: SettableClock;
   timer?: ReturnType<typeof setInterval>;
   quizIndex = 0;
@@ -323,14 +328,7 @@ export class TalonApp extends LitElement {
           : scene === "quiz"
             ? "end"
             : "next-day";
-    if (scene === "block-ending")
-      this.runner = createFlightState(
-        this.state.flights[0]!,
-        this.state.fixedEvents,
-        this.state.assignments,
-        this.state.estimates,
-        this.clock,
-      );
+    if (scene === "block-ending") this.runner = this.sampleRunner();
     if (scene === "quiz") this.draft = structuredClone(this.state.flights[0]!);
     if (this.live) {
       this.openLive(begun);
@@ -1155,18 +1153,24 @@ export class TalonApp extends LitElement {
             ? "end"
             : "next-day";
     this.reviewQuestion = false;
-    if (scene === "block-ending")
-      this.runner = createFlightState(
-        this.state.flights[0]!,
-        this.state.fixedEvents,
-        this.state.assignments,
-        this.state.estimates,
-        this.clock,
-      );
+    if (scene === "block-ending") this.runner = this.sampleRunner();
     if (scene === "quiz") this.draft = structuredClone(this.state.flights[0]!);
     if (scene === "next-day") void this.loadSampleEvening();
     void this.loadDates();
     this.save();
+  }
+  /** The sample evening partway through, with the minutes worked so far counted. */
+  private sampleRunner(): FlightState {
+    const flight = this.state.flights[0]!;
+    const runner = createFlightState(
+      flight,
+      this.state.fixedEvents,
+      this.state.assignments,
+      this.state.estimates,
+      this.clock,
+    );
+    runner.accountedAt = flight.confirmedAt ?? runner.accountedAt;
+    return act(runner, { type: "tick" }, this.clock).state;
   }
   tick() {
     this.clockText = localValue(this.clock.now());
@@ -1508,9 +1512,20 @@ export class TalonApp extends LitElement {
       }
       return;
     }
-    const minutes = Number(new FormData(e.target as HTMLFormElement).get("minutes"));
+    const data = new FormData(e.target as HTMLFormElement);
+    const minutes = Number(data.get("minutes"));
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 600) {
       this.error = "Enter a whole number from 1 to 600.";
+      return;
+    }
+    if (request.type === "adjust") {
+      try {
+        const start = nextTime(String(data.get("start")), this.clock.now());
+        this.doAction({ type: "adjust", blockId: request.blockId, start, minutes });
+        if (!this.error) this.requestedAction = null;
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : "Enter a valid time.";
+      }
       return;
     }
     if (request.type === "break")
@@ -1767,10 +1782,7 @@ export class TalonApp extends LitElement {
     }
   }
   render() {
-    return html`<div
-      class="app"
-      data-theme=${!this.panel && isNight(this.screen) ? "night" : "day"}
-    >
+    return html`<div class="app" data-theme=${isNight(this.screen, this.panel) ? "night" : "day"}>
       ${topBar(this)}${band(this)}
       <main>
         ${this.message ? html`<aside class="banner" role="status">${this.message}</aside>` : nothing}${this.error ? html`<p role="alert" class="warning">${this.error}</p>` : nothing}
@@ -1794,4 +1806,6 @@ export class TalonApp extends LitElement {
     ${this.screen === "review" ? reviewView(this) : nothing}`;
   }
 }
+// Without a touch listener, an iPhone drops the first tap after "Hold to finish".
+addEventListener("touchstart", () => {}, { passive: true });
 customElements.define("talon-app", TalonApp);

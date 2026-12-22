@@ -233,6 +233,8 @@ export type Action =
   | { type: "done"; blockId: string }
   | { type: "more"; blockId: string; minutes: number }
   | { type: "move"; blockId: string; start: string }
+  | { type: "start"; blockId: string }
+  | { type: "adjust"; blockId: string; start: string; minutes: number }
   | { type: "go-back"; blockId: string; minutes: number }
   | { type: "break"; id: string; start: string; minutes: number; kind: "planned" | "unplanned" }
   | { type: "planned-break-count"; count: number }
@@ -427,6 +429,47 @@ export function act(input: FlightState, action: Action, clock: Clock): Result {
         throw new Error("Review cannot be resized");
       block.end = iso(time(block.start) + action.minutes * minute);
       rearrange(now);
+      changes.push({ kind: "resized", blockId: block.id, minutes: action.minutes });
+      break;
+    }
+    case "start": {
+      const block = find(action.blockId);
+      if (block.locked || block.state !== "planned") throw new Error("Block cannot be started");
+      if (state.flight.blocks.some((b) => b.state === "running"))
+        throw new Error("Finish the running block first.");
+      if (state.breaks.some((b) => time(b.start) <= now && now < time(b.end)))
+        throw new Error("Your break isn't over yet.");
+      // Starting work means whatever was going on has ended.
+      for (const event of state.fixedEvents)
+        if (time(event.start) <= now && now < time(event.end)) event.end = iso(now);
+      const length = duration(block);
+      block.start = iso(now);
+      block.end = iso(now + length * minute);
+      block.state = "running";
+      changes.push({ kind: "started", blockId: block.id });
+      fitActive(state, block, now, changes);
+      rearrange(now, block);
+      break;
+    }
+    case "adjust": {
+      positive(action.minutes);
+      const block = find(action.blockId);
+      if (block.locked || block.state !== "planned") throw new Error("Block cannot be changed");
+      const start = Math.max(now, time(action.start));
+      const end = start + action.minutes * minute;
+      if (end > time(state.flight.stopTime))
+        throw new Error("That runs past the end of your Flight.");
+      const taken = [
+        ...state.fixedEvents,
+        ...state.flight.blocks.filter((b) => b.locked || b.state === "running"),
+        ...state.breaks,
+      ].find((b) => start < time(b.end) && end > time(b.start));
+      if (taken)
+        throw new Error(`That overlaps ${"title" in taken ? taken.title : "something else"}.`);
+      block.start = iso(start);
+      block.end = iso(end);
+      // The student chose this time, so other blocks move around it.
+      rearrange(now, block);
       changes.push({ kind: "resized", blockId: block.id, minutes: action.minutes });
       break;
     }

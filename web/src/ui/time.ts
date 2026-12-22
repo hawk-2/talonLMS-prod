@@ -41,3 +41,11 @@ export const localValue = (d: Date) => {
   const p = parts(d);
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 };
+/** The next time the clock reads "HH:MM". The current minute counts as now. */
+export function nextTime(value: string, now: Date): string {
+  const today = localInstant(`${localValue(now).slice(0, 10)}T${value}`);
+  if (Date.parse(today) > now.getTime() - 60_000) return today;
+  return localInstant(
+    `${localValue(new Date(now.getTime() + 24 * 60 * 60_000)).slice(0, 10)}T${value}`,
+  );
+}

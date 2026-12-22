@@ -7,6 +7,7 @@ import { onApple } from "../install.ts";
 import { nightBackdrop } from "../scene/backdrop.ts";
 import "../scene/hold-button.ts";
 import { scheduleView } from "./schedule.ts";
+import { clock, localValue } from "../time.ts";
 import { title } from "./shared.ts";
 import { workDetails } from "./work-details.ts";
 
@@ -29,6 +30,59 @@ function plannedMinutes(app: TalonApp, running: Block): number {
   return Math.round((Date.parse(end) - Date.parse(start)) / 60000);
 }
 
+/** When the next block starts and how long it runs. */
+function adjustFields(app: TalonApp, id: string): TemplateResult | typeof nothing {
+  const block = app.runner?.flight.blocks.find((b) => b.id === id);
+  if (!block) return nothing;
+  return html`<div class="adjust">
+    <label
+      >Start
+      <input name="start" type="time" required value=${localValue(new Date(block.start)).slice(11)}
+    /></label>
+    <label
+      >Minutes
+      <input
+        name="minutes"
+        type="number"
+        min="1"
+        max="600"
+        required
+        value=${Math.round((Date.parse(block.end) - Date.parse(block.start)) / 60_000)}
+    /></label>
+  </div>`;
+}
+
+/** Between blocks: what's next, and a way to start it now or change it. */
+function upNext(app: TalonApp, next: Block | undefined, onBreak: boolean): TemplateResult {
+  if (!next) return html`<h3 class="block-title">Nothing left to start tonight</h3>`;
+  const wait = Math.ceil((Date.parse(next.start) - app.clock.now().getTime()) / 60_000);
+  const length = Math.round((Date.parse(next.end) - Date.parse(next.start)) / 60_000);
+  return html`<p class="time-label">Up next</p>
+    <h3 class="block-title">${title(next, app.state.assignments)}</h3>
+    <p class="planned">
+      ${clock(next.start)}, in ${wait >= 60 ? `${Math.floor(wait / 60)} hr ${wait % 60}` : wait}
+      min. Runs ${length} min.
+    </p>
+    ${
+      app.requestedAction
+        ? nothing
+        : html`<div class="next-actions">
+            <button
+              class="primary"
+              ?disabled=${onBreak || next.locked}
+              @click=${() => app.doAction({ type: "start", blockId: next.id })}
+            >
+              Start now</button
+            ><button
+              ?disabled=${next.locked}
+              @click=${() => (app.requestedAction = { type: "adjust", blockId: next.id })}
+            >
+              Change time
+            </button>
+          </div>`
+    }`;
+}
+
 function minutesForm(app: TalonApp): TemplateResult | typeof nothing {
   const request = app.requestedAction;
   if (!request) return nothing;
@@ -46,16 +100,18 @@ function minutesForm(app: TalonApp): TemplateResult | typeof nothing {
     </button>`;
   return html`<form class="card sheet" @submit=${app.submitMinutes}>
     ${
-      request.type === "move"
-        ? html`<label
-            >Move no earlier than
-            <input name="start" type="datetime-local" required .value=${app.clockText}
-          /></label>`
-        : html`<label
-              >${request.type === "break" ? "Break length in minutes" : "How many more minutes?"}
-              <input name="minutes" type="number" min="1" max="600" required value="10"
-            /></label>
-            <div class="chips">${chip(5)}${chip(10)}${chip(15)}</div>`
+      request.type === "adjust"
+        ? adjustFields(app, request.blockId)
+        : request.type === "move"
+          ? html`<label
+              >Move no earlier than
+              <input name="start" type="datetime-local" required .value=${app.clockText}
+            /></label>`
+          : html`<label
+                >${request.type === "break" ? "Break length in minutes" : "How many more minutes?"}
+                <input name="minutes" type="number" min="1" max="600" required value="10"
+              /></label>
+              <div class="chips">${chip(5)}${chip(10)}${chip(15)}</div>`
     }
     <div class="actions">
       <button class="primary">Update plan</button
@@ -112,12 +168,17 @@ export function flightView(app: TalonApp): TemplateResult {
   const left = running ? wholeSeconds(timeLeft(app.runner!, running.id, app.clock)) : 0;
   const pauseLeft = pause ? wholeSeconds((Date.parse(pause.end) - now.getTime()) / 60000) : 0;
   const shown = pause ? pauseLeft : left;
-  const rest = html`<div class="stage-links">
+  const next = running
+    ? undefined
+    : app.runner?.flight.blocks
+        .filter((b) => b.state === "planned")
+        .toSorted((a, b) => Date.parse(a.start) - Date.parse(b.start))[0];
+  const links = html`<div class="stage-links">
       <button @click=${app.endFlight}>End Flight</button
       >${app.notificationAllowed ? nothing : html`<button class="ghost" @click=${app.allowNotifications}>Turn on notifications</button>`}
     </div>
-    ${calendarLink(app)}
-    <h3 class="schedule-title">Flight schedule</h3>
+    ${calendarLink(app)}`;
+  const plan = html`<h3 class="schedule-title">Flight schedule</h3>
     ${scheduleView(app)}
     ${
       app.runner?.deferred.length
@@ -155,7 +216,7 @@ export function flightView(app: TalonApp): TemplateResult {
               <p class="planned">
                 <span class="num">${plannedMinutes(app, running)}</span> min planned
               </p>`
-          : html`<p class="block-title">Waiting for the next block.</p>`
+          : upNext(app, next, Boolean(pause))
       }
       <div class="stage-buttons">
         ${
@@ -165,9 +226,9 @@ export function flightView(app: TalonApp): TemplateResult {
                 app.state.assignments.find((a) => a.id === running.assignmentId),
               )
             : nothing
-        }${app.live ? html`<button class="ghost open-schedule" aria-haspopup="dialog" @click=${openSchedule}>Flight schedule</button>` : nothing}
+        }${app.live && running ? html`<button class="ghost open-schedule" aria-haspopup="dialog" @click=${openSchedule}>Flight schedule</button>` : nothing}
       </div>
-      ${app.requestedAction ? nothing : html`<div class="hawk-slot" aria-hidden="true" data-hawk></div>`}
+      ${app.requestedAction || !running ? nothing : html`<div class="hawk-slot" aria-hidden="true" data-hawk></div>`}
     </div>
     ${minutesForm(app)}${open.map(
       (b) =>
@@ -187,12 +248,12 @@ export function flightView(app: TalonApp): TemplateResult {
         </div>`,
     )}
     ${
-      app.live
+      app.live && running
         ? html`<dialog class="after" aria-label="Flight schedule">
-            ${rest}
+            ${links}${plan}
             <button class="primary close-schedule" @click=${closeSchedule}>Done</button>
           </dialog>`
-        : html`<div class="after">${rest}</div>`
+        : html`<div class="after">${running ? html`${links}${plan}` : html`${plan}${links}`}</div>`
     }
     ${
       running && !app.requestedAction

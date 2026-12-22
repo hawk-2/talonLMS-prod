@@ -303,6 +303,41 @@ export const nightStyles = css`
     margin: 0;
   }
 
+  .night-scene input {
+    color-scheme: dark;
+  }
+
+  /* Between blocks */
+  .night-scene .next-actions,
+  .night-scene .adjust {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    max-width: 420px;
+  }
+  .night-scene .next-actions {
+    margin-top: 20px;
+  }
+  .night-scene .next-actions button {
+    min-height: 52px;
+    margin: 0;
+    padding-inline: 10px;
+  }
+  /* iPhones give a time field its own width and height unless told otherwise. */
+  .night-scene .adjust input {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    height: 50px;
+    text-align: left;
+  }
+  .night-scene .adjust input::-webkit-date-and-time-value {
+    text-align: left;
+  }
+  .night-scene:not(.tall) .stage:has(.next-actions, .block-title) {
+    min-height: 0;
+  }
+
   /* Schedule */
   .night-scene .schedule-title {
     margin: 24px 0 6px;
@@ -507,8 +542,8 @@ export const nightStyles = css`
     .night-scene.one-screen .stage .hawk-slot {
       margin-top: 0;
     }
-    /* A passing message floats, so the timer doesn't jump. */
-    .app:has(.one-screen) .banner {
+    /* A passing message floats, so nothing under a thumb jumps. */
+    .app:has(.flight-scene) .banner {
       position: fixed;
       inset: calc(var(--topbar-height) + 4px) var(--gutter) auto;
       z-index: 4;

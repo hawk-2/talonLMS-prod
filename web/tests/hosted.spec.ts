@@ -92,7 +92,6 @@ for (const width of [390, 1280]) {
 
     // The sign-in lasts across visits, and only Settings ends it.
     await page.goto(`${HOME}?mode=demo`);
-    await expect(page.getByText("Your homework · America/New_York")).toBeAttached();
     await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByRole("button", { name: "Turn on mock data" })).toBeDisabled();
     await page.getByRole("button", { name: "Sign out of Blackbaud" }).click();

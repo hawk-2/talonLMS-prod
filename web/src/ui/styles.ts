@@ -140,6 +140,9 @@ export const styles = css`
     color: var(--night-muted);
     flex: none;
   }
+  .topbar > .top-nav + .settings-button {
+    margin-left: auto;
+  }
   .wordmark {
     margin: 0;
     font: 400 28px/1 var(--font-display);
@@ -309,6 +312,12 @@ export const styles = css`
     button {
       transition: background-color 0.15s;
     }
+    .bottom-nav ul::before {
+      transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    button.nav-item {
+      transition: color 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
   }
 
   /* Action bar: fixed at the bottom, above the phone nav */
@@ -377,12 +386,24 @@ export const styles = css`
       background: var(--night-bg);
     }
     .bottom-nav ul {
+      position: relative;
       height: 100%;
+    }
+    /* One highlight slides between the tabs. */
+    .bottom-nav ul::before {
+      content: "";
+      position: absolute;
+      inset: 6px auto 6px 8px;
+      width: calc(100% / 3 - 16px);
+      background: var(--night-raised);
+      border-radius: 16px;
+      transform: translateX(calc(var(--tab) * (100% + 16px)));
     }
     .bottom-nav li {
       flex: 1;
     }
     .bottom-nav .nav-item {
+      position: relative;
       width: 100%;
       height: 100%;
       flex-direction: column;

@@ -49,6 +49,47 @@ describe("Flight", () => {
     ).toEqual([]);
     expect(result.undo).toEqual(before);
   });
+  test("a block can start early, and later blocks keep their times", () => {
+    const f = flight([block("a", 30, 50), block("b", 50, 70)]);
+    const dinner = [{ id: "fixed", title: "Dinner", start: at(0), end: at(25) }];
+    const initial = confirm(createFlightState(f, dinner, [], [], clock(0)), clock(0)).state;
+    const { state } = act(initial, { type: "start", blockId: "a" }, clock(10));
+    expect(state.flight.blocks.map((b) => [b.id, b.start, b.end, b.state])).toEqual([
+      ["a", at(10), at(30), "running"],
+      ["b", at(50), at(70), "planned"],
+    ]);
+    const later = act(state, { type: "tick" }, clock(20)).state;
+    expect(minutesWorked(later, "a")).toBe(10);
+    expect(() => act(later, { type: "start", blockId: "b" }, clock(20))).toThrow("Finish");
+  });
+  test("work started early pauses for the next fixed event", () => {
+    const practice = [{ id: "fixed", title: "Practice", start: at(20), end: at(40) }];
+    const f = flight([block("a", 50, 80)]);
+    const initial = createFlightState(f, practice, [], [], clock(0));
+    const { state } = act(initial, { type: "start", blockId: "a" }, clock(10));
+    expect(state.flight.blocks.map((b) => [b.start, b.end, b.state])).toEqual([
+      [at(10), at(20), "running"],
+      [at(40), at(60), "planned"],
+    ]);
+  });
+  test("changing the next block moves other work around it, but not fixed events", () => {
+    const dinner = [{ id: "fixed", title: "Dinner", start: at(100), end: at(120) }];
+    const f = flight([block("a", 30, 50), block("b", 50, 70)]);
+    const initial = createFlightState(f, dinner, [], [], clock(0));
+    const { state } = act(
+      initial,
+      { type: "adjust", blockId: "a", start: at(35), minutes: 30 },
+      clock(0),
+    );
+    expect(state.flight.blocks.map((b) => [b.id, b.start, b.end])).toEqual([
+      ["a", at(35), at(65)],
+      ["b", at(65), at(85)],
+    ]);
+    const onto = (start: number, minutes: number) => () =>
+      act(initial, { type: "adjust", blockId: "a", start: at(start), minutes }, clock(0));
+    expect(onto(90, 30)).toThrow("Dinner");
+    expect(onto(230, 30)).toThrow("end of your Flight");
+  });
   test("moving an ended block reports time that cannot fit", () => {
     const f = { ...flight([block("a", 0, 20), block("lock", 20, 45, true)]), stopTime: at(50) };
     const result = act(

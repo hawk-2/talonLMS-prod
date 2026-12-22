@@ -4,8 +4,10 @@ import type { Screen, TalonApp } from "../main.ts";
 export type NavItem = "plan" | "topics" | "report";
 
 /** Night screens use the dark theme; every other screen is a day screen. */
-export const isNight = (screen: Screen) =>
-  screen === "flight" || screen === "end" || screen === "next-day";
+export const isNight = (screen: Screen, panel = "") =>
+  panel
+    ? panel === "topics" || panel === "report"
+    : screen === "flight" || screen === "end" || screen === "next-day";
 
 const navFor = (screen: Screen): NavItem =>
   screen === "quiz" || screen === "results" || screen === "review"
@@ -75,7 +77,7 @@ const ITEMS: { id: NavItem; label: string }[] = [
 function navList(app: TalonApp): TemplateResult {
   const home = navFor(app.screen);
   const current = app.panel === "topics" || app.panel === "report" ? app.panel : home;
-  return html`<ul>
+  return html`<ul style=${`--tab:${ITEMS.findIndex((item) => item.id === current)}`}>
     ${ITEMS.map(
       (item) =>
         html`<li>
@@ -98,7 +100,7 @@ export function topBar(app: TalonApp): TemplateResult {
   return html`<header class="topbar">
     <h1 class="wordmark">talon</h1>
     <nav class="top-nav" aria-label="Sections">${navList(app)}</nav>
-    <p class="who">${app.live ? "Your homework" : "Sample student"} · America/New_York</p>
+    ${app.live ? nothing : html`<p class="who">Sample student</p>`}
     <button
       class="settings-button"
       aria-label="Settings"

@@ -192,7 +192,6 @@ for (const width of [390, 1280]) {
 
       // Asking for mock data by address doesn't get past a linked school.
       await page.goto(`${HOME}?mode=demo`);
-      await expect(page.getByText("Your homework · America/New_York")).toBeAttached();
       await page.getByRole("button", { name: "Settings" }).click();
       // Every class can be marked as difficult here, even one with no work, and it's kept.
       await page.getByRole("checkbox", { name: "Studio Art" }).check();
@@ -209,9 +208,9 @@ for (const width of [390, 1280]) {
       await expect(page.getByRole("button", { name: "Turn on mock data" })).toBeDisabled();
       await page.getByRole("button", { name: "Sign out of Google Classroom" }).click();
       await page.getByRole("button", { name: "Turn on mock data" }).click();
-      await expect(page.getByText("Sample student · America/New_York")).toBeAttached();
+      await expect(page.getByText("Sample student")).toBeAttached();
       await page.reload();
-      await expect(page.getByText("Sample student · America/New_York")).toBeAttached();
+      await expect(page.getByText("Sample student")).toBeAttached();
 
       // Turning mock data off goes back to linking.
       await page.getByRole("button", { name: "Settings" }).click();
@@ -221,13 +220,12 @@ for (const width of [390, 1280]) {
 
     test("a school linked elsewhere takes over from mock data", async ({ page }) => {
       await page.goto(`${HOME}?mode=demo`);
-      await expect(page.getByText("Sample student · America/New_York")).toBeAttached();
+      await expect(page.getByText("Sample student")).toBeAttached();
       await page.request.post(`${HOME}live/sign-in`, { data: { account: "google" } });
       await expect(async () => {
         await page.reload();
-        await expect(page.getByText("Your homework · America/New_York")).toBeAttached({
-          timeout: 1000,
-        });
+        await expect(page.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 1000 });
+        await expect(page.getByText("Sample student")).toHaveCount(0, { timeout: 1000 });
       }).toPass();
     });
 
@@ -276,12 +274,12 @@ for (const width of [390, 1280]) {
       await expect(page.getByRole("button", { name: /Essay draft/ })).toBeVisible();
       await page.getByRole("button", { name: "Settings" }).click();
       await page.getByRole("button", { name: "Turn on mock data" }).click();
-      await expect(page.getByText("Sample student · America/New_York")).toBeVisible();
+      await expect(page.getByText("Sample student")).toBeVisible();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await expect(page.getByText("Titration reading").first()).toBeVisible();
       // It lasts through a reload, but the next visit opens the student's own homework.
       await page.reload();
-      await expect(page.getByText("Sample student · America/New_York")).toBeAttached();
+      await expect(page.getByText("Sample student")).toBeAttached();
       const later = await page.context().newPage();
       await later.goto(HOME);
       await expect(later.getByRole("button", { name: /Essay draft/ })).toBeVisible();
@@ -527,4 +525,73 @@ test("Settings explains how to get the browser extension", async ({ page }) => {
   );
   await expect(page.getByText("Click Talon's toolbar icon to change your sites.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Get the extension" })).toHaveCount(0);
+});
+
+test.describe("between blocks", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    timezoneId: "America/New_York",
+    hasTouch: true,
+  });
+  test("the schedule shows, and the next block can be changed or started early", async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+    await page.goto(HOME);
+    await link(page, "Blackbaud");
+    await page.getByRole("button", { name: "Continue to homework" }).click();
+    await page.getByRole("checkbox", { name: /Goggles form/ }).uncheck();
+    await page.getByRole("checkbox", { name: /Acids reading/ }).check();
+    await page.getByRole("checkbox", { name: /Late worksheet/ }).check();
+    await page.getByRole("button", { name: "Plan 2 assignments" }).click();
+    await setTimes(page, ["Acids reading", "Late worksheet"], 20);
+    await place(page, "Acids reading", 4);
+    await place(page, "Late worksheet", 12);
+    await page.getByRole("button", { name: "Confirm Flight" }).click();
+
+    // The rest of the evening is on the page, with nothing to open.
+    await expect(page.getByText("Up next")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Acids reading" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Flight schedule" })).toBeInViewport();
+    await expect(page.locator(".schedule li")).toHaveCount(2);
+    await expect(page.getByText("Late worksheet")).toBeInViewport();
+    await expect(page.getByText(/New_York|Your homework/)).toHaveCount(0);
+    if (process.env.S) await page.screenshot({ path: `${process.env.S}/n-wait.png` });
+
+    await page.getByRole("button", { name: "Change time" }).click();
+    await page.getByLabel("Start").fill("18:30");
+    await page.getByLabel("Minutes").fill("25");
+    if (process.env.S) await page.screenshot({ path: `${process.env.S}/n-change.png` });
+    await page.getByRole("button", { name: "Update plan" }).click();
+    await expect(page.locator(".schedule li").first()).toContainText("6:30 PM – 6:55 PM");
+
+    await page.getByRole("button", { name: "Start now" }).click();
+    await expect(page.getByRole("timer")).toHaveAccessibleName(/2[45] minutes/);
+    await page.clock.fastForward("10:00");
+    await holdToFinish(page);
+    await expect(page.getByRole("heading", { name: "Late worksheet" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start now" })).toBeEnabled();
+    await page.getByRole("button", { name: "Report", exact: true }).click();
+    await expect(page.locator(".report-rows li").first()).toContainText("10 of 20 min");
+    if (process.env.S) {
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: `${process.env.S}/n-report-live.png` });
+    }
+    await fits(page, 390);
+  });
+});
+
+test("the sample evening's report counts the time already worked", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${HOME}?mode=demo&scene=block-ending`);
+  await expect(page.getByRole("timer")).toBeVisible();
+  // A passing message floats, so the buttons stay under the student's thumb.
+  await holdToFinish(page);
+  const change = page.getByRole("button", { name: "Change time" });
+  const before = await change.boundingBox();
+  await expect(page.getByText("Plan updated.")).toBeVisible();
+  await expect(page.getByText("Plan updated.")).toHaveCount(0, { timeout: 8000 });
+  expect(await change.boundingBox()).toEqual(before);
+  await page.getByRole("button", { name: "Report", exact: true }).click();
+  await expect(page.locator(".report-rows li").first()).toContainText("44 of 45 min");
 });
