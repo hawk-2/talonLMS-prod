@@ -230,14 +230,14 @@ test("manual linking inside a cross-origin frame without popups", async ({ page 
   const frame = page.frameLocator("iframe");
   await frame.getByLabel("School username or email").fill("student");
   await frame.getByText("Copy sign-in link instead").click();
-  await expect(frame.getByLabel("Sign-in URL")).toHaveValue(url);
-  const input = frame.getByLabel("Blackbaud callback URL");
+  await expect(frame.getByRole("textbox", { name: "Sign-in link" })).toHaveValue(url);
+  const input = frame.getByLabel("Address from the error page");
   await input.fill("https://wrong.example/?code=c&state=s");
-  await frame.getByText("Finish sign-in").click();
+  await frame.getByRole("button", { name: "Finish sign-in" }).click();
   await expect(frame.getByText(/Paste the full Blackbaud/)).toBeVisible();
   expect(finished).toEqual([]);
   await input.fill(CALLBACK);
-  await frame.getByText("Finish sign-in").click();
+  await frame.getByRole("button", { name: "Finish sign-in" }).click();
   await frame.getByRole("button", { name: "Continue to homework" }).click();
   expect(finished).toEqual([{ attempt: "a1", callback: CALLBACK }]);
   await expect(frame.getByRole("checkbox", { name: "Chemistry" })).toBeVisible();

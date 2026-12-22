@@ -396,7 +396,10 @@ export const calendarStyles = css`
     position: sticky;
     top: 0;
     max-height: calc(100vh - var(--action-bar-height, 0px) - var(--bottom-nav-height, 0px));
-    max-height: calc(100dvh - var(--action-bar-height, 0px) - var(--bottom-nav-height, 0px));
+    max-height: var(
+      --calendar-view,
+      calc(100dvh - var(--action-bar-height, 0px) - var(--bottom-nav-height, 0px))
+    );
     padding-top: 8px;
     margin-top: -8px;
     overflow-y: auto;

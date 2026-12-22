@@ -564,12 +564,17 @@ export class TalonCalendar extends LitElement {
         (sum, name) => sum + (Number.parseFloat(style.getPropertyValue(name)) || 0),
         0,
       );
-      const above = EDGE_PX - edit.y;
-      const below = edit.y - (window.innerHeight - bars - EDGE_PX);
+      // On a wide screen the timeline scrolls inside its card, and everywhere else with the page.
+      const main = this.closest("main");
+      const card = main && getComputedStyle(main).overflowY === "auto" ? main : undefined;
+      const view = card?.getBoundingClientRect();
+      const above = (view?.top ?? 0) + EDGE_PX - edit.y;
+      const below = edit.y - ((view?.bottom ?? window.innerHeight) - bars - EDGE_PX);
       const by = above > 0 ? -above : below > 0 ? below : 0;
-      const from = window.scrollY;
-      if (by) window.scrollBy(0, Math.max(-12, Math.min(12, by / 4)));
-      if (window.scrollY !== from) this.dragTo();
+      const scrolled = () => card?.scrollTop ?? window.scrollY;
+      const from = scrolled();
+      if (by) (card ?? window).scrollBy(0, Math.max(-12, Math.min(12, by / 4)));
+      if (scrolled() !== from) this.dragTo();
     }
     this.scroller = requestAnimationFrame(this.edgeScroll);
   };

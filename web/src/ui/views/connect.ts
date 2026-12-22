@@ -1,6 +1,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import type { AccountStatus } from "../live.ts";
+import { pasteGuide } from "./paste-guide.ts";
 
 const SIGNING_IN = {
   blackbaud: "Use the Chrome window that opened to sign in.",
@@ -17,28 +18,9 @@ function account(app: TalonApp, a: AccountStatus): TemplateResult {
       a.linked && !busy
         ? html`<p class="account-state" role="status"><b>Linked</b></p>`
         : busy
-          ? html`${
-                a.signIn.url
-                  ? html`<form autocomplete="off" @submit=${(e: SubmitEvent) => app.paste(e)}>
-                      <p>
-                        Copy this link into a separate browser tab. After signing in, paste the
-                        final address here. Keep both links private.
-                      </p>
-                      <label
-                        >Sign-in URL<input
-                          readonly
-                          .value=${a.signIn.url}
-                          @click=${(e: Event) => (e.target as HTMLInputElement).select()}
-                      /></label>
-                      <label
-                        >Blackbaud callback URL<input name="callback" type="password" required
-                      /></label>
-                      <button ?disabled=${app.linking}>Finish sign-in</button>
-                    </form>`
-                  : html`<p role="status">
-                      ${state === "waiting" ? SIGNING_IN[app.helper?.hosted ? "hosted" : a.id] : "Finishing sign-in. This takes a few seconds."}
-                    </p>`
-              }
+          ? html`<p role="status">
+                ${state === "waiting" ? SIGNING_IN[app.helper?.hosted ? "hosted" : a.id] : "Finishing sign-in. This takes a few seconds."}
+              </p>
               <button aria-label="Cancel ${a.name} sign-in" @click=${() => app.unlink(a.id)}>
                 Cancel
               </button>`
@@ -79,8 +61,11 @@ export function connectView(app: TalonApp): TemplateResult {
   const accounts = app.helper?.accounts ?? [];
   const linked = app.linkedAccounts.length > 0;
   const canLink = accounts.some((a) => a.ready);
+  const pasting = accounts.find((a) => a.signIn.url && a.signIn.state === "waiting");
+  if (pasting) return html`<section class="connect">${pasteGuide(app, pasting)}</section>`;
   return html`<section class="connect">
     <div class="connect-main">
+      <h2 class="front-title">Link your school</h2>
       ${
         !app.helperChecked
           ? html`<p class="note" role="status">Checking your accounts…</p>`

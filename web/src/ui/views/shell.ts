@@ -1,6 +1,7 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
 import type { Screen, TalonApp } from "../main.ts";
 import "../hawk/hawk.ts";
+import { wide } from "../hawk/looks.ts";
 import { nightBackdrop } from "../scene/backdrop.ts";
 
 export type NavItem = "plan" | "topics" | "flock" | "report";
@@ -101,17 +102,34 @@ function navList(app: TalonApp): TemplateResult {
   </ul>`;
 }
 
-/** The pages a student lands on. Planning and quizzes need the room. */
-const hasHawk = (app: TalonApp) =>
-  app.panel ? app.panel === "connect" : app.screen === "homework" || app.screen === "estimate";
+/** On a wide screen, the kind of card a day page sits on. Sign-in has its own, in connect.styles.ts. */
+export function cardFor(app: TalonApp): "side" | "full" | "middle" | undefined {
+  if (!wide() || app.panel === "connect" || isNight(app.screen, app.panel)) return undefined;
+  if (app.panel === "settings") return "side";
+  if (app.screen === "planning") return "full";
+  return ["homework", "goal", "estimate"].includes(app.screen) ? "side" : "middle";
+}
+
+/** On a phone, only the pages a student lands on have room. */
+const hasHawk = (app: TalonApp) => {
+  const card = cardFor(app);
+  if (card) return card !== "middle";
+  return app.panel
+    ? app.panel === "connect"
+    : app.screen === "homework" || app.screen === "estimate";
+};
 
 /** The page's title row. It holds the tabs on a wide screen, and the talon opens Settings. */
 export function band(app: TalonApp): TemplateResult {
-  const sky = hasHawk(app);
+  const hawk = hasHawk(app);
+  const sky = hawk || !!cardFor(app);
   const text = pageTitle(app);
   const size = text.length > 30 ? "xlong" : text.length > 16 ? "long" : "";
-  return html`<header class="band ${sky ? "with-hawk" : ""}">
-    ${sky ? html`${nightBackdrop(app.clock.now())}<talon-hawk look=${app.look} aria-hidden="true"></talon-hawk>` : nothing}
+  return html`<header
+    class="band ${sky ? "with-hawk" : ""} ${app.panel === "connect" ? "front" : ""}"
+  >
+    ${sky ? nightBackdrop(app.clock.now()) : nothing}
+    ${hawk ? html`<talon-hawk look=${app.look} flaps ?big=${wide()} ?still=${app.unveiling} aria-hidden="true"></talon-hawk>` : nothing}
     <h1 class="sr-only">Talon</h1>
     <h2 class="page-title ${size}">${text}</h2>
     ${

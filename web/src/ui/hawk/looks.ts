@@ -36,18 +36,26 @@ export function openLook(live: boolean): Look {
   return look;
 }
 
-/** Reads a file of WebP images laid end to end. Each one's header gives its length. */
-export async function readFrames(url: string): Promise<ImageBitmap[]> {
+/**
+ * Reads a file of WebP images laid end to end. Each one's header gives its length. A `width` below
+ * the images' own shrinks them, which saves memory on a small screen.
+ */
+export async function readFrames(url: string, width?: number): Promise<ImageBitmap[]> {
   const reply = await fetch(url);
   if (!reply.ok) throw new Error(`${url} didn't load.`);
   const file = await reply.arrayBuffer();
   const view = new DataView(file);
   const images: Promise<ImageBitmap>[] = [];
+  const size = width ? { resizeWidth: Math.round(width), resizeQuality: "high" as const } : {};
   for (let at = 0; at + 12 < file.byteLength;) {
-    const size = view.getUint32(at + 4, true) + 8;
-    images.push(createImageBitmap(new Blob([file.slice(at, at + size)], { type: "image/webp" })));
-    at += size;
+    const length = view.getUint32(at + 4, true) + 8;
+    const image = new Blob([file.slice(at, at + length)], { type: "image/webp" });
+    images.push(createImageBitmap(image, size));
+    at += length;
   }
   return Promise.all(images);
 }
+/** Matches the wide layouts in styles.ts and connect.styles.ts. */
+export const wideScreen = matchMedia("(min-width: 900px)");
+export const wide = () => wideScreen.matches;
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -137,4 +137,244 @@ export const connectStyles = css`
       grid-template-columns: minmax(0, 1fr);
     }
   }
+
+  /* Signing in with a pasted address */
+  .paste-guide {
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: 480px;
+  }
+  .paste-guide h2 {
+    margin-bottom: 14px;
+  }
+  .paste-guide .install-steps {
+    margin-bottom: 16px;
+    counter-reset: step;
+  }
+  .paste-guide .install-steps span {
+    font-size: 14px;
+  }
+  .paste-guide .install-steps span::before {
+    counter-increment: step;
+    content: counter(step) ". ";
+  }
+  .paste-link {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+  }
+  .paste-link input,
+  .paste-link button,
+  .paste-link .open,
+  .paste-guide form input,
+  .paste-guide form button {
+    box-sizing: border-box;
+    min-height: 44px;
+    margin: 0;
+  }
+  .paste-link input {
+    width: 100%;
+    color: var(--fg-muted);
+  }
+  .paste-link .open {
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--page);
+    text-decoration: none;
+    white-space: nowrap;
+    background: var(--ink);
+    border-radius: var(--radius);
+  }
+  .paste-link .open:hover {
+    background: var(--night-raised);
+  }
+  .paste-link .open:active {
+    background: var(--night-surface);
+  }
+  .paste-link button {
+    display: grid;
+    white-space: nowrap;
+  }
+  .paste-link button span {
+    grid-area: 1 / 1;
+  }
+  .paste-link button:not([data-copied]) .after,
+  .paste-link button[data-copied] .before {
+    visibility: hidden;
+  }
+  @media (max-width: 479.98px) {
+    .paste-link {
+      grid-template-columns: 1fr 1fr;
+    }
+    .paste-link .open {
+      justify-content: center;
+    }
+    .paste-link input {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+  .paste-guide form {
+    margin: 12px 0;
+  }
+  .paste-guide form input {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+  }
+  .paste-guide .actions {
+    gap: 20px;
+    margin-top: 12px;
+  }
+  .paste-guide .note {
+    margin: 0;
+    font-size: 14px;
+  }
+
+  /* On a wide screen the hawk fills the page, and signing in is a square card on the right. */
+  .front-title {
+    display: none;
+  }
+  @media (min-width: 900px) {
+    .app[data-front] {
+      --square: clamp(430px, 34vw, 560px);
+      --edge: clamp(28px, 5vw, 150px);
+      --free: calc(100vw - var(--square) - var(--edge));
+    }
+    .band.with-hawk.front {
+      --hawk: min(calc(var(--free) * 1.04), 150vh);
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      height: auto;
+    }
+    .band.front .page-title {
+      display: none;
+    }
+    .band.front .sky-backdrop {
+      --city-h: 20vh;
+      --ground: 0px;
+    }
+    .band.with-hawk.front .city {
+      display: flex;
+    }
+    .band.with-hawk.front .disc {
+      left: calc(var(--free) * 0.88);
+      display: block;
+    }
+    .band.front talon-hawk {
+      width: var(--hawk);
+      height: var(--hawk);
+      margin-left: calc(var(--hawk) / -2);
+      top: calc(45vh - var(--hawk) * 0.54);
+      left: calc(var(--free) / 2);
+    }
+    .app[data-front] main {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      width: var(--square);
+      min-height: var(--square);
+      max-height: calc(100vh - 40px);
+      margin: auto var(--edge) auto auto;
+      padding: 26px 32px;
+      overflow-y: auto;
+      background: var(--page);
+      border-radius: 22px;
+      box-shadow: 0 24px 60px rgb(11 20 40 / 0.45);
+    }
+    .front-title {
+      display: block;
+      margin: 0 0 18px;
+      font: 400 27px/1.15 var(--font-display);
+    }
+    .app[data-front] .connect {
+      flex: 1;
+      grid-template-columns: minmax(0, 1fr);
+      align-content: space-between;
+      gap: 18px;
+    }
+    .app[data-front] .accounts {
+      margin-bottom: 12px;
+    }
+    .app[data-front] .account {
+      padding: 14px 0;
+    }
+    .app[data-front] .account:first-child {
+      padding-top: 0;
+      border-top: 0;
+    }
+    .app[data-front] .account form {
+      gap: 10px;
+      max-width: none;
+    }
+    .app[data-front] .account:not(:has(form, button)) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0 16px;
+    }
+    /* Shorter pictures on a short screen, so the whole guide fits. */
+    .app[data-front] .paste-guide {
+      max-width: none;
+    }
+    .app[data-front] .install-steps svg {
+      height: clamp(64px, 12.5vh, 118px);
+    }
+    .app[data-front] .paste-guide .note,
+    .app[data-front] .paste-guide form,
+    .app[data-front] .paste-guide .install-steps {
+      margin-bottom: 10px;
+    }
+    .app[data-front] .paste-guide .note {
+      margin-bottom: 0;
+    }
+    .app[data-front] .account button.primary {
+      width: 100%;
+    }
+    .app[data-front] .account h3 {
+      font-size: 19px;
+    }
+    .app[data-front] .account-state,
+    .app[data-front] .connect-side button {
+      font-size: 15px;
+    }
+    .app[data-front] .connect .note {
+      margin: 0;
+      font-size: 14px;
+    }
+    .app[data-front] .connect-side {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 14px;
+      padding: 0;
+      background: none;
+      border: 0;
+      box-shadow: none;
+    }
+    .app[data-front] .connect-side h3 {
+      display: none;
+    }
+    .app[data-front] .connect-side button {
+      margin: 0;
+    }
+    .app[data-front] .action-bar {
+      position: static;
+      height: auto;
+      padding: 0;
+      background: none;
+      border: 0;
+    }
+    .app[data-front] .action-bar button {
+      width: 100%;
+    }
+  }
 `;

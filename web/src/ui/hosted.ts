@@ -191,7 +191,7 @@ export async function paste(callback: string) {
     !new URL(callback).searchParams.get("state") ||
     !new URL(callback).searchParams.get("code")
   )
-    throw new Error("Paste the full Blackbaud callback URL with code and state.");
+    throw new Error("Paste the full Blackbaud address from the error page.");
   const { mine, attempt } = manualAttempt;
   cancel?.();
   await complete(mine, attempt, callback);

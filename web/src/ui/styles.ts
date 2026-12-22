@@ -122,7 +122,6 @@ export const styles = css`
   .app[data-opening] talon-hawk {
     visibility: hidden;
   }
-
   /* Content */
   main {
     flex: 1;

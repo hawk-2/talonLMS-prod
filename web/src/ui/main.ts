@@ -9,11 +9,13 @@ import { flockView, otherPlanView } from "./views/flock.ts";
 import { StudentAccount, type Flock, type OtherPlan } from "./account.ts";
 import { dayStyles } from "./views/day.styles.ts";
 import { homeworkStyles } from "./views/homework.styles.ts";
+import { cardStyles } from "./views/cards.styles.ts";
 import { installStyles } from "./views/install.styles.ts";
 import { connectStyles } from "./views/connect.styles.ts";
 import "./calendar/index.ts";
-import { hawkArrives } from "./hawk/hawk.ts";
-import { isLook, openLook, saveLook, type Look } from "./hawk/looks.ts";
+import { clearGround, keepGround } from "./ground.ts";
+import { hawkArrives, type TalonHawk } from "./hawk/hawk.ts";
+import { calm, isLook, openLook, saveLook, wide, wideScreen, type Look } from "./hawk/looks.ts";
 import { openingDue, playOpening } from "./hawk/opening.ts";
 import { minuteOfDay } from "./scene/backdrop.ts";
 import type { CalendarChange, TalonCalendar, UnplacedBlock } from "./calendar/calendar.ts";
@@ -81,7 +83,7 @@ import { SettableClock, realClock } from "../core/clock/index.ts";
 import { zone, iso, parts, localInstant, localValue, nextTime } from "./time.ts";
 import { title } from "./views/shared.ts";
 import { controlsView } from "./views/controls.ts";
-import { band, bottomNav, isNight } from "./views/shell.ts";
+import { band, bottomNav, cardFor, isNight } from "./views/shell.ts";
 import {
   askDates,
   askQuestions,
@@ -175,6 +177,7 @@ export class TalonApp extends LitElement {
     homeworkStyles,
     connectStyles,
     installStyles,
+    cardStyles,
   ];
   static properties = {
     state: { state: true },
@@ -909,6 +912,8 @@ export class TalonApp extends LitElement {
     super.connectedCallback();
     this.timer = setInterval(() => this.tick(), 1000);
     window.addEventListener("storage", this.onStorage);
+    window.addEventListener("pagehide", this.onLeave);
+    wideScreen.addEventListener("change", this.onWidth);
     window.addEventListener("message", this.onExtensionMessage);
     this.addEventListener("click", this.keepTap, true);
     if (this.live) this.account.listen();
@@ -918,6 +923,8 @@ export class TalonApp extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("storage", this.onStorage);
+    window.removeEventListener("pagehide", this.onLeave);
+    wideScreen.removeEventListener("change", this.onWidth);
     window.removeEventListener("message", this.onExtensionMessage);
     this.removeEventListener("click", this.keepTap, true);
     this.account.unlisten();
@@ -926,6 +933,9 @@ export class TalonApp extends LitElement {
     clearTimeout(this.laterEstimates);
     if (this.timer) clearInterval(this.timer);
   }
+  private onWidth = () => this.requestUpdate();
+  private onLeave = () =>
+    keepGround(this.renderRoot.querySelector(".app"), this.renderRoot.querySelector(".band"));
   private stopInstall?: () => void;
   /** Asked before a school is linked: an installed app doesn't share Safari's sign-in. */
   private offerInstall = () => {
@@ -942,16 +952,27 @@ export class TalonApp extends LitElement {
     await installNow();
     this.installing = "";
   }
+  private hawkWas?: DOMRect;
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
-    if (this.screen === "flight" && changed.get("screen") === "planning") hawkArrives();
+    if (changed.has("screen") || changed.has("panel"))
+      this.hawkWas = this.renderRoot?.querySelector?.(".band talon-hawk")?.getBoundingClientRect();
+    if (this.screen === "flight" && changed.get("screen") === "planning")
+      hawkArrives(this.renderRoot.querySelector(".band talon-hawk")?.getBoundingClientRect());
   }
   protected firstUpdated() {
-    const hawk = () => this.renderRoot.querySelector(".band talon-hawk")?.getBoundingClientRect();
-    if (!hawk() || !openingDue()) return;
+    requestAnimationFrame(() => requestAnimationFrame(clearGround));
+    const hawk = this.renderRoot.querySelector<TalonHawk>(".band talon-hawk");
+    if (!hawk) return;
+    if (!openingDue()) return hawk.flyIn();
     this.unveiling = true;
-    void playOpening(this.look, minuteOfDay(this.clock.now()), hawk).then(
-      () => (this.unveiling = false),
-    );
+    const spot = () => this.renderRoot.querySelector(".band talon-hawk")?.getBoundingClientRect();
+    const card = () => this.renderRoot.querySelector("main")?.getBoundingClientRect();
+    void playOpening(
+      this.look,
+      minuteOfDay(this.clock.now()),
+      spot,
+      wide() ? card : undefined,
+    ).then(() => (this.unveiling = false));
   }
   /** Colors the hawk here, and in Flock if the student has a name there. */
   async setLook(look: unknown) {
@@ -962,7 +983,21 @@ export class TalonApp extends LitElement {
     if (you && this.account.usable)
       this.flockProblem = await this.account.setFlock(you.name, you.shown);
   }
+  /** On a wide screen the sky stays while the hawk flies to its next spot and the card changes. */
+  private turnPage() {
+    const hawk = this.renderRoot.querySelector<TalonHawk>(".band talon-hawk");
+    if (hawk && this.hawkWas) hawk.glideFrom(this.hawkWas);
+    else hawk?.flyIn();
+    const main = this.renderRoot.querySelector("main")!;
+    main.scrollTop = 0;
+    // Opacity alone: a transform would hold the timeline's pop-up inside the card.
+    if (!calm())
+      main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
+  }
   protected updated(changed: Map<PropertyKey, unknown>) {
+    const turned = changed.get("screen") !== undefined || changed.get("panel") !== undefined;
+    if (turned && !this.unveiling && (cardFor(this) || (this.panel === "connect" && wide())))
+      this.turnPage();
     if (this.live && this.recording === "on")
       for (const shown of ["message", "error"] as const)
         if (changed.has(shown) && this[shown])
@@ -1970,6 +2005,8 @@ export class TalonApp extends LitElement {
       class="app"
       data-theme=${isNight(this.screen, this.panel) ? "night" : "day"}
       ?data-opening=${this.unveiling}
+      ?data-front=${this.panel === "connect"}
+      data-card=${cardFor(this) ?? nothing}
     >
       ${band(this)}
       <main>
