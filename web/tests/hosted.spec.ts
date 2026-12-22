@@ -83,9 +83,8 @@ for (const width of [390, 1280]) {
     await expect(tab.locator("#page")).toBeHidden();
     expect(finished).toEqual([]);
     await goOn(tab);
-    // Reading starts as soon as the school is linked, and Continue doesn't start it over.
+    // The homework list opens by itself, and the homework is read once.
     await expect.poll(() => reads).toBe(1);
-    await page.getByRole("button", { name: "Continue to homework" }).click();
     expect(finished).toEqual([{ attempt: "a1", callback: CALLBACK }]);
     await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toBeVisible();
     expect(reads).toBe(1);
@@ -100,7 +99,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-test("Continue reads again when the first read failed", async ({ page }) => {
+test("Refresh reads again when the first read failed", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
   await gateway(page, CALLBACK);
   await page.context().route("**/api/snapshot", (route) => {
@@ -113,7 +112,7 @@ test("Continue reads again when the first read failed", async ({ page }) => {
   await start(page);
   await goOn(await opened);
   await expect(page.getByText("Blackbaud couldn't be read. Try Refresh.")).toBeVisible();
-  await page.getByRole("button", { name: "Continue to homework" }).click();
+  await page.getByRole("button", { name: "Refresh" }).click();
   await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toBeVisible();
 });
 
@@ -126,7 +125,6 @@ test("tonight's work gets its instructions, renewing the sign-in if it ran out",
   const opened = page.waitForEvent("popup");
   await start(page);
   await goOn(await opened);
-  await page.getByRole("button", { name: "Continue to homework" }).click();
   await page.getByRole("checkbox", { name: /Acids reading/ }).check();
   await page.getByRole("button", { name: "Plan 1 assignment" }).click();
   await page.getByRole("button", { name: /Acids reading.*unplaced/ }).click();
@@ -238,7 +236,6 @@ test("manual linking inside a cross-origin frame without popups", async ({ page 
   expect(finished).toEqual([]);
   await input.fill(CALLBACK);
   await frame.getByRole("button", { name: "Finish sign-in" }).click();
-  await frame.getByRole("button", { name: "Continue to homework" }).click();
   expect(finished).toEqual([{ attempt: "a1", callback: CALLBACK }]);
   await expect(frame.getByRole("checkbox", { name: "Chemistry" })).toBeVisible();
 });

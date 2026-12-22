@@ -80,7 +80,9 @@ export function homeworkView(app: TalonApp): TemplateResult {
             </li>
             ${work.map((a) => row(app, a, now))}
           </ul>`
-        : html`<p class="note">Nothing to do yet.</p>`
+        : app.syncing
+          ? nothing
+          : html`<p class="note">Nothing to do yet.</p>`
     }
     <details class="card" ?open=${!work.length && !app.linkedAccounts.length}>
       <summary>Add other work</summary>

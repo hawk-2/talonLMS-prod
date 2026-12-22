@@ -92,6 +92,20 @@ export const installStyles = css`
   .get-extension a {
     color: var(--ink);
   }
+  .ask-alerts svg {
+    display: block;
+    width: 100%;
+    margin-bottom: 18px;
+    border-radius: 14px;
+  }
+  .ask-alerts .link {
+    color: var(--ink);
+  }
+  .ask-alerts h2 {
+    margin-bottom: 16px;
+    text-align: center;
+    text-wrap: balance;
+  }
   .ask-log h2 {
     margin-bottom: 20px;
     font-size: 22px;

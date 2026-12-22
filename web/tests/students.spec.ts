@@ -84,6 +84,7 @@ async function device(
     ([a, l]) => {
       if (!localStorage.getItem("talon-blackbaud")) localStorage.setItem("talon-blackbaud", a!);
       if (!localStorage.getItem("talon-choice-log")) localStorage.setItem("talon-choice-log", l!);
+      localStorage.setItem("talon-alerts-asked", "1");
     },
     [account(session), log],
   );

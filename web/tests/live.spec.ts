@@ -60,9 +60,8 @@ async function link(page: Page, name: "Blackbaud" | "Google Classroom") {
   if (name === "Blackbaud") await page.getByLabel("School username or email").fill("student");
   await page.getByRole("button", { name: `Link ${name}` }).click();
   await expect(page.getByRole("button", { name: `Cancel ${name} sign-in` })).toBeVisible();
-  await expect(
-    page.getByRole("listitem").filter({ hasText: name }).getByText("Linked"),
-  ).toBeVisible();
+  // The homework list opens by itself once the school is linked.
+  await expect(page.getByRole("button", { name: "Refresh" }).first()).toBeVisible();
 }
 async function fits(page: Page, width: number) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -105,7 +104,6 @@ for (const width of [390, 1280]) {
       await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
       await page.goto(HOME);
       await link(page, "Blackbaud");
-      await page.getByRole("button", { name: "Continue to homework" }).click();
       await expect(page.getByLabel(/Acids reading/).first()).toBeVisible();
       await expect(page.getByText("Late", { exact: true })).toBeVisible();
 
@@ -137,6 +135,8 @@ for (const width of [390, 1280]) {
       await place(page, "Acids reading", 1);
       await place(page, "Late worksheet", 6);
       await page.getByRole("button", { name: "Confirm Flight" }).click();
+      // Notifications are offered with the first Flight only.
+      await page.getByRole("button", { name: "Not now" }).click();
       await expect(page.getByRole("heading", { name: "Flight in progress" })).toBeVisible();
       await openSchedule(page);
       const saved = page.waitForEvent("download");
@@ -189,10 +189,11 @@ for (const width of [390, 1280]) {
       await fits(page, width);
       await link(page, "Blackbaud");
       // Once a school is linked, this screen offers neither mock data nor a way to sign out.
+      await page.getByRole("button", { name: "Settings" }).click();
+      await page.getByRole("button", { name: "Link another account" }).click();
       await expect(page.getByRole("button", { name: "Turn on mock data" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /Sign out/ })).toHaveCount(0);
       await link(page, "Google Classroom");
-      await page.getByRole("button", { name: "Continue to homework" }).click();
       await expect(page.getByRole("checkbox", { name: /Vocabulary list/ })).toBeVisible();
       await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toBeVisible();
 
@@ -238,7 +239,6 @@ for (const width of [390, 1280]) {
     test("a helper that stops says so and keeps mock data locked", async ({ page }) => {
       await page.goto(HOME);
       await link(page, "Google Classroom");
-      await page.getByRole("button", { name: "Continue to homework" }).click();
       await expect(page.getByRole("checkbox", { name: /Vocabulary list/ })).toBeVisible();
       await page.route("**/live/**", (route) => route.abort());
       await page.getByRole("button", { name: "Settings" }).click();
@@ -312,7 +312,6 @@ test.describe("on an Android phone", () => {
     await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
     await page.goto(HOME);
     await link(page, "Blackbaud");
-    await page.getByRole("button", { name: "Continue to homework" }).click();
     await page.getByText("Busy times").click();
     await page.getByText("Import from my calendar").click();
     await expect(page.getByRole("button", { name: "Google", exact: true })).toHaveAttribute(
@@ -479,7 +478,6 @@ test.describe("on an Android phone", () => {
     page.on("request", (r) => sent.push(r.postData() ?? ""));
     await page.goto(HOME);
     await link(page, "Blackbaud");
-    await page.getByRole("button", { name: "Continue to homework" }).click();
     const ask = page.getByRole("dialog", { name: "Talon will record your data" });
     await expect(ask).toBeVisible();
     await ask.getByRole("button", { name: "Accept" }).click();
@@ -510,7 +508,6 @@ test.describe("on an Android phone", () => {
     await page.goto(HOME);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await link(page, "Blackbaud");
-    await page.getByRole("button", { name: "Continue to homework" }).click();
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Install Talon" }).click();
     const dialog = page.getByRole("dialog", { name: "Install Talon" });
@@ -554,7 +551,6 @@ test.describe("between blocks", () => {
     await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
     await page.goto(HOME);
     await link(page, "Blackbaud");
-    await page.getByRole("button", { name: "Continue to homework" }).click();
     await page.getByRole("checkbox", { name: /Goggles form/ }).uncheck();
     await page.getByRole("checkbox", { name: /Acids reading/ }).check();
     await page.getByRole("checkbox", { name: /Late worksheet/ }).check();
@@ -563,6 +559,7 @@ test.describe("between blocks", () => {
     await place(page, "Acids reading", 4);
     await place(page, "Late worksheet", 12);
     await page.getByRole("button", { name: "Confirm Flight" }).click();
+    await page.getByRole("button", { name: "Not now" }).click();
 
     // The rest of the evening is on the page, with nothing to open.
     await expect(page.getByText("Up next")).toBeVisible();
@@ -609,4 +606,64 @@ test("the sample evening's report counts the time already worked", async ({ page
   expect(await change.boundingBox()).toEqual(before);
   await page.getByRole("button", { name: "Report", exact: true }).click();
   await expect(page.locator(".report-rows li").first()).toContainText("44 of 45 min");
+});
+
+for (const width of [320, 390, 1280])
+  test(`the first Flight offers notifications once at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width < 700 ? 640 : 800 });
+    // A test browser refuses notifications without asking, so this stands in for its prompt.
+    await page.addInitScript(() => {
+      const answer = () => (localStorage.getItem("test-allowed") ? "granted" : "default");
+      Object.defineProperty(Notification, "permission", { get: answer });
+      Notification.requestPermission = async () => {
+        localStorage.setItem("test-allowed", "1");
+        return "granted";
+      };
+    });
+    await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+    await page.goto(HOME);
+    await link(page, "Blackbaud");
+    await page.getByRole("button", { name: "Plan 1 assignment", exact: true }).click();
+    await setTimes(page, ["Goggles form"], 20);
+    await place(page, "Goggles form", 2);
+    const offer = page.getByRole("dialog", { name: "Know when blocks start and end" });
+    await expect(offer).toHaveCount(0);
+    await page.getByRole("button", { name: "Confirm Flight" }).click();
+    await expect(offer).toBeVisible();
+    await fits(page, width);
+    // "Not now" has to stand out from the pop-up, which is light even over the night sky.
+    const color = (what: string) => offer.locator(what).evaluate((e) => getComputedStyle(e).color);
+    expect(await color(".link")).toBe(await color("h2"));
+    if (process.env.S) await page.waitForTimeout(800);
+    if (process.env.S) await page.screenshot({ path: `${process.env.S}/offer-${width}.png` });
+
+    if (width === 390) {
+      await offer.getByRole("button", { name: "Not now" }).click();
+      expect(await page.evaluate(() => localStorage.getItem("test-allowed"))).toBeNull();
+      await openSchedule(page);
+      await expect(page.getByRole("button", { name: "Turn on notifications" })).toBeVisible();
+    } else {
+      await offer.getByRole("button", { name: "Turn on notifications" }).click();
+      await expect(page.getByText("Notifications are on.")).toBeAttached();
+    }
+    await expect(offer).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Flight in progress" })).toBeAttached();
+    await expect(offer).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("talon-alerts-asked"))).toBe("1");
+  });
+
+test("cancelling a second sign-in stays on the linking screen", async ({ page }) => {
+  await page.goto(HOME);
+  await link(page, "Google Classroom");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Link another account" }).click();
+  await page.getByLabel("School username or email").fill("student");
+  await page.getByRole("button", { name: "Link Blackbaud" }).click();
+  await page.getByRole("button", { name: "Cancel Blackbaud sign-in" }).click();
+  await expect(page.getByRole("button", { name: "Link Blackbaud" })).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole("heading", { name: "Link your school" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue to homework" }).click();
+  await expect(page.getByRole("checkbox", { name: /Vocabulary list/ })).toBeVisible();
 });

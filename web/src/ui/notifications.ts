@@ -53,6 +53,27 @@ export const disconnectAlerts = () => (reachable = false);
 export const canNotify = () =>
   typeof Notification !== "undefined" && Notification.permission === "granted";
 
+const ASKED = "talon-alerts-asked";
+/** Whether to offer notifications with a new Flight: only where they work, and once per device. */
+export function offerAlerts(): boolean {
+  try {
+    return (
+      typeof Notification !== "undefined" &&
+      Notification.permission === "default" &&
+      !localStorage.getItem(ASKED)
+    );
+  } catch {
+    return false;
+  }
+}
+export function alertsAnswered() {
+  try {
+    localStorage.setItem(ASKED, "1");
+  } catch {
+    /* It isn't offered at all without storage. */
+  }
+}
+
 /** Call from a button press. True once the student has allowed notifications. */
 export async function askToNotify(): Promise<boolean> {
   if (typeof Notification === "undefined") return false;

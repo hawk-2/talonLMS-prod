@@ -113,12 +113,20 @@ import {
   refreshCalendar,
   savedCalendars,
 } from "./feed.ts";
+import { alertsView } from "./views/alerts.ts";
 import { canInstall, installNow, onApple, postponeInstall, watchInstall } from "./install.ts";
 import { keep, keepChoices, recording, setRecording, type Recording } from "./choices.ts";
 import type { Moment } from "../core/choices/index.ts";
 import { kindOfAssignment } from "../core/estimates/kinds.ts";
 import { alertsFor, endText, startText } from "../core/alerts/index.ts";
-import { askToNotify, canNotify, serverAlerts, showNotification } from "./notifications.ts";
+import {
+  alertsAnswered,
+  askToNotify,
+  offerAlerts,
+  canNotify,
+  serverAlerts,
+  showNotification,
+} from "./notifications.ts";
 import { installView } from "./views/install.ts";
 import { homeworkView } from "./views/homework.ts";
 import { connectView } from "./views/connect.ts";
@@ -193,6 +201,7 @@ export class TalonApp extends LitElement {
     clockText: { state: true },
     reviewQuestion: { state: true },
     notificationAllowed: { state: true },
+    offeringAlerts: { state: true },
     report: { state: true },
     requestedAction: { state: true },
     helper: { state: true },
@@ -293,6 +302,7 @@ export class TalonApp extends LitElement {
   declare clockText: string;
   declare reviewQuestion: boolean;
   declare notificationAllowed: boolean;
+  declare offeringAlerts: boolean;
   declare report: Report | null;
   declare requestedAction: {
     type: "more" | "go-back" | "break" | "move" | "adjust";
@@ -357,6 +367,7 @@ export class TalonApp extends LitElement {
     this.error = "";
     this.reviewQuestion = false;
     this.notificationAllowed = canNotify();
+    this.offeringAlerts = false;
     // Allowed on an earlier visit, so nobody is asked again. This only gets the worker ready.
     if (this.notificationAllowed) void askToNotify();
     this.clockText = localValue(this.clock.now());
@@ -606,6 +617,8 @@ export class TalonApp extends LitElement {
   }
   async unlink(account: AccountId) {
     await this.change(() => signOut(account));
+    // A cancelled sign-in has nothing left to wait for, so it doesn't leave this screen.
+    if (!this.signingIn) clearTimeout(this.watching);
     if (!this.account.usable) this.account.stop();
     // Signed out everywhere, so the next visit starts at the linking screen.
     if (this.helper && !this.linkedAccounts.length && !this.signingIn) rememberMode("connect");
@@ -631,9 +644,12 @@ export class TalonApp extends LitElement {
       this.helper = next;
       rememberLinked(this.linkedAccounts.length > 0);
       if (this.signingIn) return this.watchSignIn();
-      // Reads while the student is still on this screen, so the homework is there sooner.
       this.unread = true;
-      if (this.linkedAccounts.length) void this.sync();
+      if (!this.linkedAccounts.length) return;
+      // A sign-in that failed says why on this screen, even if another school is linked.
+      const failed = next.accounts.some((a) => a.signIn.state === "failed");
+      if (this.panel === "connect" && !failed) this.enter();
+      else void this.sync();
     }, 1000);
   }
   async sync() {
@@ -1687,8 +1703,14 @@ export class TalonApp extends LitElement {
     this.runner = result.state;
     this.state = { ...this.state, flights: [...this.state.flights, result.state.flight] };
     this.screen = "flight";
+    this.offeringAlerts = this.live && offerAlerts();
     this.tick();
     this.save();
+  }
+  answerAlerts(yes: boolean) {
+    alertsAnswered();
+    this.offeringAlerts = false;
+    if (yes) void this.allowNotifications();
   }
   /** Late work can still be planned: no time tonight would meet its due time. */
   lateAlready(assignmentId: string) {
@@ -2041,7 +2063,7 @@ export class TalonApp extends LitElement {
       </main>
       ${bottomNav(this)} ${this.installing ? installView(this) : nothing}
       ${this.gettingExtension ? getExtensionView(this) : nothing} ${askToRecord(this)}
-      ${otherPlanView(this)}
+      ${this.offeringAlerts ? alertsView(this) : nothing} ${otherPlanView(this)}
     </div>`;
   }
   screenView() {
