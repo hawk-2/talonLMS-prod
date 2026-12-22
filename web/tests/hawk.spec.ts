@@ -59,7 +59,7 @@ test("a tap ends the opening", async ({ page }) => {
 });
 
 test("a slow or missing opening never holds the student up", async ({ page }) => {
-  await page.route("**/hawk/*-opening.bin", () => {});
+  await page.route("**/hawk/hawk.mesh", () => {});
   await page.goto("/");
   await expect(opening(page)).toBeVisible();
   await expect(opening(page)).toHaveCount(0, { timeout: 3000 });
@@ -85,9 +85,9 @@ for (const [width, height] of [
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/?scene=block-ending");
-    const drawn = page.locator(".stage talon-hawk canvas");
+    const drawn = page.locator(".stage talon-hawk");
     await expect.poll(async () => (await drawn.boundingBox())?.y).toBeGreaterThan(0);
-    // Its picture keeps its shape, and it flies below the time.
+    // Its box keeps its shape, and it flies below the time.
     await expect
       .poll(async () => {
         const box = (await drawn.boundingBox())!;
@@ -95,7 +95,7 @@ for (const [width, height] of [
       })
       .toBeLessThan(1);
     const planned = (await page.locator(".planned").boundingBox())!;
-    // The top fifth of the picture is empty sky.
+    // The top fifth of the box is empty sky.
     await expect
       .poll(async () => {
         const box = (await drawn.boundingBox())!;
@@ -136,19 +136,17 @@ test.describe("on a wide screen", () => {
     expect(card.x + card.width).toBeLessThan(2560);
     expect(card.height / card.width).toBeLessThan(1.15);
     // It keeps flapping once it's there.
-    const picture = () =>
-      hawk(page).evaluate((el) => el.shadowRoot!.querySelector("canvas")!.toDataURL().length);
-    const first = await picture();
-    await expect.poll(picture).not.toBe(first);
+    const first = await hawk(page).screenshot();
+    await expect.poll(async () => first.equals(await hawk(page).screenshot())).toBe(false);
   });
 
-  test("the phone images stand in when the desktop ones don't load", async ({ page }) => {
+  test("a picture stands in when the hawk can't be drawn", async ({ page }) => {
     await seen(page);
-    await page.route("**/hawk/*-wide.bin", (route) => route.abort());
+    await page.route("**/hawk/hawk.mesh", (route) => route.abort());
     await page.goto("/");
-    const drawn = () =>
-      hawk(page).evaluate((el) => el.shadowRoot!.querySelector("canvas")?.width ?? 0);
-    await expect.poll(drawn).toBe(600);
+    const shown = () =>
+      hawk(page).evaluate((el) => el.shadowRoot!.querySelector("img")?.naturalWidth ?? 0);
+    await expect.poll(shown).toBeGreaterThan(200);
   });
 
   test("the hawk stays through planning", async ({ page }) => {

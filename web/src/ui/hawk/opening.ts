@@ -1,26 +1,33 @@
 import { skyGradient } from "../scene/backdrop.ts";
 import { veilFor } from "../scene/sky.ts";
-import { calm, readFrames, type Look } from "./looks.ts";
-import { PATH } from "./path.ts";
-import { WIDE } from "./wide.ts";
+import { calm, type Look } from "./looks.ts";
+import { Painter, turnBetween } from "./painter.ts";
+import { SHAPE } from "./shape.ts";
+import { wings } from "./wings.ts";
 
 const KEY = "talon-opening";
-/** The logo holds for 0.47 s, then the hawk takes the rest of 2.4 s. */
-const HOLD_MS = 470;
-const FRAME_MS = 1000 / 30;
+/** The logo has been up since the page began to load. The hawk leaves once it's been seen this long. */
+const SEEN_MS = 300;
+const FLIGHT_MS = 1900;
 /** Longer than this and the student gets the app without the opening. */
 const PATIENCE_MS = 2000;
-/** The camera pulls back first. Then the hawk dashes up out of reach, and the camera catches up. */
-const DASH = { from: 430, to: 960 };
-const CATCH = { from: 860, to: 1780 };
+/** The camera pulls back while the hawk climbs out of reach. Then the camera catches up. */
+const DASH = { from: 0, to: 940 };
+const CATCH = { from: 520, to: 1800 };
 /** The page follows the hawk up from the bottom of the screen, well behind it. */
-const PAGE = { from: 700, to: 1720 };
+const PAGE = { from: 520, to: 1640 };
 /** The page's title and stars come in once the page has stopped. */
-const TITLE = { from: 1600, to: 1860 };
+const TITLE = { from: 1560, to: 1840 };
 /** How much smaller the hawk gets when it's farthest ahead of the camera. */
-const FARTHEST = 0.5;
+const FARTHEST = 0.62;
 /** The opening was drawn for a header hawk this wide on a phone this tall. */
 const PHONE = { hawk: 160, height: 844 };
+/** The logo's size and place on that phone, from the middle and 44% down. */
+const LOGO = { width: 114.6, x: -57.2, y: -72.2 };
+/** The camera starts this close to the sole of the hawk's foot. */
+const CLOSE = 0.72;
+/** While the hawk loads, the logo drifts up this much of the screen. /boot.js starts it off. */
+const DRIFT = { height: 0.1, ms: 2600 };
 const NIGHT = "#0b1428";
 
 /**
@@ -46,8 +53,15 @@ export function opened() {
 }
 
 const ease = (t: number) => t * t * (3 - 2 * t);
+/** Away at once, then slowing down. */
+const leave = (t: number) => 1 - (1 - t) ** 3;
+const part = (t: number, ms: number) => Math.min(1, Math.max(0, t / ms));
+const between = (a: readonly number[], b: readonly number[], t: number) =>
+  a.map((v, i) => v + (b[i]! - v) * t) as [number, number, number];
 const during = (t: number, { from, to }: { from: number; to: number }) =>
   ease(Math.min(1, Math.max(0, (t - from) / (to - from))));
+/** How far up the logo is, on the clock that began with the page. */
+const drift = (now: number) => innerHeight * DRIFT.height * part(now, DRIFT.ms);
 const box = (css: string) => {
   const el = document.createElement("div");
   el.style.cssText = `position:fixed;inset:0;${css}`;
@@ -90,22 +104,24 @@ function risingPage(app: HTMLElement, minute: number) {
 }
 
 /**
- * The logo is the bottom of the hawk's right foot. The camera pulls back, the hawk dashes up and away,
- * and the camera catches up with it at `target` while the page rises below. On a desktop page the
+ * The logo is the bottom of the hawk's right foot. The camera pulls back as the hawk climbs away from
+ * the first frame, then it catches up with it at `target` while the page rises below. On a desktop page the
  * hawk fills the screen instead, and the page with its `card` fades in around it. A tap or key ends it.
- * Resolves to false when its images came too late to play.
+ * `landed` puts the page's own hawk in the same place before this one goes. Resolves to false when the
+ * hawk came too late to play.
  */
 export async function playOpening(
   look: Look,
   minute: number,
   app: HTMLElement,
   target: () => DOMRect | undefined,
+  landed: () => Promise<void>,
   card?: () => DOMRect | undefined,
 ): Promise<boolean> {
   const start = Math.min(1.6, Math.max(1, innerHeight / PHONE.height));
   const cover = box("z-index:2147483647;touch-action:none");
   cover.id = "opening";
-  cover.innerHTML = `<div style="position:absolute;inset:0"></div><canvas style="position:absolute;inset:0;width:100%;height:100%"></canvas><img src="/hawk/logo.svg" alt="" style="position:absolute;left:50%;top:44%;width:${PATH.logo.width * start}px;transform:translate(${PATH.logo.x * start}px,${PATH.logo.y * start}px)">`;
+  cover.innerHTML = `<div style="position:absolute;inset:0"></div><canvas style="position:absolute;inset:0;width:100%;height:100%"></canvas><img src="/hawk/logo.svg" alt="" style="position:absolute;left:50%;top:44%;width:${LOGO.width * start}px;transform:translate(${LOGO.x * start}px,${LOGO.y * start}px)">`;
   const [back, canvas, logo] = cover.children as unknown as [
     HTMLElement,
     HTMLCanvasElement,
@@ -117,41 +133,36 @@ export async function playOpening(
   }
   const page = card ? undefined : risingPage(app, minute);
   document.body.append(cover);
+  logo.animate(
+    { top: [`${innerHeight * 0.44}px`, `${innerHeight * 0.44 - drift(DRIFT.ms)}px`] },
+    { duration: DRIFT.ms, fill: "forwards" },
+  ).startTime = 0;
 
   let skip = () => {};
   const skipped = new Promise<"skip">((resolve) => (skip = () => resolve("skip")));
   cover.addEventListener("pointerdown", skip);
   addEventListener("keydown", skip);
-  let frames: ImageBitmap[] | undefined;
+  let painter: Painter | undefined;
   let running = true;
   try {
-    const began = performance.now();
-    const loading = readFrames(`/hawk/${look}-opening${card ? "-wide" : ""}.bin`);
+    const loading = Painter.on(canvas);
     const late = new Promise<"late">((resolve) => setTimeout(() => resolve("late"), PATIENCE_MS));
     const got = await Promise.race([loading, late, skipped]);
-    if (!Array.isArray(got)) {
-      void loading.then((all) => all.forEach((f) => f.close())).catch(() => {});
+    if (!(got instanceof Painter)) {
+      void loading.then((one) => one.close()).catch(() => {});
       return got === "skip";
     }
-    frames = got;
-    // A slow download holds the logo longer, so the flight never starts halfway through.
-    const takeOff = Math.max(began + HOLD_MS, performance.now());
-    const images = got;
+    painter = got;
+    const hawk = got;
+    const takeOff = Math.max(SEEN_MS, performance.now());
+    wings.ready(takeOff);
     const flown = new Promise<void>((resolve) => {
       let end = { x: innerWidth / 2, y: 146, scale: 1 };
-      const pen = canvas.getContext("2d")!;
-      const length = (images.length - 1) * FRAME_MS;
       const step = (now: number) => {
         if (!running) return resolve();
         const t = now - takeOff;
         if (t < 0) return void requestAnimationFrame(step);
-        if (t >= length + FRAME_MS) return resolve();
         const [w, h] = [innerWidth, innerHeight];
-        const sharp = Math.min(devicePixelRatio, 2);
-        if (canvas.width !== Math.round(w * sharp) || canvas.height !== Math.round(h * sharp)) {
-          canvas.width = Math.round(w * sharp);
-          canvas.height = Math.round(h * sharp);
-        }
         page?.move(t);
         const spot = target();
         if (spot?.width)
@@ -161,48 +172,51 @@ export async function playOpening(
             y: spot.y + spot.height / 2 - (page ? app.getBoundingClientRect().y : 0),
             scale: spot.width / PHONE.hawk,
           };
-        const dash = during(t, DASH);
+        // Moving from the very first frame, and still easing into its place at the top.
+        const climb = part(t, DASH.to);
+        const dash = 0.45 * leave(climb) + 0.55 * ease(climb);
         const caught = during(t, CATCH);
         const high = card ? end.y - h * 0.2 : Math.max(48, end.y - 84);
-        const from = h * 0.44;
-        const x = w / 2 + (end.x - w / 2) * dash;
-        const y = from + (high - from) * dash + (end.y - high) * caught;
-        // The images change 30 times a second. Its size and place change with every screen refresh.
-        const at = Math.min(images.length - 1, t / FRAME_MS);
-        const i = Math.floor(at);
-        const wide = (k: number) => (card ? WIDE.frames[k]![0] : PATH.frames[k]!);
-        const width = wide(i) + (wide(Math.min(i + 1, images.length - 1)) - wide(i)) * (at - i);
-        const [, left, top, across, down] = card ? WIDE.frames[i]! : ([0, 0, 0, 1, 1] as const);
-        const zoom = start + (end.scale - start) * during(t, { from: 0, to: length });
-        const size = width * zoom * (1 - (1 - FARTHEST) * (dash - caught));
-        pen.setTransform(sharp, 0, 0, sharp, 0, 0);
-        pen.clearRect(0, 0, w, h);
-        pen.drawImage(
-          images[i]!,
-          x + (left - 0.5) * size,
-          y + (top - 0.5) * size,
-          across * size,
-          down * size,
+        const from = h * 0.44 - drift(takeOff);
+        const u = part(t, FLIGHT_MS);
+        const pulled = leave(u);
+        const zoom = start + (end.scale - start) * ease(u);
+        const spread = 1 - ease(part(t - 100, 235));
+        // The wings open into the beat as the foot leaves the screen.
+        const beat = wings.at(now);
+        const open = ease(part(t, 420));
+        const shape = beat.map(
+          (v, k) => v * open + SHAPE.glide[k]! * (1 - open) + SHAPE.bend[k]! * spread,
         );
+        const shown = card ? during(t, { from: 560, to: 1160 }) : 0;
+        hawk.draw({
+          look,
+          shape,
+          x: w / 2 + (end.x - w / 2) * dash,
+          y: from + (high - from) * dash + (end.y - high) * caught,
+          size: PHONE.hawk * zoom * (1 - (1 - FARTHEST) * (dash - caught)),
+          far: Math.exp(Math.log(CLOSE) * (1 - pulled) + Math.log(SHAPE.far) * pulled),
+          turn: turnBetween(SHAPE.below, SHAPE.behind, ease(Math.min(1, u * 1.2))),
+          target: between(
+            between(SHAPE.foot, SHAPE.middle, leave(part(t, 660))),
+            SHAPE.home,
+            ease(u),
+          ),
+          moved: ease(u),
+          pitch: ((9 * Math.PI) / 180) * Math.sin(Math.PI * u),
+          shown: ease(part(t, 330)),
+          gold: spread,
+          card: card?.(),
+          behind: shown,
+        });
         logo.style.visibility = "hidden";
         if (card) {
           (back.firstElementChild as HTMLElement).style.opacity = String(
-            during(t, { from: 0, to: 1000 }),
+            during(t, { from: 0, to: 900 }),
           );
-          const shown = during(t, { from: 667, to: 1267 });
           back.style.opacity = String(1 - shown);
-          const over = card();
-          if (shown && over) {
-            // The hawk flies behind the card.
-            pen.globalCompositeOperation = "destination-out";
-            pen.globalAlpha = shown;
-            pen.beginPath();
-            pen.roundRect(over.x, over.y, over.width, over.height, 22);
-            pen.fill();
-            pen.globalCompositeOperation = "source-over";
-            pen.globalAlpha = 1;
-          }
         }
+        if (t >= FLIGHT_MS) return resolve();
         requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -210,13 +224,14 @@ export async function playOpening(
     await Promise.race([flown, skipped]);
     return true;
   } catch {
-    /* Without its images there's no opening. */
+    /* Without the hawk there's no opening. */
     return false;
   } finally {
     running = false;
     removeEventListener("keydown", skip);
     page?.done();
+    await landed();
     cover.remove();
-    frames?.forEach((f) => f.close());
+    painter?.close();
   }
 }

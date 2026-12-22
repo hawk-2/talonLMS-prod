@@ -1027,9 +1027,13 @@ export class TalonApp extends LitElement {
       minuteOfDay(this.clock.now()),
       this.renderRoot.querySelector<HTMLElement>(".app")!,
       spot,
+      async () => {
+        this.unveiling = false;
+        await this.updateComplete;
+        this.renderRoot.querySelector<TalonHawk>(".band talon-hawk")?.show();
+      },
       wide() ? card : undefined,
     ).then((played) => {
-      this.unveiling = false;
       if (!played) this.renderRoot.querySelector<TalonHawk>(".band talon-hawk")?.flyIn();
     });
   }

@@ -1,29 +1,13 @@
-import { calm, isLook, readFrames, wide, type Look } from "./looks.ts";
-import { WIDE } from "./wide.ts";
+import { calm, isLook, picture, wide } from "./looks.ts";
+import { Painter } from "./painter.ts";
+import { softBeat, wings } from "./wings.ts";
 
 /** The hawk is drawn for a box this wide at its smallest, in the page header. */
 export const BOX = 160;
-const FRAME_MS = 1000 / 30;
 const REST_MS = 4200;
-/** One slow wingbeat, when it never stops. */
-const BEAT_MS = 1300;
-
-/** The desktop images' own width. */
-const BIG_WIDTH = 1700 * WIDE.flight[2]!;
-
-let kept: { key: string; frames: Promise<ImageBitmap[]> } | undefined;
-function framesFor(look: Look, big: boolean) {
-  const key = `${look}${big ? "-big" : ""}`;
-  if (kept?.key !== key) {
-    const need = Math.min(1.5 * innerHeight, innerWidth) * Math.min(devicePixelRatio, 2);
-    const frames = big
-      ? readFrames(`/hawk/${look}-flight-wide.bin`, need < BIG_WIDTH ? need : undefined)
-      : readFrames(`/hawk/${look}-flight.bin`);
-    kept = { key, frames };
-    frames.catch(() => (kept = undefined));
-  }
-  return kept.frames;
-}
+const BEAT_MS = 1500;
+/** Its wings reach past its box on a hard beat, so its canvas does too. Parts of the box. */
+const ROOM = { left: 0.12, top: 0.04, width: 1.24, height: 1.08 };
 
 let arriving = -Infinity;
 let leftFrom: DOMRect | undefined;
@@ -36,20 +20,21 @@ export function hawkArrives(from?: DOMRect) {
 /**
  * The hawk gliding in place, with a soft wingbeat now and then. With `flaps` it beats slowly without
  * stopping, and it flies in again when the student comes back to Talon. `still` holds it for the
- * opening and `big` uses the desktop images. It never takes a tap.
+ * opening and `big` gives it longer to fly in. It never takes a tap.
  */
 export class TalonHawk extends HTMLElement {
-  static observedAttributes = ["look", "still", "big"];
+  static observedAttributes = ["look", "still"];
   private canvas = document.createElement("canvas");
-  private frames: ImageBitmap[] = [];
-  private rest?: ReturnType<typeof setTimeout>;
+  private loading?: Promise<Painter>;
+  private painter?: Painter;
   private ticket = 0;
   private entering = false;
 
   connectedCallback() {
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" }).append(this.canvas);
-      this.canvas.style.cssText = "position:absolute;width:100%;height:100%";
+      const part = (v: number) => `${v * 100}%`;
+      this.canvas.style.cssText = `position:absolute;left:${part(-ROOM.left)};top:${part(-ROOM.top)};width:${part(ROOM.width)};height:${part(ROOM.height)}`;
     }
     const arrives = performance.now() - arriving < 1000 && !calm();
     arriving = -Infinity;
@@ -59,7 +44,12 @@ export class TalonHawk extends HTMLElement {
   }
   disconnectedCallback() {
     this.ticket++;
-    clearTimeout(this.rest);
+    this.loading?.then((painter) => painter.close()).catch(() => {});
+    this.loading = this.painter = undefined;
+    // A canvas that let go of its graphics can't get them back, so the next visit starts a new one.
+    const fresh = this.canvas.cloneNode() as HTMLCanvasElement;
+    this.canvas.replaceWith(fresh);
+    this.canvas = fresh;
     document.removeEventListener("visibilitychange", this.seen);
   }
   /**
@@ -81,57 +71,71 @@ export class TalonHawk extends HTMLElement {
     if (this.isConnected && this.shadowRoot) void this.load();
   }
   private async load() {
-    const look = this.getAttribute("look");
     const ticket = ++this.ticket;
-    clearTimeout(this.rest);
-    if (!isLook(look)) return;
+    if (!isLook(this.getAttribute("look"))) return;
+    this.gliding = false;
+    if (!this.loading) {
+      this.loading = Painter.on(this.canvas);
+      this.canvas.addEventListener("webglcontextrestored", () => (this.gliding = false));
+    }
+    let painter: Painter;
     try {
-      let big = this.hasAttribute("big");
-      const frames = await framesFor(look, big).catch((problem) => {
-        if (!big) throw problem;
-        big = false;
-        return framesFor(look, false);
-      });
-      if (ticket !== this.ticket) return;
-      this.frames = frames;
-      const [x, y, w, h] = big
-        ? WIDE.flight.map((part) => `${part * 100}%`)
-        : ["0", "0", "100%", "100%"];
-      this.canvas.style.cssText = `position:absolute;left:${x};top:${y};width:${w};height:${h}`;
-      this.draw(0);
-      if (this.hasAttribute("still")) return;
-      if (this.entering) this.enter();
-      this.wait();
+      painter = await this.loading;
     } catch {
-      /* The page works the same without its hawk. */
+      if (ticket === this.ticket) this.standIn();
+      return;
     }
+    if (ticket !== this.ticket) return;
+    this.painter = painter;
+    if (this.hasAttribute("still")) return;
+    if (this.entering) this.enter();
+    const from = performance.now();
+    const step = (now: number) => {
+      if (ticket !== this.ticket) return;
+      this.show(now, now - from);
+      requestAnimationFrame(step);
+    };
+    step(from);
   }
-  /** Draws image `i`, with `part` of the way blended into image `next`. */
-  private draw(i: number, next = i, part = 0) {
-    const frame = this.frames[i];
-    const pen = this.canvas.getContext("2d");
-    if (!frame || !pen) return;
-    if (this.canvas.width !== frame.width || this.canvas.height !== frame.height) {
-      this.canvas.width = frame.width;
-      this.canvas.height = frame.height;
-    }
-    pen.clearRect(0, 0, frame.width, frame.height);
-    pen.globalAlpha = 1 - part;
-    pen.drawImage(frame, 0, 0);
-    const into = this.frames[next];
-    if (part && into) {
-      // Adding the two shares keeps the body solid. Laying one over the other makes the wings pulse.
-      pen.globalCompositeOperation = "lighter";
-      pen.globalAlpha = part;
-      pen.drawImage(into, 0, 0);
-      pen.globalCompositeOperation = "source-over";
-    }
-    pen.globalAlpha = 1;
+  /** Draws this moment. The opening calls it to hand over without a gap. */
+  show(now = performance.now(), passed = 0) {
+    if (this.hasAttribute("flaps") && !calm()) return this.paint(wings.at(now));
+    const into = calm() ? -1 : (passed % (REST_MS + BEAT_MS)) - REST_MS;
+    // Gliding looks the same from one frame to the next.
+    if (into < 0 && this.gliding && !this.resized()) return;
+    this.gliding = into < 0;
+    this.paint(softBeat(Math.max(0, into) / BEAT_MS));
   }
-  /** The hawk comes in from the left, as soon as its images are here. */
+  private gliding = false;
+  private size = "";
+  private resized() {
+    const size = `${this.canvas.clientWidth} ${this.canvas.clientHeight} ${devicePixelRatio}`;
+    return size !== this.size && !!(this.size = size);
+  }
+  private paint(shape: readonly number[]) {
+    const look = this.getAttribute("look");
+    const size = this.clientWidth;
+    if (!isLook(look) || !size) return;
+    this.painter?.draw({
+      look,
+      shape,
+      size,
+      x: (0.5 + ROOM.left) * size,
+      y: (0.5 + ROOM.top) * size,
+    });
+  }
+  /** Where the browser can't draw the model, a picture of the hawk holds its place. */
+  private standIn() {
+    const img = this.shadowRoot!.querySelector("img") ?? document.createElement("img");
+    img.src = picture(this.getAttribute("look"));
+    img.alt = "";
+    img.style.cssText = "position:absolute;left:4%;top:30%;width:92%";
+    this.shadowRoot!.append(img);
+  }
+  /** The hawk comes in from the left, as soon as its model is here. */
   flyIn() {
     this.entering = !calm();
-    if (this.entering && this.frames.length && !this.hasAttribute("still")) this.enter();
+    if (this.entering && this.painter && !this.hasAttribute("still")) this.enter();
   }
   /** One flight at a time. */
   private land() {
@@ -140,6 +144,8 @@ export class TalonHawk extends HTMLElement {
   private enter() {
     this.entering = false;
     this.land();
+    // It works its way in, then settles.
+    wings.push(0.6);
     const box = this.getBoundingClientRect();
     const away = -(box.right + box.width * 0.1);
     this.animate(
@@ -174,40 +180,6 @@ export class TalonHawk extends HTMLElement {
       ],
       { duration: 900, easing: "cubic-bezier(0.45, 0, 0.2, 1)" },
     );
-  }
-  private wait() {
-    if (calm()) return;
-    if (this.hasAttribute("flaps")) return this.flap();
-    this.rest = setTimeout(() => this.beat(), REST_MS);
-  }
-  private flap() {
-    const ticket = this.ticket;
-    const from = performance.now();
-    const step = (now: number) => {
-      if (ticket !== this.ticket) return;
-      // Image 0 is the rest pose, so the beat runs from 1 to the last and back to 1.
-      const beats = this.frames.length - 1;
-      const at = ((Math.max(0, now - from) / BEAT_MS) % 1) * beats;
-      const i = Math.floor(at);
-      this.draw(1 + i, 1 + ((i + 1) % beats), at - i);
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
-  private beat() {
-    const ticket = this.ticket;
-    const from = performance.now();
-    const step = (now: number) => {
-      if (ticket !== this.ticket) return;
-      const i = 1 + Math.floor((now - from) / FRAME_MS);
-      if (i >= this.frames.length) {
-        this.draw(0);
-        return this.wait();
-      }
-      this.draw(Math.max(1, i));
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
   }
   /** From its spot in the header down a curve to its place here. The page fades in around it. */
   private flyDown() {

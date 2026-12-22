@@ -1,4 +1,4 @@
-/** The hawk's colorings. The images are made ahead of time and sit in /hawk. */
+/** The hawk's colorings. painter.ts has their colors, and /hawk has a picture of each. */
 export const LOOKS = [
   ["redtail", "Red-tail"],
   ["snow", "Snow"],
@@ -36,25 +36,6 @@ export function openLook(live: boolean): Look {
   return look;
 }
 
-/**
- * Reads a file of WebP images laid end to end. Each one's header gives its length. A `width` below
- * the images' own shrinks them, which saves memory on a small screen.
- */
-export async function readFrames(url: string, width?: number): Promise<ImageBitmap[]> {
-  const reply = await fetch(url);
-  if (!reply.ok) throw new Error(`${url} didn't load.`);
-  const file = await reply.arrayBuffer();
-  const view = new DataView(file);
-  const images: Promise<ImageBitmap>[] = [];
-  const size = width ? { resizeWidth: Math.round(width), resizeQuality: "high" as const } : {};
-  for (let at = 0; at + 12 < file.byteLength;) {
-    const length = view.getUint32(at + 4, true) + 8;
-    const image = new Blob([file.slice(at, at + length)], { type: "image/webp" });
-    images.push(createImageBitmap(image, size));
-    at += length;
-  }
-  return Promise.all(images);
-}
 /** Matches the wide layouts in styles.ts and connect.styles.ts. */
 export const wideScreen = matchMedia("(min-width: 900px)");
 export const wide = () => wideScreen.matches;

@@ -41,11 +41,13 @@ for (const [width, height] of [
     const [left, top] = ground.position.split(" ").map(parseFloat);
     const [across, down] = ground.size.split(" ").map(parseFloat);
     expect(left).toBeCloseTo(width / 2 - 57.2 * start, 1);
-    expect(top).toBeCloseTo(height * 0.44 - 72.2 * start, 1);
+    // It's already drifting up.
+    const rest = height * 0.44 - 72.2 * start;
+    expect(top).toBeLessThanOrEqual(rest + 0.1);
+    expect(top).toBeGreaterThanOrEqual(rest - height * 0.1);
     expect(across).toBeCloseTo(114.6 * start, 1);
     expect(down).toBeCloseTo((114.6 * start * 757.8) / 608, 1);
-    const file = `/hawk/snow-opening${width >= 900 ? "-wide" : ""}.bin`;
-    await expect(page.locator(`link[rel=preload][href="${file}"]`)).toHaveCount(1);
+    await expect(page.locator('link[rel=preload][href="/hawk/hawk.mesh"]')).toHaveCount(1);
   });
 }
 
@@ -57,7 +59,7 @@ test("after the opening has played, a reload paints the saved colors", async ({ 
   });
   const ground = await early(page);
   expect(ground.image).toBe("linear-gradient(rgb(1, 2, 3), rgb(4, 5, 6))");
-  await expect(page.locator('link[rel=preload][href*="-opening"]')).toHaveCount(0);
+  await expect(page.locator('link[rel=preload][href="/hawk/hawk.mesh"]')).toHaveCount(0);
 });
 
 test("every launch picture is the size its media query asks for", () => {

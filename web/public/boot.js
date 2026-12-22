@@ -15,14 +15,14 @@ try {
     const top = innerHeight * 0.44 - 72.2 * start;
     document.documentElement.dataset.ground = "";
     document.documentElement.style.background = `url("/hawk/logo.svg") ${left}px ${top}px / ${width}px ${height}px no-repeat #0b1428`;
+    // It drifts up from the first moment, on the same clock as drift() in opening.ts.
+    document.documentElement.animate(
+      { backgroundPositionY: [`${top}px`, `${top - innerHeight * 0.1}px`] },
+      { duration: 2600, fill: "forwards" },
+    ).startTime = 0;
     preload("/hawk/logo.svg", "image");
-    // The opening's frames, early. It reads them with a plain fetch, which this has to match.
-    const look = localStorage.getItem("talon-hawk");
-    const looks = ["redtail", "snow", "slate", "midnight", "golden", "lagoon", "violet", "rose"];
-    if (looks.includes(look)) {
-      const size = matchMedia("(min-width: 900px)").matches ? "-wide" : "";
-      preload(`/hawk/${look}-opening${size}.bin`, "fetch", "anonymous");
-    }
+    // The hawk itself, early. Talon reads it with a plain fetch, which this has to match.
+    preload("/hawk/hawk.mesh", "fetch", "anonymous");
   } else {
     const ground = JSON.parse(localStorage.getItem("talon-ground") || "null");
     if (ground) {
