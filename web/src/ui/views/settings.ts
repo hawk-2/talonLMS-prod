@@ -35,9 +35,27 @@ export function settingsView(app: TalonApp): TemplateResult {
                         </li>`,
                     )}
                   </ul>`
-                : html`<p class="note">
-                    ${app.helperChecked ? "No school is linked." : "Checking your accounts…"}
-                  </p>`
+                : app.account.lapsed
+                  ? html`<ul class="accounts">
+                      <li class="account account-row">
+                        <div>
+                          <h3>Blackbaud</h3>
+                          <p class="account-state">
+                            Signed out by Blackbaud. Your plan still saves.
+                          </p>
+                        </div>
+                        <button
+                          aria-label="Sign out of Talon"
+                          ?disabled=${app.linking}
+                          @click=${() => app.unlink("blackbaud")}
+                        >
+                          Sign out
+                        </button>
+                      </li>
+                    </ul>`
+                  : html`<p class="note">
+                      ${app.helperChecked ? "No school is linked." : "Checking your accounts…"}
+                    </p>`
             }
             ${
               app.helper?.accounts.some((a) => a.ready && !a.linked) || !linked.length

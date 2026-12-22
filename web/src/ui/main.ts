@@ -117,7 +117,8 @@ import { canInstall, installNow, onApple, postponeInstall, watchInstall } from "
 import { keep, keepChoices, recording, setRecording, type Recording } from "./choices.ts";
 import type { Moment } from "../core/choices/index.ts";
 import { kindOfAssignment } from "../core/estimates/kinds.ts";
-import { askToNotify, canNotify, showNotification } from "./notifications.ts";
+import { alertsFor, endText, startText } from "../core/alerts/index.ts";
+import { askToNotify, canNotify, serverAlerts, showNotification } from "./notifications.ts";
 import { installView } from "./views/install.ts";
 import { homeworkView } from "./views/homework.ts";
 import { connectView } from "./views/connect.ts";
@@ -469,6 +470,10 @@ export class TalonApp extends LitElement {
       if (this.screen === "goal" || this.screen === "estimate") this.screen = "homework";
       this.syncedAt = saved.syncedAt ?? "";
       this.undated = saved.undated ?? 0;
+      if (isLook(saved.look)) {
+        this.look = saved.look;
+        saveLook(saved.look);
+      }
       this.clockText = localValue(this.clock.now());
       if (this.screen === "next-day") void this.loadReport();
       this.dropOldPlan();
@@ -500,7 +505,10 @@ export class TalonApp extends LitElement {
     void this.rateWork();
     this.helperChecked = true;
     if (this.signingIn) this.watchSignIn();
-    if (!this.linkedAccounts.length) return void this.syncCalendars();
+    if (!this.linkedAccounts.length) {
+      void this.account.start();
+      return void this.syncCalendars();
+    }
     // Linked in another browser or on an earlier day: there's nothing left to ask.
     if (this.panel === "connect" && !this.signingIn) this.panel = "";
     rememberMode("live");
@@ -658,13 +666,17 @@ export class TalonApp extends LitElement {
           .map((s) => s.message ?? `${s.name} couldn't be read. Try Refresh.`)
           .join(" ");
         await this.checkHelper();
+        // The homework page says so itself, with a button to link again.
+        if (this.account.lapsed) this.error = "";
       }
       this.save();
+      if (complete) this.account.homeworkRead();
       void this.loadDates();
     } catch (error) {
       this.error = error instanceof Error ? error.message : "Your homework didn't load.";
       this.unread = true;
       await this.checkHelper();
+      if (this.account.lapsed) this.error = "";
     } finally {
       this.syncing = false;
     }
@@ -979,6 +991,7 @@ export class TalonApp extends LitElement {
     if (!isLook(look)) return;
     this.look = look;
     saveLook(look);
+    if (this.live) this.save();
     const you = this.flock?.you;
     if (you && this.account.usable)
       this.flockProblem = await this.account.setFlock(you.name, you.shown);
@@ -1236,6 +1249,8 @@ export class TalonApp extends LitElement {
             schoolClasses: this.schoolClasses,
             syncedAt: this.syncedAt,
             undated: this.undated,
+            look: this.look,
+            alerts: alertsFor(this.runner, this.state.assignments, this.clock.now()),
           }
         : {}),
       state: this.state,
@@ -1268,7 +1283,15 @@ export class TalonApp extends LitElement {
       this.completedRunner?.flight.roundId,
       this.tonight,
       this.attempt,
+      this.live && this.look,
     ]);
+  }
+  get workPrint(): string {
+    return JSON.stringify(this.state.assignments);
+  }
+  /** Picks worth keeping that aren't worth asking about when two devices differ. */
+  get hasSettings(): boolean {
+    return !!this.state.goal?.courses.length;
   }
   /** True once there's something here a student would miss. */
   get hasWork(): boolean {
@@ -1408,9 +1431,7 @@ export class TalonApp extends LitElement {
         if (c.kind === "started" || c.kind === "unconfirmed") {
           const b = r.state.flight.blocks.find((x) => x.id === c.blockId);
           if (b)
-            this.notify(
-              `${title(b, this.state.assignments)} ${c.kind === "started" ? `started for ${Math.round((Date.parse(b.end) - Date.parse(b.start)) / 60000)} minutes` : "ended. Choose what to do next."}`,
-            );
+            this.notify((c.kind === "started" ? startText : endText)(b, this.state.assignments));
         }
       if (r.changes.length) this.save();
     } catch {
@@ -1419,10 +1440,14 @@ export class TalonApp extends LitElement {
   }
   notify(text: string) {
     this.flash(text);
-    void showNotification(text);
+    // Otherwise the server sends this one, so it isn't shown twice.
+    if (!serverAlerts() || !this.live) void showNotification(text);
   }
   async allowNotifications() {
+    // An iPhone only allows notifications in the installed app.
+    if (typeof Notification === "undefined" && canInstall(true)) return this.openInstall();
     this.notificationAllowed = await askToNotify();
+    if (this.notificationAllowed) void this.account.connectAlerts();
     this.flash(
       this.notificationAllowed
         ? "Notifications are on."

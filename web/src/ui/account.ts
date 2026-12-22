@@ -2,6 +2,9 @@
 // Everything here can fail without getting in the way. The browser's own copy is always complete.
 import type { TalonApp } from "./main.ts";
 import { deleteChoices, forgetChoices, uploadChoices } from "./choices.ts";
+import { deviceLogin } from "./device.ts";
+import { connectAlerts, disconnectAlerts } from "./notifications.ts";
+import { keepSignedIn } from "./hosted.ts";
 import { students } from "./students.ts";
 import { isLook, saveLook } from "./hawk/looks.ts";
 
@@ -60,6 +63,8 @@ export class StudentAccount {
   private starting?: Promise<void>;
   private touched = 0;
   private print = "";
+  /** The homework list as the server last had it. */
+  private work = "";
   private saving?: ReturnType<typeof setTimeout>;
   private pushing = false;
   private news = "";
@@ -71,11 +76,14 @@ export class StudentAccount {
   /** Whether this copy of Talon can keep anything on the server. */
   get usable() {
     const { app } = this;
-    return (
-      app.live &&
-      !!app.helper?.hosted &&
-      app.linkedAccounts.some((account) => account.id === "blackbaud")
-    );
+    return app.live && !!app.helper?.hosted && (this.linked || !!deviceLogin());
+  }
+  private get linked() {
+    return this.app.linkedAccounts.some((account) => account.id === "blackbaud");
+  }
+  /** Blackbaud ended its login. Everything but reading new homework still works. */
+  get lapsed() {
+    return this.usable && !this.linked;
   }
 
   listen() {
@@ -105,6 +113,7 @@ export class StudentAccount {
     if (document.visibilityState !== "visible") return;
     if (this.app.panel === "flock") void this.loadFlock();
     if (!this.usable) return;
+    if (this.linked) void keepSignedIn();
     void this.start();
   }
 
@@ -117,6 +126,7 @@ export class StudentAccount {
   }
   stop() {
     this.ready = false;
+    disconnectAlerts();
     this.news = "";
     this.app.otherPlan = null;
     this.app.flock = null;
@@ -129,6 +139,9 @@ export class StudentAccount {
     if (reply.status !== 200 || !this.usable) return;
     const theirs = reply.body as unknown as OtherPlan;
     if (typeof theirs.owner !== "string") return;
+    this.work = JSON.stringify(
+      (theirs.data as { state?: { assignments?: unknown } } | null)?.state?.assignments ?? null,
+    );
     const mine = readMeta();
     const first = !this.ready;
     if (mine && mine.owner !== theirs.owner) {
@@ -139,7 +152,8 @@ export class StudentAccount {
       writeMeta({ owner: theirs.owner, revision: 0, dirty: false });
       if (theirs.data) this.take(theirs);
     } else if (!mine) {
-      if (!theirs.data) writeMeta({ owner: theirs.owner, revision: 0, dirty: app.hasWork });
+      if (!theirs.data)
+        writeMeta({ owner: theirs.owner, revision: 0, dirty: app.hasWork || app.hasSettings });
       else if (app.hasWork) app.otherPlan = theirs;
       else this.take(theirs);
     } else if (theirs.data && theirs.revision !== mine.revision) {
@@ -149,15 +163,26 @@ export class StudentAccount {
     this.ready = true;
     this.print = app.planPrint;
     if (readMeta()?.dirty) this.later();
+    void this.connectAlerts();
     if (first) {
       void uploadChoices();
       void this.loadFlock();
     } else void this.tellFlock();
   }
+  async connectAlerts() {
+    if (this.ready) await connectAlerts();
+  }
   private take(theirs: OtherPlan) {
     if (!this.app.takePlan(theirs.data)) return;
     writeMeta({ owner: theirs.owner, revision: theirs.revision, dirty: false });
     this.print = this.app.planPrint;
+    this.work = this.app.workPrint;
+  }
+  /** Shares newly read homework, so a device Blackbaud signed out of still gets it. */
+  homeworkRead() {
+    // Until something is planned, each device's own reading is enough.
+    if (this.ready && readMeta()?.revision && this.app.workPrint !== this.work)
+      void this.push(false, true);
   }
 
   /** The app saved its plan in this browser. */
@@ -177,11 +202,13 @@ export class StudentAccount {
     clearTimeout(this.saving);
     this.saving = setTimeout(() => void this.push(), SAVE_AFTER);
   }
-  private async push(closing = false) {
+  private async push(closing = false, homework = false) {
     const mine = readMeta();
-    if (!this.ready || this.pushing || !mine?.dirty || this.app.otherPlan) return;
+    if (!this.ready || this.pushing || !mine || this.app.otherPlan) return;
+    if (!mine.dirty && !homework) return;
     this.pushing = true;
     const print = this.app.planPrint;
+    const work = this.app.workPrint;
     try {
       const data = this.app.planData();
       // Browsers cap what a closing page may send. A bigger plan goes up next time.
@@ -194,10 +221,15 @@ export class StudentAccount {
       );
       if (reply.status === 200) {
         const changed = this.app.planPrint !== print;
+        this.work = work;
         writeMeta({ ...mine, revision: reply.body.revision as number, dirty: changed });
         if (changed) this.later();
-      } else if (reply.status === 409) this.app.otherPlan = reply.body as unknown as OtherPlan;
-      else if (reply.status === 403) this.ready = false;
+      } else if (reply.status === 409) {
+        const theirs = reply.body as unknown as OtherPlan;
+        // Nothing of the student's is at stake when only the homework list was new here.
+        if (readMeta()?.dirty) this.app.otherPlan = theirs;
+        else if (!this.app.midEdit) this.take(theirs);
+      } else if (reply.status === 403) this.ready = false;
     } catch {
       /* Still marked as changed, so the next check sends it. */
     } finally {

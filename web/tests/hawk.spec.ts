@@ -59,7 +59,7 @@ test.describe("on a wide screen", () => {
     await expect.poll(left, { intervals: [20] }).toBeLessThan(600);
     // One flight at a time: loading fast isn't mistaken for a Flight starting.
     expect(await hawk(page).evaluate((el) => el.getAnimations().length)).toBe(1);
-    await page.waitForTimeout(2000);
+    await expect.poll(() => hawk(page).evaluate((el) => el.getAnimations().length)).toBe(0);
     const box = (await hawk(page).boundingBox())!;
     const card = (await page.locator("main").boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - card.x / 2)).toBeLessThan(2);

@@ -1,5 +1,6 @@
 // Each student's test log, plan and Flock entry. Students are known only by a scrambled id.
 import type { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 
 export interface LogRow {
   seq: number;
@@ -42,6 +43,11 @@ const HOUR = 3_600_000;
 /** A flying bird with no news for this long is dropped. */
 const QUIET_MS = 3 * HOUR;
 const MAX_LOG_ROWS = 20_000;
+const DAY = 24 * HOUR;
+/** A device that hasn't opened Talon for this long links its school again. */
+const DEVICE_MS = 60 * DAY;
+const MAX_DEVICES = 20;
+const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** The evening a moment belongs to, as a date. It changes at 8 AM. */
 export function nightOf(at: number, timeZone = "America/New_York"): string {
@@ -49,6 +55,36 @@ export function nightOf(at: number, timeZone = "America/New_York"): string {
     new Intl.DateTimeFormat("en-CA", { timeZone, ...options }).format(when);
   const early = Number(part({ hour: "2-digit", hourCycle: "h23" })) < 8;
   return part({ dateStyle: "short" }, early ? at - 12 * HOUR : at);
+}
+
+/** Where one browser's alerts go. */
+export interface PushAddress {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+export interface Alert {
+  at: number;
+  text: string;
+}
+export interface DueAlert {
+  to: PushAddress;
+  text: string;
+}
+const MAX_ALERTS = 80;
+/** An alert this late says something that's no longer true. */
+const LATE_MS = 5 * 60_000;
+
+/** The alerts a saved plan asks for. Anything odd is left out. */
+function alertsIn(data: unknown): Alert[] {
+  const list = (data as { alerts?: unknown } | null)?.alerts;
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, MAX_ALERTS).flatMap((v: { at?: unknown; text?: unknown } | null) => {
+    const at = typeof v?.at === "string" ? Date.parse(v.at) : NaN;
+    return Number.isFinite(at) && typeof v?.text === "string" && v.text
+      ? [{ at, text: v.text.slice(0, 300) }]
+      : [];
+  });
 }
 
 export function createStore(db: Database, now: () => number = Date.now) {
@@ -67,6 +103,16 @@ export function createStore(db: Database, now: () => number = Date.now) {
       state TEXT, done INTEGER NOT NULL, planned INTEGER NOT NULL, rating INTEGER,
       night TEXT NOT NULL, landed INTEGER, saved INTEGER NOT NULL, look TEXT
     );
+    CREATE TABLE IF NOT EXISTS device (
+      hash TEXT PRIMARY KEY, student TEXT NOT NULL, used INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS push (
+      endpoint TEXT PRIMARY KEY, device TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS alert (
+      student TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS alert_at ON alert (at);
   `);
   const readPlan = (student: string): SavedPlan | null => {
     const row = db
@@ -78,6 +124,57 @@ export function createStore(db: Database, now: () => number = Date.now) {
   };
 
   return {
+    /** Only a hash of each device's login is kept, so this table can't sign anyone in. */
+    addDevice: db.transaction((student: string, token: string) => {
+      db.query("DELETE FROM device WHERE used < ?").run(now() - DEVICE_MS);
+      db.query("INSERT INTO device VALUES (?, ?, ?)").run(hash(token), student, now());
+      db.query(
+        `DELETE FROM device WHERE student = ?1 AND hash NOT IN
+         (SELECT hash FROM device WHERE student = ?1 ORDER BY used DESC, rowid DESC LIMIT ?2)`,
+      ).run(student, MAX_DEVICES);
+    }),
+    deviceStudent(token: string): string | null {
+      const key = hash(token);
+      const row = db
+        .query<{ student: string; used: number }, [string]>(
+          "SELECT student, used FROM device WHERE hash = ?",
+        )
+        .get(key);
+      if (!row || row.used < now() - DEVICE_MS) return null;
+      if (row.used < now() - DAY)
+        db.query("UPDATE device SET used = ? WHERE hash = ?").run(now(), key);
+      return row.student;
+    },
+    removeDevice(token: string) {
+      db.query("DELETE FROM device WHERE hash = ?").run(hash(token));
+      db.query("DELETE FROM push WHERE device = ?").run(hash(token));
+    },
+    /** Alerts belong to a device's login, so they stop when it signs out or someone else signs in. */
+    setPush: db.transaction((token: string, a: PushAddress) => {
+      db.query("DELETE FROM push WHERE device = ?").run(hash(token));
+      db.query("INSERT OR REPLACE INTO push VALUES (?, ?, ?, ?)").run(
+        a.endpoint,
+        hash(token),
+        a.p256dh,
+        a.auth,
+      );
+    }),
+    removePush(endpoint: string) {
+      db.query("DELETE FROM push WHERE endpoint = ?").run(endpoint);
+    },
+    /** Removes the alerts due by now and returns the ones still worth sending. */
+    takeDueAlerts: db.transaction((): DueAlert[] => {
+      const due = db
+        .query<DueAlert["to"] & { text: string }, [number, number]>(
+          `SELECT push.endpoint, push.p256dh, push.auth, alert.text FROM alert
+           JOIN device ON device.student = alert.student
+           JOIN push ON push.device = device.hash
+           WHERE alert.at <= ? AND alert.at > ? ORDER BY alert.at`,
+        )
+        .all(now(), now() - LATE_MS);
+      db.query("DELETE FROM alert WHERE at <= ?").run(now());
+      return due.map(({ text, ...to }) => ({ to, text }));
+    }),
     addLog: db.transaction((student: string, device: string, rows: LogRow[]) => {
       const kept = db
         .query<{ n: number }, [string]>("SELECT count(*) AS n FROM log WHERE student = ?")
@@ -107,6 +204,10 @@ export function createStore(db: Database, now: () => number = Date.now) {
           JSON.stringify(data),
           now(),
         );
+        // Ones already due are about to be sent, so only later ones are replaced.
+        db.query("DELETE FROM alert WHERE student = ? AND at > ?").run(student, now());
+        for (const { at, text } of alertsIn(data))
+          if (at > now()) db.query("INSERT INTO alert VALUES (?, ?, ?)").run(student, at, text);
         return { saved: true, revision };
       },
     ),

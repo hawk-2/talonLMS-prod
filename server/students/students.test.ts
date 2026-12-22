@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createGatewayServer } from "@hawk2/rook";
 import type { AddressInfo } from "node:net";
+import { pushAddress, sendDue } from "./alerts.ts";
 import { schoolIdentity, studentsHandler } from "./service.ts";
 import { createStore, nightOf } from "./store.ts";
 
@@ -9,6 +10,7 @@ let now = 0;
 let db: Database;
 let url = "";
 let stop: () => void;
+let store: ReturnType<typeof createStore>;
 const row = (seq: number, what = "Tapped") => ({
   seq,
   at: "2026-12-22T23:00:00Z",
@@ -21,9 +23,11 @@ const flying = { name: "Quiet Heron", shown: true, state: "flying", done: 1, pla
 beforeEach(async () => {
   now = Date.parse("2026-12-22T21:00:00-05:00");
   db = new Database(":memory:");
+  store = createStore(db, () => now);
   const server = createGatewayServer(
     studentsHandler({
-      store: createStore(db, () => now),
+      store,
+      alertKey: "public-key",
       identify: async (s) => (s.startsWith("student-") ? s : null),
       origins: [],
       now: () => now,
@@ -61,6 +65,145 @@ describe("test logs", () => {
     expect((await call("", "POST", "log", { device: "x", rows: [] })).status).toBe(401);
     expect((await call("a", "POST", "log", { device: "x", rows: [{ seq: -1 }] })).status).toBe(400);
     expect((await call("a", "POST", "log", "nope")).status).toBe(400);
+  });
+});
+
+describe("device logins", () => {
+  const using = async (login: string, method: string, path: string, body?: unknown) => {
+    const reply = await fetch(`${url}/students/${path}`, {
+      method,
+      headers: { "x-talon-blackbaud-session": login },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: reply.status, body: (await reply.json()) as any };
+  };
+  const device = async (who: string) => (await call(who, "POST", "device")).body.token as string;
+  test("open the same student's plan, and only a hash is stored", async () => {
+    const token = await device("a");
+    await call("a", "PUT", "plan", { base: 0, data: { from: "phone" }, owner: "student-a" });
+    expect((await using(token, "GET", "plan")).body).toMatchObject({
+      owner: "student-a",
+      data: { from: "phone" },
+    });
+    expect(JSON.stringify(db.query("SELECT * FROM device").all())).not.toContain(token);
+  });
+  test("can't make another login, and a made-up one is refused", async () => {
+    const token = await device("a");
+    expect((await using(token, "POST", "device")).status).toBe(400);
+    expect((await using(`talon_${"0".repeat(64)}`, "GET", "plan")).status).toBe(401);
+    expect((await call("", "POST", "device")).status).toBe(401);
+  });
+  test("signing out ends that device only", async () => {
+    const [phone, laptop] = [await device("a"), await device("a")];
+    await using(phone, "DELETE", "device");
+    expect((await using(phone, "GET", "plan")).status).toBe(401);
+    expect((await using(laptop, "GET", "plan")).status).toBe(200);
+  });
+  test("last 60 days from the last use", async () => {
+    const token = await device("a");
+    for (let i = 0; i < 3; i++) {
+      now += 50 * 86_400_000;
+      expect((await using(token, "GET", "plan")).status).toBe(200);
+    }
+    now += 61 * 86_400_000;
+    expect((await using(token, "GET", "plan")).status).toBe(401);
+  });
+});
+
+describe("alerts", () => {
+  const address = (name: string) => ({
+    endpoint: `https://fcm.googleapis.com/fcm/send/${name}`,
+    keys: { p256dh: "p".repeat(87), auth: "a".repeat(22) },
+  });
+  const soon = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
+  const phone = async (who: string, name: string) => {
+    const { token } = (await call(who, "POST", "device")).body;
+    const reply = await fetch(`${url}/students/alerts`, {
+      method: "PUT",
+      headers: { "x-talon-blackbaud-session": token },
+      body: JSON.stringify(address(name)),
+    });
+    expect(reply.status).toBe(200);
+    return token as string;
+  };
+  const plan = (who: string, base: number, alerts: unknown) =>
+    call(who, "PUT", "plan", { base, data: { alerts }, owner: `student-${who}` });
+  const deliver = async (answer = async () => true) => {
+    const sent: string[] = [];
+    await sendDue(store, async (to, text) => {
+      sent.push(`${to.endpoint.split("/").at(-1)}: ${text}`);
+      return answer();
+    });
+    return sent.sort();
+  };
+
+  test("go to all of a student's devices when due, once, and to nobody else", async () => {
+    await phone("a", "a-phone");
+    await phone("a", "a-laptop");
+    await phone("b", "b-phone");
+    await plan("a", 0, [{ at: soon(10), text: "Acids ended" }]);
+    expect(await deliver()).toEqual([]);
+    now += 10 * 60_000;
+    expect(await deliver()).toEqual(["a-laptop: Acids ended", "a-phone: Acids ended"]);
+    expect(await deliver()).toEqual([]);
+  });
+  test("a changed plan replaces what's still to come, and an old alert is dropped", async () => {
+    await phone("a", "phone");
+    await plan("a", 0, [{ at: soon(10), text: "Old" }]);
+    await plan("a", 1, [{ at: soon(20), text: "New" }]);
+    now += 10 * 60_000;
+    expect(await deliver()).toEqual([]);
+    now += 16 * 60_000;
+    expect(await deliver()).toEqual([]);
+  });
+  test("one already due survives a save that lands before it's sent", async () => {
+    await phone("a", "phone");
+    await plan("a", 0, [{ at: soon(1), text: "Due" }]);
+    now += 61_000;
+    await plan("a", 1, []);
+    expect(await deliver()).toEqual(["phone: Due"]);
+  });
+  test("stop after signing out, and after the browser drops them", async () => {
+    const token = await phone("a", "phone");
+    await phone("a", "gone");
+    await plan(
+      "a",
+      0,
+      [1, 2, 3].map((n) => ({ at: soon(n), text: `${n}` })),
+    );
+    await fetch(`${url}/students/device`, {
+      method: "DELETE",
+      headers: { "x-talon-blackbaud-session": token },
+    });
+    now += 60_000;
+    expect(await deliver(async () => false)).toEqual(["gone: 1"]);
+    now += 60_000;
+    expect(await deliver()).toEqual([]);
+  });
+  test("a service that fails once is tried again", async () => {
+    await phone("a", "phone");
+    await plan("a", 0, [{ at: soon(1), text: "Hi" }]);
+    now += 60_000;
+    let tries = 0;
+    await deliver(async () => {
+      if (!tries++) throw new Error("busy");
+      return true;
+    });
+    expect(tries).toBe(2);
+  });
+  test("only a browser's own push service is accepted, with a device login", async () => {
+    expect(pushAddress(address("x"))).toBeDefined();
+    const apple = { ...address("x"), endpoint: "https://web.push.apple.com/abc" };
+    expect(pushAddress(apple)).toBeDefined();
+    for (const endpoint of [
+      "http://fcm.googleapis.com/x",
+      "https://fcm.googleapis.com.evil.example/x",
+      "https://evilpush.apple.com/x",
+      "https://127.0.0.1/x",
+      "https://fcm.googleapis.com:8443/x",
+    ])
+      expect(pushAddress({ ...address("x"), endpoint })).toBeUndefined();
+    expect((await call("a", "PUT", "alerts", address("x"))).status).toBe(400);
   });
 });
 

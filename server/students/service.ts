@@ -1,5 +1,5 @@
 // What the site can ask of the student store. A school session says who is asking.
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import {
   createHandler,
   limiter,
@@ -7,6 +7,7 @@ import {
   type Reply,
   type RequestContext,
 } from "@hawk2/rook";
+import { pushAddress } from "./alerts.ts";
 import type { FlockEntry, LogRow, Store } from "./store.ts";
 
 /** The student a session belongs to, or null when it's no longer good. Throws if the school can't be reached. */
@@ -86,6 +87,9 @@ function flockEntry(v: unknown): FlockEntry | string {
   };
 }
 
+/** Marks a device's own login, so it's never mistaken for a school session or sent to the school. */
+const DEVICE = "talon_";
+
 const bad = (error = "invalid"): Reply => ({ status: 400, body: { error } });
 const parse = (body = ""): unknown => {
   try {
@@ -99,6 +103,8 @@ export interface StudentsOptions {
   store: Store;
   identify: Identify;
   origins: readonly string[];
+  /** The public half of the key that signs alerts. Without it, alerts are off. */
+  alertKey?: string;
   now?: () => number;
 }
 
@@ -106,6 +112,7 @@ export function studentsHandler({
   store,
   identify,
   origins,
+  alertKey,
   now = Date.now,
 }: StudentsOptions): GatewayHandler {
   const everyone = limiter({ max: 3000, windowMs: 60_000, now });
@@ -116,10 +123,12 @@ export function studentsHandler({
     if (!mine) each.set(student, (mine = limiter({ max: 90, windowMs: 60_000, now })));
     return mine();
   };
+  const who = async (login?: string) =>
+    !login ? null : login.startsWith(DEVICE) ? store.deviceStudent(login) : identify(login);
   const signedIn =
     (run: (student: string, c: RequestContext) => Reply) =>
     async (c: RequestContext): Promise<Reply> => {
-      const student = c.session ? await identify(c.session) : null;
+      const student = await who(c.session);
       if (!student) return { status: 401, body: { error: "Link your school first." } };
       if (!mayAsk(student)) return { status: 429, body: { error: "Too many requests." } };
       return run(student, c);
@@ -139,6 +148,36 @@ export function studentsHandler({
     healthCheck: true,
     now,
     routes: [
+      route(
+        "POST",
+        "/students/device",
+        signedIn((student, c) => {
+          // Only the school can vouch for a new device.
+          if (c.session!.startsWith(DEVICE)) return bad();
+          const token = DEVICE + randomBytes(32).toString("hex");
+          store.addDevice(student, token);
+          return { status: 200, body: { token } };
+        }),
+      ),
+      route("DELETE", "/students/device", async (c) => {
+        if (c.session?.startsWith(DEVICE)) store.removeDevice(c.session);
+        return { status: 200, body: { ok: true } };
+      }),
+      route("GET", "/students/alerts", async () => ({
+        status: 200,
+        body: { key: alertKey ?? null },
+      })),
+      route(
+        "PUT",
+        "/students/alerts",
+        signedIn((_, c) => {
+          const address = pushAddress(parse(c.body));
+          if (!alertKey || !address || !c.session!.startsWith(DEVICE)) return bad();
+          store.setPush(c.session!, address);
+          return { status: 200, body: { ok: true } };
+        }),
+        4096,
+      ),
       route(
         "POST",
         "/students/log",
@@ -183,7 +222,7 @@ export function studentsHandler({
         2 * 1024 * 1024,
       ),
       route("GET", "/students/flock", async (c) => {
-        const student = c.session ? await identify(c.session).catch(() => null) : null;
+        const student = await who(c.session).catch(() => null);
         return { status: 200, body: store.readFlock(student ?? undefined) };
       }),
       route(

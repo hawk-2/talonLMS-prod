@@ -13,10 +13,15 @@ import {
   type Account,
   type AssignmentContent,
 } from "@hawk2/osprey";
+import { deviceLogin, forgetDevice } from "./device.ts";
 import type { SchoolHomework } from "../core/live/index.ts";
 import type { AccountStatus, HelperStatus } from "./live.ts";
 
 const KEY = "talon-blackbaud";
+/** When the login was last made or renewed. */
+const AT_KEY = "talon-blackbaud-at";
+/** Blackbaud drops a login unused for 90 minutes, so an open Talon renews it well before. */
+const RENEW_AFTER = 40 * 60_000;
 /** Blackbaud attempts run out after a while, and so does this wait. */
 const WAIT_MS = 10 * 60_000;
 
@@ -56,6 +61,7 @@ function saved(): Account | undefined {
 function save(account: Account) {
   try {
     localStorage.setItem(KEY, JSON.stringify(account));
+    localStorage.setItem(AT_KEY, String(Date.now()));
     temporary = undefined;
   } catch (error) {
     if (!(error instanceof DOMException && error.name === "SecurityError")) throw error;
@@ -70,6 +76,8 @@ function forget() {
     if (!(error instanceof DOMException && error.name === "SecurityError")) throw error;
   }
 }
+
+export const schoolSession = () => saved()?.blackbaud?.session;
 
 const request = (url: string, init: RequestInit = {}) => {
   const limit = AbortSignal.timeout(60_000);
@@ -203,6 +211,8 @@ async function complete(mine: number, attempt: string, callback: string) {
   try {
     const blackbaud = await finishSignIn(request, "", "", attempt, callback);
     if (mine !== attemptNumber) return;
+    // Whoever linked now may not be who used this device before.
+    forgetDevice();
     save({ teamCode: "", blackbaud });
     signIn = { state: "idle" };
   } catch (error) {
@@ -215,6 +225,14 @@ export async function unlink(): Promise<HelperStatus> {
   cancel?.();
   cancel = undefined;
   signIn = { state: "idle" };
+  const device = deviceLogin();
+  if (device)
+    void fetch("/students/device", {
+      method: "DELETE",
+      headers: { "x-talon-blackbaud-session": device },
+      keepalive: true,
+    }).catch(() => {});
+  forgetDevice();
   forget();
   return current();
 }
@@ -255,6 +273,29 @@ async function readNow(): Promise<SchoolHomework> {
     return failed("Your Blackbaud sign-in ran out. Link it again.");
   } catch (error) {
     return failed(explain(error));
+  }
+}
+
+let renewTried = 0;
+/** Renews the login before Blackbaud would drop it. One that's already gone is left for the next read. */
+export async function keepSignedIn(): Promise<void> {
+  const due = () => {
+    if (temporary || !saved() || Date.now() - renewTried < 10 * 60_000) return false;
+    return Date.now() - Number(localStorage.getItem(AT_KEY) ?? 0) >= RENEW_AFTER;
+  };
+  if (!due()) return;
+  const renew = async () => {
+    const account = saved();
+    // Another tab may have renewed it while this one waited.
+    if (!account?.blackbaud || !due()) return;
+    renewTried = Date.now();
+    const blackbaud = await renewSignIn(request, "", "", account.blackbaud.renewal);
+    if (saved()?.blackbaud?.renewal === account.blackbaud.renewal) save({ ...account, blackbaud });
+  };
+  try {
+    await (navigator.locks ? navigator.locks.request(KEY, renew) : renew());
+  } catch {
+    /* The next read says so if the login is gone. */
   }
 }
 

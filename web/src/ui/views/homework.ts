@@ -11,6 +11,11 @@ const NEW = "+";
 
 function school(app: TalonApp): TemplateResult | typeof nothing {
   if (!app.helperChecked) return nothing;
+  if (app.account.lapsed)
+    return html`<div class="school-line">
+      <p role="status">Blackbaud signed you out. Your plan still saves.</p>
+      <button @click=${app.openConnect}>Get new homework</button>
+    </div>`;
   const names = app.linkedAccounts.map((a) => a.name).join(" and ");
   if (!names)
     return html`<div class="school-line">

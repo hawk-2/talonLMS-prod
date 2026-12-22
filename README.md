@@ -74,6 +74,12 @@ The web app checks `/ai/healthz` before enabling model features. Vercel forwards
 
 Keep `MODEL_KEY` in the service secrets and list trusted web origins in `AI_ORIGINS`. Build from the repository root with `bun build server/ai/main.ts --target=bun --outfile server/ai/dist/main.js`. The Docker build context is `server/ai/`.
 
+## Student service
+
+`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A school session proves who the student is once. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session.
+
+It also sends an alert when each block starts and ends, so a locked phone hears about it. Set `ALERT_PUBLIC_KEY`, `ALERT_PRIVATE_KEY` (a VAPID key pair) and `ALERT_SITE` to turn alerts on. The machine has to stay on, because alerts go out while nobody has Talon open. On an iPhone, alerts work only after Talon is added to the Home Screen.
+
 ## Embed the hosted app
 
 Serve the built site over HTTPS. Allow only trusted parents in the host's Content-Security-Policy, for example `frame-ancestors 'self' https://portal.example`. Remove any conflicting X-Frame-Options header on the app. The local helper allows same-origin framing only.

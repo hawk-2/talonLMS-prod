@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 
@@ -7,6 +7,7 @@ const HOME = "http://hosted.localhost:4173/";
 const PORT = 4197 + Number(process.env.TEST_PARALLEL_INDEX ?? 0);
 const SERVICE = `http://127.0.0.1:${PORT}`;
 let service: ChildProcess;
+let open: BrowserContext[] = [];
 test.describe.configure({ mode: "parallel" });
 
 test.beforeEach(async () => {
@@ -22,6 +23,14 @@ test.beforeEach(async () => {
   });
 });
 test.afterEach(async () => {
+  // A page left open would keep saving into the next test's service.
+  await Promise.all(
+    open.map(async (context) => {
+      await context.unrouteAll({ behavior: "ignoreErrors" });
+      await context.close();
+    }),
+  );
+  open = [];
   if (service.exitCode !== null) return;
   const gone = new Promise((resolve) => service.once("exit", resolve));
   service.kill();
@@ -47,6 +56,7 @@ async function device(
   empty = true,
 ) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  open.push(context);
   const link = { down: false };
   await context.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
   await context.route("**/signin/config.json", (r) =>
@@ -127,7 +137,10 @@ test("a second student on a shared computer starts fresh, and the first gets the
   await box(page, "Acids reading").check();
   await expect.poll(() => saved(page)).toMatchObject({ dirty: false, revision: 1 });
   const link = (to: string) =>
-    page.evaluate((a) => localStorage.setItem("talon-blackbaud", a), account(to));
+    page.evaluate((a) => {
+      localStorage.setItem("talon-blackbaud", a);
+      localStorage.removeItem("talon-device");
+    }, account(to));
   await link("bob.shared");
   await page.reload();
   await expect.poll(() => saved(page)).toMatchObject({ owner: "bob" });
@@ -248,4 +261,108 @@ test("the sample Flock is labeled and fits a small phone", async ({ page }) => {
       await page.waitForTimeout(900);
       await page.screenshot({ path: `${process.env.S}/f-${w}.png`, fullPage: true });
     }
+});
+
+/** Blackbaud ends the login and refuses to renew it. */
+async function lapse(context: BrowserContext) {
+  await context.route("**/api/**", (r) => r.fulfill({ status: 401, json: { error: "expired" } }));
+  const sources = [{ id: "corvus", name: "Blackbaud", ok: false, reason: "permission" }];
+  await context.route("**/api/snapshot", (r) =>
+    r.fulfill({ json: { sources, assignments: [], announcements: [], materials: [] } }),
+  );
+}
+
+test("a phone Blackbaud signed out of still opens and syncs everything", async ({ browser }) => {
+  const phone = await device(browser, "alice.phone");
+  await expect
+    .poll(() => phone.page.evaluate(() => localStorage.getItem("talon-device")))
+    .toMatch(/^talon_/);
+  await lapse(phone.context);
+  await phone.page.reload();
+  await expect(phone.page.getByRole("button", { name: "Get new homework" })).toBeVisible();
+  if (process.env.S) await phone.page.screenshot({ path: `${process.env.S}/f-lapsed.png` });
+  await box(phone.page, "Acids reading").check();
+  await expect.poll(() => saved(phone.page)).toMatchObject({ dirty: false, revision: 1 });
+
+  const laptop = await device(browser, "alice.laptop");
+  await expect(box(laptop.page, "Acids reading")).toBeChecked();
+  await box(laptop.page, "Bases worksheet").check();
+  await expect.poll(() => saved(laptop.page)).toMatchObject({ dirty: false, revision: 2 });
+  await phone.page.reload();
+  await expect(box(phone.page, "Bases worksheet")).toBeChecked();
+});
+
+test("the hawk's color follows the student to another device", async ({ browser }) => {
+  const phone = await device(browser, "alice.phone");
+  await expect.poll(() => saved(phone.page)).toMatchObject({ owner: "alice" });
+  await phone.page.getByRole("button", { name: "Settings" }).click();
+  await phone.page.getByRole("radio", { name: /Lagoon/i }).check({ force: true });
+  await expect.poll(() => saved(phone.page)).toMatchObject({ dirty: false, revision: 1 });
+  const laptop = await device(browser, "alice.laptop");
+  await expect
+    .poll(() => laptop.page.evaluate(() => (document.querySelector("talon-app") as any).look))
+    .toBe("lagoon");
+});
+
+test("signing out ends the device's own login too", async ({ browser }) => {
+  const { page } = await device(browser, "alice.phone");
+  const login = () => page.evaluate(() => localStorage.getItem("talon-device"));
+  await expect.poll(login).toMatch(/^talon_/);
+  const token = (await login())!;
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page
+    .getByRole("button", { name: /Sign out/ })
+    .first()
+    .click();
+  await expect.poll(login).toBeNull();
+  await expect
+    .poll(async () => {
+      const reply = await fetch(`${SERVICE}/students/plan`, {
+        headers: { "x-talon-blackbaud-session": token },
+      });
+      return reply.status;
+    })
+    .toBe(401);
+});
+
+test("an open Talon renews the Blackbaud login before it runs out", async ({ browser }) => {
+  const { page, context } = await device(browser, "alice.phone");
+  await expect.poll(() => saved(page)).toMatchObject({ owner: "alice" });
+  await context.clock.runFor(45 * 60_000);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("talon-blackbaud")))
+    .toContain("alice.renewed");
+});
+
+test("notifications reach the server, with an alert for each block", async ({ browser }) => {
+  const { page, context } = await device(browser, "alice.phone");
+  await context.grantPermissions(["notifications"]);
+  // Test browsers have no push service, so this stands in for it.
+  await context.addInitScript(() => {
+    const address = {
+      options: {},
+      toJSON: () => ({
+        endpoint: "https://web.push.apple.com/test",
+        keys: { p256dh: "p".repeat(87), auth: "a".repeat(22) },
+      }),
+    };
+    PushManager.prototype.getSubscription = async () => null;
+    PushManager.prototype.subscribe = async () => address as never;
+  });
+  await page.reload();
+  const table = async (name: string) => (await fetch(`${SERVICE}/test/${name}`)).json();
+  await expect.poll(async () => (await table("push")).length).toBe(1);
+
+  await box(page, "Acids reading").check();
+  await page.getByRole("button", { name: "Plan 1 assignment" }).click();
+  const block = page.getByRole("button", { name: /Acids reading.*unplaced/ });
+  await expect(block).toBeEnabled();
+  await block.press("Enter");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Confirm Flight" }).click();
+  await expect(page.getByRole("heading", { name: "Flight in progress" })).toBeVisible();
+  await expect
+    .poll(async () => (await table("alert")).map((a: { text: string }) => a.text))
+    .toContain("Acids reading ended. Choose what to do next.");
 });
