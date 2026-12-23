@@ -8,6 +8,33 @@ const SETTLE_MS = 5200;
 /** Just before the top of the stroke, with its wings about where the opening's first pose has them. */
 const READY = 5.5;
 const TURN = 2 * Math.PI;
+/** How far the long feathers at the wingtips bend with the air, in radians, and how far behind the wing they are. */
+const HARD_BEND = 0.46;
+const SOFT_BEND = 0.3;
+const LAG = 0.4;
+
+/**
+ * What the air does to the loose parts, in radians: the wingtips' bend, the tail's lift, sway and
+ * spread, how far the legs trail, how far apart the two are in their swing, and their sway.
+ */
+function air(angle: number, bend: number, wind: number): number[] {
+  // Three slow waves that never line up, so it doesn't look like a loop.
+  const gust =
+    0.5 * Math.sin(wind * 0.0011) +
+    0.3 * Math.sin(wind * 0.0019 + 1) +
+    0.2 * Math.sin(wind * 0.0031);
+  const effort = bend / SOFT_BEND;
+  return [
+    // The tips curl up as the wing pushes down, and droop as it lifts.
+    bend * Math.sin(angle - LAG),
+    0.15 * effort * Math.sin(angle - 1.3) + 0.05 * gust,
+    0.16 * gust,
+    0.14 + 0.12 * Math.sin(angle - 0.6),
+    0.3 + 0.15 * effort * Math.sin(angle - 1.7) + 0.07 * gust,
+    0.07 * Math.cos(angle - 1.7),
+    0.12 * gust,
+  ];
+}
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -30,6 +57,8 @@ function stroke(
 class Wings {
   private angle = 0;
   private last = 0;
+  /** How long the wind has blown, in milliseconds. */
+  private wind = 0;
   private settled = SETTLE_MS;
 
   /** Starts working at `effort`, from 0 for cruising to 1 for a take-off. */
@@ -47,6 +76,7 @@ class Wings {
     // After a pause the beat picks up where it was.
     const passed = Math.min(50, Math.max(0, now - this.last));
     this.last = Math.max(now, this.last);
+    this.wind += passed;
     this.settled = Math.min(SETTLE_MS, this.settled + passed);
     const effort = 1 - smooth(this.settled / SETTLE_MS);
     this.angle =
@@ -54,6 +84,7 @@ class Wings {
     const shape = new Array<number>(SHAPE.shapes).fill(0);
     stroke(SHAPE.full, this.angle, effort, shape);
     stroke(SHAPE.soft, this.angle, 1 - effort, shape);
+    shape.push(...air(this.angle, SOFT_BEND + (HARD_BEND - SOFT_BEND) * effort, this.wind));
     return shape;
   }
 }
@@ -63,5 +94,6 @@ export const wings = new Wings();
 export function softBeat(part: number): number[] {
   const shape = new Array<number>(SHAPE.shapes).fill(0);
   stroke(SHAPE.soft, TURN * smooth(part), 1, shape);
+  shape.push(...air(TURN * smooth(part), SOFT_BEND, 0));
   return shape;
 }

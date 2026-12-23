@@ -1,11 +1,16 @@
 /** Written by the model export, with /hawk/hawk.mesh. */
 export const SHAPE = {
-  points: 10300,
-  triangles: 20588,
+  /** The size of hawk.mesh. An old copy has another. */
+  bytes: 315606,
+  /** The feet, which are their own mesh. */
+  points: 1088,
+  triangles: 2139,
+  /** The feathers, the long ones first, and the body under them. */
+  feathers: 2538,
+  long: 72,
+  solid: 5576,
+  solidTriangles: 10540,
   shapes: 9,
-  /** The corner and size of the resting hawk, which its markings are measured on. */
-  low: [-1.636595, 0.130129, 0.064628],
-  span: [3.271663, 1.396505, 0.702329],
   /** How much of each shape makes a full wingbeat: a steady part, then waves once, twice and three times a beat. */
   full: [
     [-1.451976, 0.07334, 0.067759, -0.113874, 0.03353, 0.00602, 0.002967, 0.003244, 0.006221],

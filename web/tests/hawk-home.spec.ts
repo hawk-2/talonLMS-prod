@@ -80,24 +80,20 @@ test("with reduced motion the hawk stays still and in sight", async ({ page }) =
 });
 
 test("one wingbeat runs from the opening into the page, easing off slowly", async ({ page }) => {
-  // The up-and-down share of the wing's shape, read as each frame is drawn.
+  // How high the right wingtip is, read as each frame is drawn.
   await page.addInitScript(() => {
     const beats: [number, number][] = ((window as any).beats = []);
     const gl = WebGL2RenderingContext.prototype;
-    const send = gl.bufferSubData as any;
-    gl.bufferSubData = function (this: WebGL2RenderingContext, ...args: any[]) {
-      const at = args[2] as Float32Array;
-      // The first upload of a frame is where the points are, the second which way they face.
-      (this as any).turn = !(this as any).turn;
-      if ((this as any).turn) {
-        let high = -Infinity;
-        let low = Infinity;
-        for (let i = 0; i < at.length; i += 3)
-          if (at[i]! > 1.2) {
-            high = Math.max(high, at[i + 2]!);
-            low = Math.min(low, at[i + 2]!);
-          }
-        if (high > -Infinity) beats.push([performance.now(), (high + low) / 2]);
+    const send = gl.uniform4fv as any;
+    gl.uniform4fv = function (this: WebGL2RenderingContext, ...args: any[]) {
+      const moves = args[1] as Float32Array;
+      // The 25 parts that carry the feathers, three rows each. The feathers get them, then the body.
+      if (moves.length === 300) {
+        (this as any).turn = !(this as any).turn;
+        // The last part of the right wing is the thirteenth, and its third row is up and down.
+        const [x, y, z, up] = moves.slice(12 * 12 + 8);
+        if ((this as any).turn)
+          beats.push([performance.now(), x! * 1.45 + y! * 0.1 + z! * 0.63 + up!]);
       }
       return send.apply(this, args);
     } as any;

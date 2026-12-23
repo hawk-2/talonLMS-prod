@@ -5,16 +5,16 @@ type Vec = readonly [number, number, number];
 /** Three rows of a rotation. */
 type Turn = readonly [Vec, Vec, Vec];
 
-/** Back, dark markings, underside, tail, feet, bars, tips. The feet stay gold: they're the logo. */
+/** Back, dark markings, underside, tail, feet, feather edges, tips. The feet stay gold: they're the logo. */
 const COLORS: Record<Look, string> = {
-  redtail: "96603c 4a3344 f6e3c4 c2552f f2bd6b d9a56f 1b1830",
-  snow: "e9e6e4 8d93ad ffffff b9c0d6 f2bd6b c3c9da 2a3150",
-  slate: "5f7fa8 2d3a5e dfe9f5 37507d f2bd6b 9db6d3 141b33",
-  midnight: "4d59ad 232a5c 929cd6 f2bd6b f2bd6b 5f69a0 0c1024",
-  golden: "d9992f 7a4a1e ffe9b0 8a4b1c f2bd6b f3c65f 3a2415",
-  lagoon: "2f9c98 15505c cdf1ea e8875a f2bd6b 7fd0c6 0e2c3a",
-  violet: "8a6cc4 43306f e9defa d86fa0 f2bd6b bda6e6 1d1538",
-  rose: "cf5b6c 6d2740 ffdcd8 7c2346 f2bd6b ee9d9c 2c1024",
+  redtail: "7d583e 34231b f8eedc 9a4227 f2bd6b d3a878 231a16",
+  snow: "dcdce0 6c7288 ffffff aab3cc f2bd6b f7f7fa 363d56",
+  slate: "617fa3 2a3a57 dfe7f0 33496f f2bd6b 9fb6cd 1a2540",
+  midnight: "4b58a4 222960 a6afe0 dd9e48 f2bd6b 8590d2 22285a",
+  golden: "c98325 613811 fbe3a8 80401a f2bd6b f0bd5c 331e10",
+  lagoon: "289692 11484f cdece6 dd7650 f2bd6b 74c9bd 0f323b",
+  violet: "7f60b8 392663 e6daf7 c8588c f2bd6b b39adf 271b48",
+  rose: "c4505f 612238 ffdfda 742040 f2bd6b ee9896 3a142a",
 };
 const linear = (hex: string) => {
   const v = parseInt(hex, 16) / 255;
@@ -30,69 +30,113 @@ function palette(look: Look): Float32Array {
   return found;
 }
 
-const VERTEX = `#version 300 es
-in vec3 at; in vec3 normal; in vec3 rest; in float under; in vec2 kind;
+/** The parts that carry the feathers: tail, body, head, the right wing from its root, the left, the legs. */
+const BONES = 25;
+const LEG = BONES - 2;
+
+const PLACE = `#version 300 es
+precision highp float;
 uniform mat3 camera; uniform vec3 target; uniform float away; uniform mat3 tilt; uniform vec3 middle;
-uniform vec4 lens; uniform vec3 low; uniform vec3 span;
-out vec3 mark; out vec3 facing; out float below; out float sole; flat out int part;
-void main() {
-  vec3 world = tilt * (at - middle) + middle;
+uniform vec4 lens; uniform vec4 bones[${BONES * 3}];
+out vec3 facing; out vec3 toward;
+// A point and a direction, carried by the two parts it's between.
+void carry(float bone, inout vec3 p, inout vec3 n) {
+  int i = int(bone) * 3, j = min(i + 3, ${BONES * 3 - 3});
+  float t = fract(bone);
+  vec4 a = mix(bones[i], bones[j], t), b = mix(bones[i + 1], bones[j + 1], t), c = mix(bones[i + 2], bones[j + 2], t);
+  p = vec3(dot(a, vec4(p, 1.0)), dot(b, vec4(p, 1.0)), dot(c, vec4(p, 1.0)));
+  n = vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n));
+}
+void show(vec3 p, vec3 n) {
+  vec3 world = tilt * (p - middle) + middle;
   vec3 seen = camera * (world - target);
   float depth = away - seen.z;
   // lens: focal length across and down, then the hawk's place, all as parts of the canvas.
-  gl_Position = vec4(seen.xy * lens.xy + lens.zw * depth, depth - 0.02 - depth * 0.001, depth);
-  mark = low + rest * span; facing = tilt * normal; below = under; sole = kind.y; part = int(kind.x * 255.0 + 0.5);
+  gl_Position = vec4(seen.xy * lens.xy + lens.zw * depth, depth - 2.0 * max(0.02, away - 2.6), depth);
+  facing = tilt * n;
+  toward = (target + vec3(camera[0].z, camera[1].z, camera[2].z) * away) - world;
 }`;
 
-/** The same markings and lights the pictures in Flock and Settings were rendered with. */
-const FRAGMENT = `#version 300 es
+/** The body under the feathers, the bill, the eyes and the feet. */
+const SOLID_VERTEX = `${PLACE}
+in vec3 at; in vec3 normal; in float bone; in float matter; in vec2 tint; in float sole;
+out vec3 mark; out vec2 shade; out float bottom; flat out int part;
+void main() {
+  vec3 p = at, n = normal;
+  if (matter < 4.5) { p *= 2.0 * 32767.0 / 32768.0; carry(bone / 8.0, p, n); }
+  mark = at; shade = tint; bottom = sole; part = int(matter + 0.5);
+  show(p, n);
+}`;
+
+/** One card of a grid becomes one curved feather. */
+const FEATHER_VERTEX = `${PLACE}
+in vec2 grid;
+in vec3 root; in vec3 bend; in vec3 tip; in vec3 side;
+in vec4 held; in vec4 look; in vec4 tint; in vec4 extra;
+uniform vec4 air;
+out vec2 spot; out float reach; out vec4 tone; out vec4 stain; out vec4 trim; flat out int kind; flat out float hand; flat out float wide;
+float sm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+float width(int shape, float v) {
+  float round_ = sqrt(max(0.0, 1.0 - pow(max(0.0, (v - 0.70) / 0.30), 2.0)));
+  if (shape == 0) return (0.55 + 0.45 * sm(0.0, 0.5, v)) * round_;
+  if (shape == 1) return (0.80 + 0.20 * sm(0.0, 0.45, v)) * sqrt(max(0.0, 1.0 - pow(max(0.0, (v - 0.86) / 0.14), 2.2)));
+  // The long feathers at the wingtip narrow halfway, which is what opens the gaps between them.
+  if (shape == 2) return (0.75 + 0.25 * sm(0.0, 0.25, v)) * mix(1.0, 0.56, sm(0.40, 0.60, v)) * sqrt(max(0.0, 1.0 - pow(max(0.0, (v - 0.74) / 0.26), 2.4)));
+  if (shape == 3) return (0.34 + 0.66 * sm(0.0, 0.85, v)) * sqrt(max(0.0, 1.0 - pow(max(0.0, (v - 0.93) / 0.07), 2.6)));
+  return (0.50 + 0.50 * sm(0.0, 0.35, v)) * pow(max(0.0, 1.0 - pow(max(0.0, (v - 0.40) / 0.60), 1.7)), 0.8);
+}
+void main() {
+  int shape = int(held.z + 0.5);
+  float u = grid.x, e = shape == 0 ? 0.70 : shape == 1 ? 0.86 : shape == 2 ? 0.74 : shape == 3 ? 0.93 : 0.40;
+  // The rows crowd together at the tip, so it's round.
+  float v = grid.y < 1.0 ? grid.y * e : e + (1.0 - e) * sin((grid.y - 1.0) * 1.5708), w = width(shape, v);
+  vec3 a = root * 2.0, b = bend * 2.0, c = tip * 2.0, s = side * 2.0;
+  vec3 p = mix(mix(a, b, v), mix(b, c, v), v), along = mix(b - a, c - b, v);
+  vec3 up = normalize(cross(s, along));
+  float half_ = length(s), curl = shape == 0 || shape == 4 ? 0.30 : 0.16;
+  p += s * u * w - up * (shape == 0 || shape == 4 ? curl : 0.03) * half_ * u * u * w;
+  vec3 n = normalize(up + s / half_ * 2.0 * curl * u);
+  reach = length(c - a);
+  float loose = look.z;
+  if (int(held.w + 0.5) == 2) {
+    // The tail spreads, sways and lifts from its root.
+    float t = v * v * (1.5 - 0.5 * v);
+    p.x += p.x * air.w * t + (p.y - a.y) * -sin(air.z * t);
+    p.z -= (p.y - a.y) * sin(air.y * t);
+  } else {
+    float push = air.x * loose * v * v;
+    p += vec3(0.0, 0.0, 1.0) * push * reach * 0.75 - normalize(c - a) * push * push * reach * 0.3;
+    n = normalize(n - normalize(c - a) * push * 1.2);
+  }
+  float bone = mix(held.x, held.y, v) / 8.0;
+  carry(bone, p, n);
+  spot = vec2(u, v); wide = half_; tone = look; stain = tint; trim = extra; kind = int(held.w + 0.5); hand = trim.w * 2.0 - 1.0;
+  show(p, n);
+}`;
+
+/** Light, and the parts of the opening both kinds of piece share. */
+const LIGHT = `#version 300 es
 precision highp float;
-in vec3 mark; in vec3 facing; in float below; in float sole; flat in int part;
+in vec3 facing; in vec3 toward;
 uniform vec3 colors[7]; uniform float shown; uniform float gold; uniform vec4 card; uniform float behind; uniform float corner;
 out vec4 paint;
 float sm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
-// A stripe narrower than a pixel fades to its average, so it doesn't shimmer as the hawk moves.
-float stripe(float a, float b, float x, float turns) {
-  float w = fwidth(turns);
-  return mix(sm(a, b, x), 0.12, sm(0.35, 1.0, w));
+const vec3 SUN = vec3(0.1789, -0.4472, 0.8763), GLOW = vec3(0.5030, -0.8383, 0.2096);
+// thin: how much light comes through from the other side.
+vec3 lit(vec3 c, vec3 n, float open, float thin, float gloss) {
+  vec3 eye = normalize(toward);
+  float sun = dot(n, SUN), sky = 0.5 + 0.5 * n.z;
+  vec3 light = mix(vec3(0.47, 0.43, 0.39), vec3(0.24, 0.30, 0.42), sky) * mix(0.35, 1.0, open)
+    + vec3(1.02, 0.95, 0.86) * max(0.0, (sun + 0.12) / 1.12) * mix(0.45, 1.0, open)
+    + vec3(0.42, 0.33, 0.23) * max(0.0, dot(n, GLOW)) * open
+    + vec3(0.55, 0.42, 0.29) * max(0.0, dot(n, normalize(vec3(0.35, 0.2, -1.0)))) * mix(0.5, 1.0, open)
+    + vec3(0.75, 0.55, 0.32) * thin * max(0.0, -sun) * open;
+  float edge = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 4.0);
+  float shine = pow(max(0.0, dot(n, normalize(SUN + eye))), mix(14.0, 90.0, gloss));
+  return c * light + vec3(0.30, 0.38, 0.50) * edge * 0.32 * open * (0.4 + sky) * (c + 0.16) + vec3(1.0, 0.95, 0.85) * shine * mix(0.022, 0.55, gloss) * open;
 }
-void main() {
-  vec3 brown = colors[0], dark = colors[1], cream = colors[2], rust = colors[3], foot = colors[4], buff = colors[5], ink = colors[6];
-  float x = abs(mark.x), y = mark.y, z = mark.z, under = sm(0.25, -0.25, below), belly = sm(0.15, -0.35, below);
-  vec3 c;
-  if (part >= 5) {
-    c = mix(mix(brown, cream, under), ink, max(sm(1.28, 1.45, x), 0.15));
-  } else if (part >= 3) {
-    float back = 0.55 + 0.10 * sm(0.5, 1.2, x), fr = clamp((y - back) / (1.2 - back), 0.0, 1.0);
-    float bars = 0.5 + 0.5 * cos(fr * 6.2832 * 4.2), quill = abs(fract(x * 13.0) - 0.5) * 2.0;
-    float line = stripe(0.88, 0.98, quill, x * 13.0);
-    vec3 top = mix(brown, dark, 0.75 * sm(0.45, 0.0, fr));
-    top = mix(top, cream, 0.55 * sm(0.80, 0.95, bars) * sm(0.25, 0.5, fr));
-    top = mix(top, ink, 0.45 * line * sm(0.5, 0.35, fr));
-    vec3 bot = mix(cream, dark, 0.85 * sm(0.16, 0.02, fr));
-    bot = mix(bot, buff, 0.55 * sm(0.72, 0.95, bars) * sm(0.1, 0.2, fr) * sm(0.9, 0.6, fr));
-    bot = mix(bot, rust, 0.55 * sm(0.82, 0.98, fr));
-    bot = mix(bot, brown, 0.35 * line * sm(0.5, 0.35, fr));
-    c = mix(top, bot, under);
-  } else if (part >= 1) {
-    c = mix(foot, cream, sm(0.19, 0.23, z));
-  } else {
-    c = mix(brown, cream, belly);
-    float speck = sm(0.35, 0.55, sin(mark.x * 95.0) * sin(y * 75.0));
-    c = mix(c, brown, 0.6 * speck * belly * sm(0.75, 0.85, y) * sm(1.12, 1.02, y));
-    c = mix(c, rust, sm(0.66, 0.52, y));
-    c = mix(c, ink, 0.9 * sm(0.235, 0.215, y) * sm(0.17, 0.19, y));
-    c = mix(c, cream, 0.8 * sm(0.165, 0.15, y));
-    c = mix(c, brown * 0.8, sm(1.18, 1.28, y) * (1.0 - 0.6 * belly));
-    c = mix(c, foot, sm(1.425, 1.44, y));
-    c = mix(c, ink, sm(1.475, 1.495, y));
-  }
-  vec3 n = normalize(facing);
-  vec3 light = vec3(0.09, 0.126, 0.243)
-    + 3.0 / 3.1416 * vec3(0.95, 0.93, 0.95) * max(0.0, dot(n, normalize(vec3(0.2, -0.5, 1.0))))
-    + 2.3 / 3.1416 * vec3(1.0, 0.76, 0.5) * max(0.0, dot(n, normalize(vec3(0.35, 0.2, -1.0))))
-    + 1.8 / 3.1416 * vec3(1.0, 0.72, 0.42) * max(0.0, dot(n, normalize(vec3(0.6, -1.0, 0.25))));
-  c = clamp(c * light + light * 0.012, 0.0, 1.0);
+void finish(vec3 c, float sole) {
+  c = clamp(c, 0.0, 1.0);
   c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031, c));
   float flat_ = gold * step(sole, 0.5);
   c = mix(c, vec3(0.949, 0.741, 0.42), flat_);
@@ -106,37 +150,145 @@ void main() {
   paint = vec4(c * alpha, alpha);
 }`;
 
+const SOLID_FRAGMENT = `${LIGHT}
+in vec3 mark; in vec2 shade; in float bottom; flat in int part;
+void main() {
+  vec3 n = normalize(facing), c;
+  float gloss = 0.0;
+  if (part == 0) c = mix(mix(colors[0], colors[1], shade.x), colors[2], shade.y) * 0.62;
+  else if (part == 1) { c = colors[4] * vec3(0.92, 0.88, 0.50); gloss = 0.35; }
+  else if (part == 2) {
+    // shade.x runs from the base of the bill to its hook.
+    c = mix(colors[6] + vec3(0.013, 0.014, 0.017), vec3(0.095, 0.11, 0.135), sm(0.55, 0.05, shade.x)); gloss = 0.55; }
+  else if (part == 3) {
+    // shade.x runs from the middle of the eye to its edge.
+    float a = shade.x;
+    c = mix(vec3(0.004), mix(vec3(0.42, 0.17, 0.03), vec3(0.75, 0.40, 0.08), sm(0.16, 0.30, a)), sm(0.150, 0.185, a));
+    c = mix(c, vec3(0.006), sm(0.31, 0.36, a)); gloss = 1.0;
+  } else if (part == 4) c = mix(colors[0], colors[1], shade.x) * 0.9;
+  else {
+    // Scales run across the toes.
+    float rows = mark.y * 95.0 + mark.x * 30.0, clear_ = 1.0 - sm(0.2, 0.6, fwidth(rows));
+    c = colors[4] * (1.0 - 0.09 * clear_ * sm(0.62, 0.98, abs(fract(rows) * 2.0 - 1.0))); gloss = 0.12;
+  }
+  finish(lit(c, n, 1.0, 0.0, gloss), part == 5 ? bottom : 1.0);
+}`;
+
+const FEATHER_FRAGMENT = `${LIGHT}
+in vec2 spot; in float reach; in vec4 tone; in vec4 stain; in vec4 trim; flat in int kind; flat in float hand; flat in float wide;
+void main() {
+  vec3 brown = colors[0], dark = colors[1], cream = colors[2], rust = colors[3], buff = colors[5], ink = colors[6];
+  float u = spot.x, v = spot.y, back = gl_FrontFacing ? 0.0 : 1.0;
+  vec3 n = normalize(facing) * (gl_FrontFacing ? 1.0 : -1.0);
+  // Marks thinner than a few pixels fade to their average, so nothing shimmers as the hawk moves.
+  float fine = 1.0 - sm(0.14, 0.70, fwidth(u));
+  // The quill sits nearer the front edge of a flight feather.
+  float place = kind == 1 ? -0.34 * hand : 0.0, off = abs(u - place), quill = (1.0 - sm(0.03, 0.09, off)) * (1.0 - 0.6 * v) * fine;
+  float slant = (v * reach + off * wide * 0.22);
+  float barbs = sin((v * reach - off * wide * 1.5) * 1300.0), hair = 1.0 - sm(0.5, 1.6, fwidth((v * reach - off * wide * 1.5) * 1300.0));
+  float rim = max(sm(0.66, 1.0, abs(u)), sm(0.84, 0.98, v));
+  // A little rust only warms a feather's own brown.
+  vec3 warm = mix(brown * vec3(1.30, 1.0, 0.82), rust, sm(0.25, 0.40, stain.z));
+  vec3 c = mix(mix(mix(brown, dark, stain.x), warm, stain.z), cream, stain.y);
+  float thin = 0.0;
+  if (kind == 3 && stain.y < 0.5) {
+    // Pale marks on both sides of the quill, not a whole pale feather.
+    float spots = sm(0.10, 0.40, abs(u)) * sm(0.28, 0.50, v) * sm(0.86, 0.62, v);
+    c = mix(mix(mix(brown, dark, stain.x), warm, stain.z), mix(cream, buff, 0.35), min(0.75, stain.y * 2.6) * mix(0.55, spots, fine));
+  }
+  if (kind == 1) {
+    float ring = 0.5 + 0.5 * cos(slant / 0.066 * 6.2832 + tone.x * 0.25), bar = sm(0.45, 0.92, ring) * sm(0.12, 0.30, v);
+    float end = sm(0.78, 0.90, v), far = trim.z;
+    vec3 top = mix(c, dark * 0.75, trim.x * 0.80 * bar);
+    top = mix(top, mix(brown, buff, 0.55), 0.38 * sm(0.55, 0.95, -u * hand) * (1.0 - far) * mix(0.4, 1.0, fine));
+    top = mix(top, ink, clamp(far * 1.05 * sm(0.30, 0.62, v), 0.0, 0.88));
+    top = mix(top, dark * 0.7, 0.75 * sm(0.82, 0.88, v) * (1.0 - far));
+    top = mix(top, buff, stain.w * 0.9 * sm(0.955, 0.985, v) * (1.0 - far));
+    vec3 low = mix(cream, buff, 0.06 * tone.x);
+    low = mix(low, dark, 0.50 * bar * (1.0 - 0.4 * far) * sm(-0.9, 0.0, u * hand + 0.5));
+    low = mix(low, mix(dark, ink, 0.5), max(0.72 * end * (1.0 - far * 0.5), min(0.97, far * 1.5) * sm(0.46, 0.66, v)));
+    c = mix(top, low, back); thin = 0.55 * (1.0 - far * sm(0.4, 0.7, v));
+  } else if (kind == 2) {
+    float band = sm(0.855, 0.868, v) * sm(0.930, 0.918, v);
+    vec3 top = mix(rust, brown, 0.12 * tone.x + 0.25 * sm(0.45, 0.10, v));
+    top = mix(top, buff, 0.16 * sm(0.55, 1.0, abs(u)));
+    top = mix(top, dark, 0.30 * (1.0 - sm(0.0, 0.5, off)) + 0.16 * sm(0.25, 0.75, 0.5 + 0.5 * cos(v * 58.0)) * sm(0.8, 0.5, v));
+    vec3 low = mix(cream, rust, 0.30 + 0.1 * tone.x);
+    c = mix(top, low, back);
+    c = mix(c, ink, mix(0.90, 0.45, back) * band);
+    c = mix(c, mix(cream, buff, 0.25), 0.75 * sm(0.960, 0.975, v)); thin = 0.6;
+  } else {
+    // Dark along the quill, pale round the edge.
+    float heart = 1.0 - sm(0.15, 0.75, off);
+    c = mix(c, dark, (0.50 * heart * (1.0 - stain.y) + 0.10) * mix(0.5, 1.0, fine) * (1.0 - stain.y));
+    c = mix(c, mix(buff, c, 0.15), stain.w * rim * mix(0.45, 0.80, fine) * (0.55 + 0.75 * tone.x));
+    float ring = sm(0.45, 0.80, 0.5 + 0.5 * cos(slant / 0.040 * 6.2832 + tone.x * 3.0));
+    c = mix(c, dark, trim.x * 0.42 * ring * sm(0.3, 0.5, v) * fine);
+    float drop = (1.0 - sm(0.12, 0.42, abs(u) + 0.35 * sm(0.75, 0.45, v))) * sm(0.35, 0.55, v) * (1.0 - sm(0.86, 0.96, v));
+    c = mix(c, mix(brown, dark, 0.65), trim.y * step(0.30, tone.x) * mix(0.35, 0.85 * drop, fine));
+  }
+  // Each feather is a little different.
+  c *= kind == 1 || kind == 2 ? 0.88 + 0.24 * tone.x : 0.74 + 0.52 * tone.x;
+  c = mix(c, kind == 0 || kind == 3 || kind == 4 ? c * 0.72 : mix(dark, c * 1.3, back), 0.55 * quill);
+  c *= 1.0 + 0.05 * barbs * hair;
+  // Shadow from the row above, and from the neighbor that lies over one side.
+  float open = tone.w * mix(0.30, 1.0, sm(tone.y - 0.10, tone.y + 0.34, v));
+  if (kind == 1 || kind == 2) open *= 1.0 - mix(0.72, 0.15, back) * sm(0.0, 0.95, u * hand * (1.0 - back * 2.0)) * sm(0.99, 0.75, v);
+  else open *= 1.0 - 0.28 * sm(0.55, 1.0, abs(u));
+  open = mix(0.74 * tone.w, open, 0.55 + 0.45 * fine);
+  c *= mix(0.55, 1.0, open);
+  finish(lit(c, n, open, thin, 0.0), 1.0);
+}`;
+
 interface Mesh {
-  rest: Uint16Array;
+  /** Where each part is in each of the shapes: three points of three numbers. */
+  bones: Float32Array;
+  feathers: Uint8Array;
+  solid: Uint8Array;
+  solidTriangles: Uint16Array;
+  /** The feet bend into the logo, so they keep every shape. */
   big: Int16Array;
   small: Int8Array;
   triangles: Uint16Array;
-  kind: Uint8Array;
+  sole: Uint8Array;
+  leg: Uint8Array;
 }
 /** How many of the shapes are stored in two bytes. The rest are small enough for one. */
 const BIG = 3;
+const FEATHER = 40;
+const PIECE = 16;
 let mesh: Promise<Mesh> | undefined;
 function readMesh(): Promise<Mesh> {
   mesh ??= (async () => {
-    const reply = await fetch("/hawk/hawk.mesh");
-    if (!reply.ok) throw new Error("The hawk didn't load.");
-    const file = await reply.arrayBuffer();
+    const load = async (cache: RequestCache) => {
+      const reply = await fetch("/hawk/hawk.mesh", { cache });
+      if (!reply.ok) throw new Error("The hawk didn't load.");
+      return reply.arrayBuffer();
+    };
+    let file = await load("default");
+    // The browser may have kept the hawk from before an update.
+    if (file.byteLength !== SHAPE.bytes) file = await load("reload");
+    if (file.byteLength !== SHAPE.bytes) throw new Error("The hawk didn't load.");
     const n = SHAPE.points;
     let at = 0;
     const next = (bytes: number) => (at += bytes) - bytes;
-    const rest = new Uint16Array(file, next(n * 6), n * 3);
-    const big = new Int16Array(file, next(n * 6 * BIG), n * 3 * BIG);
-    const triangles = new Uint16Array(file, next(SHAPE.triangles * 6), SHAPE.triangles * 3);
+    const bones = SHAPE.shapes * (BONES - 2) * 9;
     const less = SHAPE.shapes - BIG;
-    const small = new Int8Array(file, next(n * 3 * less), n * 3 * less);
-    const parts = new Uint8Array(file, next(n), n);
-    const soles = new Uint8Array(file, next(n), n);
-    const kind = new Uint8Array(n * 2);
-    for (let i = 0; i < n; i++) {
-      kind[i * 2] = parts[i]!;
-      kind[i * 2 + 1] = soles[i]!;
-    }
-    return { rest, big, small, triangles, kind };
+    return {
+      bones: new Float32Array(file, next(bones * 4), bones),
+      feathers: new Uint8Array(file, next(SHAPE.feathers * FEATHER), SHAPE.feathers * FEATHER),
+      solid: new Uint8Array(file, next(SHAPE.solid * PIECE), SHAPE.solid * PIECE),
+      big: new Int16Array(file, next(n * 6 * BIG), n * 3 * BIG),
+      solidTriangles: new Uint16Array(
+        file,
+        next(SHAPE.solidTriangles * 6),
+        SHAPE.solidTriangles * 3,
+      ),
+      triangles: new Uint16Array(file, next(SHAPE.triangles * 6), SHAPE.triangles * 3),
+      small: new Int8Array(file, next(n * 3 * less), n * 3 * less),
+      sole: new Uint8Array(file, next(n), n),
+      leg: new Uint8Array(file, next(n), n),
+    };
   })();
   mesh.catch(() => (mesh = undefined));
   return mesh;
@@ -162,6 +314,49 @@ function normalsOf(at: Float32Array, triangles: Uint16Array, out: Float32Array) 
       out[i + 1]! += ny;
       out[i + 2]! += nz;
     }
+  }
+}
+
+type Frame = number[];
+/** The place and angle of three points: the first point, then three directions. */
+function frameOf(p: ArrayLike<number>, i: number): Frame {
+  const [ox, oy, oz] = [p[i]!, p[i + 1]!, p[i + 2]!];
+  let [ax, ay, az] = [p[i + 3]! - ox, p[i + 4]! - oy, p[i + 5]! - oz];
+  const long = Math.hypot(ax, ay, az) || 1;
+  ax /= long;
+  ay /= long;
+  az /= long;
+  const [bx, by, bz] = [p[i + 6]! - ox, p[i + 7]! - oy, p[i + 8]! - oz];
+  let [nx, ny, nz] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+  const high = Math.hypot(nx, ny, nz) || 1;
+  nx /= high;
+  ny /= high;
+  nz /= high;
+  return [
+    ox,
+    oy,
+    oz,
+    ax,
+    ay,
+    az,
+    nx,
+    ny,
+    nz,
+    ny * az - nz * ay,
+    nz * ax - nx * az,
+    nx * ay - ny * ax,
+  ];
+}
+/** The move from one frame to another, as three rows of a turn and a shift. */
+function moveBetween(a: Frame, b: Frame, out: Float32Array, at: number) {
+  for (let r = 0; r < 3; r++) {
+    let shift = b[r]!;
+    for (let c = 0; c < 3; c++) {
+      const v = b[3 + r]! * a[3 + c]! + b[6 + r]! * a[6 + c]! + b[9 + r]! * a[9 + c]!;
+      out[at + r * 4 + c] = v;
+      shift -= v * a[c]!;
+    }
+    out[at + r * 4 + 3] = shift;
   }
 }
 
@@ -213,25 +408,96 @@ export function turnBetween(a: Quat, b: Quat, t: number): Turn {
 }
 const BEHIND = turnBetween(SHAPE.behind, SHAPE.behind, 0);
 
+/** A grid of points along a feather: from 0 at its root to 1 where its tip starts to round, and 2 at the end. */
+function gridOf(across: number, straight: number, round: number) {
+  const down = straight + round;
+  const points: number[] = [];
+  const triangles: number[] = [];
+  for (let j = 0; j <= down; j++)
+    for (let i = 0; i <= across; i++) {
+      points.push((i / across) * 2 - 1, j < straight ? j / straight : 1 + (j - straight) / round);
+      if (i === across || j === down) continue;
+      const a = j * (across + 1) + i;
+      triangles.push(a, a + 1, a + across + 1, a + 1, a + across + 2, a + across + 1);
+    }
+  return { points: new Float32Array(points), triangles: new Uint16Array(triangles) };
+}
+
+type Uniforms = Record<string, WebGLUniformLocation | null>;
+interface Piece {
+  program: WebGLProgram;
+  uniforms: Uniforms;
+  layout: WebGLVertexArrayObject;
+  count: number;
+  /** How many feathers, if that's what it draws. */
+  copies: number;
+  /** Whether it can be seen from both sides. */
+  back: boolean;
+}
+
 /** Draws the hawk's 3D model on a canvas, at any size. */
 export class Painter {
-  private uniforms: Record<string, WebGLUniformLocation | null> = {};
-  private at: Float32Array;
+  private pieces: Piece[] = [];
+  private feet: Float32Array;
   private normals: Float32Array;
-  private buffers: WebGLBuffer[] = [];
+  private feetBuffers: WebGLBuffer[] = [];
+  private rest: Frame[];
+  private spots: Float32Array;
+  private moves = new Float32Array(BONES * 12);
+  /** The points at the top of each leg, which carry its feathers. */
+  private hips: [number[], number[], number[]][];
+  private long: number[][];
+  private air = [0, 0, 0, 0];
 
   private constructor(
     private canvas: HTMLCanvasElement,
     private gl: WebGL2RenderingContext,
     private mesh: Mesh,
   ) {
-    this.at = new Float32Array(SHAPE.points * 3);
+    this.feet = new Float32Array(SHAPE.points * 3);
     this.normals = new Float32Array(SHAPE.points * 3);
+    this.spots = new Float32Array(BONES * 9);
+    // The legs in the gliding pose, before the air moves them.
+    this.settle(SHAPE.glide);
+    const { leg } = mesh;
+    const pick = (n: number, on: (x: number, y: number, z: number) => boolean) => {
+      const found: number[] = [];
+      for (let i = 0; i < SHAPE.points; i++)
+        if (leg[i] === n && on(this.feet[i * 3]!, this.feet[i * 3 + 1]!, this.feet[i * 3 + 2]!))
+          found.push(i);
+      return found;
+    };
+    this.hips = [0, 1].map((n) => {
+      const middle = pick(n, () => true).reduce(
+        (s, i, _, all) => s + this.feet[i * 3]! / all.length,
+        0,
+      );
+      return [
+        pick(n, (_, __, z) => z > 0.24),
+        pick(n, (_, __, z) => z > 0.12 && z < 0.2),
+        pick(n, (x, _, z) => z > 0.2 && x > middle),
+      ];
+    });
+    // How far each foot's point is along its leg, from the hip.
+    this.long = [0, 1].map((n) => pick(n, () => true));
+    this.along = new Float32Array(SHAPE.points);
+    for (const points of this.long) {
+      const depth = points.map((i) => -this.feet[i * 3 + 2]!);
+      const near = depth.reduce((a, b) => Math.min(a, b));
+      const far = depth.reduce((a, b) => Math.max(a, b)) - near;
+      points.forEach((i, k) => {
+        const d = (depth[k]! - near) / far;
+        this.along[i] = d ** 2 * (1.5 - 0.5 * d);
+      });
+    }
+    this.findParts();
+    this.rest = Array.from({ length: BONES }, (_, i) => frameOf(this.spots, i * 9));
     this.setUp();
     // iOS drops the graphics of a page in the background. This puts them back.
     canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
     canvas.addEventListener("webglcontextrestored", () => this.setUp());
   }
+  private along: Float32Array;
   /** Fails where the browser has no WebGL 2. */
   static async on(canvas: HTMLCanvasElement): Promise<Painter> {
     const loaded = await readMesh();
@@ -242,85 +508,174 @@ export class Painter {
 
   private setUp() {
     const gl = this.gl;
-    const program = gl.createProgram()!;
-    for (const [type, code] of [
-      [gl.VERTEX_SHADER, VERTEX],
-      [gl.FRAGMENT_SHADER, FRAGMENT],
-    ] as const) {
-      const shader = gl.createShader(type)!;
-      gl.shaderSource(shader, code);
-      gl.compileShader(shader);
-      gl.attachShader(program, shader);
-    }
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
-      throw new Error(`The hawk can't be drawn: ${gl.getProgramInfoLog(program)}`);
-    gl.useProgram(program);
-    for (const name of "camera target away tilt middle lens low span colors shown gold card behind corner".split(
-      " ",
-    ))
-      this.uniforms[name] = gl.getUniformLocation(program, name);
-
-    // Which way each point of the resting hawk faces decides if it's marked as back or belly.
-    const { rest, triangles, kind } = this.mesh;
-    const still = new Float32Array(rest.length);
-    for (let i = 0; i < rest.length; i++)
-      still[i] = SHAPE.low[i % 3]! + (rest[i]! / 65535) * SHAPE.span[i % 3]!;
-    normalsOf(still, triangles, this.normals);
-    const under = new Float32Array(SHAPE.points);
-    for (let i = 0; i < SHAPE.points; i++) {
-      const [x, y, z] = [this.normals[i * 3]!, this.normals[i * 3 + 1]!, this.normals[i * 3 + 2]!];
-      under[i] = z / (Math.hypot(x, y, z) || 1);
-    }
+    const { feathers, solid, solidTriangles, triangles, sole } = this.mesh;
+    const programOf = (codes: [string, string]) => {
+      const program = gl.createProgram()!;
+      codes.forEach((code, i) => {
+        const shader = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER)!;
+        gl.shaderSource(shader, code);
+        gl.compileShader(shader);
+        gl.attachShader(program, shader);
+      });
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
+        throw new Error(`The hawk can't be drawn: ${gl.getProgramInfoLog(program)}`);
+      const uniforms: Uniforms = {};
+      for (const name of "camera target away tilt middle lens bones air colors shown gold card behind corner".split(
+        " ",
+      ))
+        uniforms[name] = gl.getUniformLocation(program, name);
+      gl.useProgram(program);
+      gl.uniform3fv(uniforms.middle!, SHAPE.middle);
+      return { program, uniforms };
+    };
+    const buffer = (data: ArrayBufferView, use: number = gl.STATIC_DRAW) => {
+      const made = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, made);
+      gl.bufferData(gl.ARRAY_BUFFER, data, use);
+      return made;
+    };
+    const order = (data: Uint16Array) => {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    };
+    const layout = () => {
+      const made = gl.createVertexArray()!;
+      gl.bindVertexArray(made);
+      return made;
+    };
+    const hard = programOf([SOLID_VERTEX, SOLID_FRAGMENT]);
+    const soft = programOf([FEATHER_VERTEX, FEATHER_FRAGMENT]);
     const give = (
+      { program }: { program: WebGLProgram },
       name: string,
-      data: ArrayBufferView,
       size: number,
       type: number,
-      whole = false,
+      whole: boolean,
+      stride: number,
+      offset: number,
+      each = 0,
     ) => {
-      const buffer = gl.createBuffer()!;
       const spot = gl.getAttribLocation(program, name);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, whole ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW);
+      if (spot < 0) return;
       gl.enableVertexAttribArray(spot);
-      gl.vertexAttribPointer(spot, size, type, whole, 0, 0);
-      return buffer;
+      gl.vertexAttribPointer(spot, size, type, whole, stride, offset);
+      gl.vertexAttribDivisor(spot, each);
     };
-    this.buffers = [
-      give("at", this.at, 3, gl.FLOAT),
-      give("normal", this.normals, 3, gl.FLOAT),
-      give("rest", rest, 3, gl.UNSIGNED_SHORT, true),
-      give("under", under, 1, gl.FLOAT),
-      give("kind", kind, 2, gl.UNSIGNED_BYTE, true),
+
+    const body = layout();
+    buffer(solid);
+    give(hard, "at", 3, gl.SHORT, true, PIECE, 0);
+    give(hard, "bone", 1, gl.UNSIGNED_BYTE, false, PIECE, 6);
+    give(hard, "matter", 1, gl.UNSIGNED_BYTE, false, PIECE, 7);
+    give(hard, "normal", 3, gl.BYTE, true, PIECE, 8);
+    give(hard, "tint", 2, gl.UNSIGNED_BYTE, true, PIECE, 11);
+    order(solidTriangles);
+
+    const feet = layout();
+    this.feetBuffers = [buffer(this.feet, gl.DYNAMIC_DRAW)];
+    give(hard, "at", 3, gl.FLOAT, false, 0, 0);
+    this.feetBuffers.push(buffer(this.normals, gl.DYNAMIC_DRAW));
+    give(hard, "normal", 3, gl.FLOAT, false, 0, 0);
+    buffer(sole);
+    give(hard, "sole", 1, gl.UNSIGNED_BYTE, true, 0, 0);
+    buffer(new Uint8Array(SHAPE.points).fill(5));
+    give(hard, "matter", 1, gl.UNSIGNED_BYTE, false, 0, 0);
+    order(triangles);
+
+    const data = buffer(feathers);
+    const plumes = (
+      across: number,
+      straight: number,
+      round: number,
+      from: number,
+      copies: number,
+    ): Piece => {
+      const grid = gridOf(across, straight, round);
+      const made = layout();
+      buffer(grid.points);
+      give(soft, "grid", 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, data);
+      const start = from * FEATHER;
+      ["root", "bend", "tip", "side"].forEach((name, i) =>
+        give(soft, name, 3, gl.SHORT, true, FEATHER, start + i * 6, 1),
+      );
+      give(soft, "held", 4, gl.UNSIGNED_BYTE, false, FEATHER, start + 24, 1);
+      ["look", "tint", "extra"].forEach((name, i) =>
+        give(soft, name, 4, gl.UNSIGNED_BYTE, true, FEATHER, start + 28 + i * 4, 1),
+      );
+      order(grid.triangles);
+      return { ...soft, layout: made, count: grid.triangles.length, copies, back: !from };
+    };
+    this.pieces = [
+      plumes(4, 12, 7, 0, SHAPE.long),
+      plumes(2, 2, 5, SHAPE.long, SHAPE.feathers - SHAPE.long),
+      { ...hard, layout: body, count: solidTriangles.length, copies: 0, back: false },
+      { ...hard, layout: feet, count: triangles.length, copies: 0, back: true },
     ];
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0, 0, 0, 0);
-    gl.uniform3fv(this.uniforms.low!, SHAPE.low);
-    gl.uniform3fv(this.uniforms.span!, SHAPE.span);
-    gl.uniform3fv(this.uniforms.middle!, SHAPE.middle);
   }
 
-  /** Puts every point where this moment of the wingbeat has it. */
-  private pose(shape: readonly number[]) {
-    const { big, small, triangles } = this.mesh;
-    const at = this.at;
+  /** Puts the feet and the parts that carry the feathers where this moment of the wingbeat has them. */
+  private settle(shape: readonly number[]) {
+    const { big, small, bones } = this.mesh;
+    const at = this.feet;
     const count = at.length;
     const [a, b, c] = [shape[0]! / 32767, shape[1]! / 32767, shape[2]! / 32767];
     for (let i = 0; i < count; i++)
       at[i] = big[i]! * a + big[i + count]! * b + big[i + 2 * count]! * c;
-    for (let k = BIG; k < shape.length; k++) {
+    for (let k = BIG; k < SHAPE.shapes; k++) {
       const share = shape[k]! / 127;
       const from = (k - BIG) * count;
       for (let i = 0; i < count; i++) at[i]! += small[from + i]! * share;
     }
-    normalsOf(at, triangles, this.normals);
+    const each = LEG * 9;
+    this.spots.fill(0);
+    for (let k = 0; k < SHAPE.shapes; k++)
+      for (let i = 0; i < each; i++) this.spots[i]! += bones[k * each + i]! * shape[k]!;
+  }
+  private middleOf(points: number[]): Vec {
+    const sum = [0, 0, 0];
+    for (const i of points) for (let c = 0; c < 3; c++) sum[c]! += this.feet[i * 3 + c]!;
+    return sum.map((v) => v / points.length) as unknown as Vec;
+  }
+  private findParts() {
+    this.hips.forEach((three, n) =>
+      three.forEach((points, k) => this.spots.set(this.middleOf(points), (LEG + n) * 9 + k * 3)),
+    );
+  }
+
+  /** The rig moves the body and wings. The air bends what's loose. wings.ts has the order. */
+  private pose(shape: readonly number[]) {
+    this.settle(shape);
+    const [tips = 0, lift = 0, sway = 0, fan = 0, trail = 0, apart = 0, swing = 0] = shape.slice(
+      SHAPE.shapes,
+    );
+    this.air = [tips, lift, sway, fan];
+    const at = this.feet;
+    if (trail)
+      this.long.forEach((points, n) => {
+        const [, y, z] = this.middleOf(this.hips[n]![0]);
+        for (const p of points) {
+          const i = p * 3;
+          const t = this.along[p]!;
+          const angle = (trail + (n ? -apart : apart)) * t;
+          const [dy, dz] = [at[i + 1]! - y, at[i + 2]! - z];
+          at[i]! += dz * Math.sin(swing * t);
+          at[i + 1] = y + dy * Math.cos(angle) + dz * Math.sin(angle);
+          at[i + 2] = z - dy * Math.sin(angle) + dz * Math.cos(angle);
+        }
+      });
+    this.findParts();
+    for (let i = 0; i < BONES; i++)
+      moveBetween(this.rest[i]!, frameOf(this.spots, i * 9), this.moves, i * 12);
+    normalsOf(at, this.mesh.triangles, this.normals);
   }
 
   draw(shot: Shot) {
-    const { gl, canvas, uniforms: u } = this;
+    const { gl, canvas } = this;
     if (gl.isContextLost()) return;
     const [w, h] = [canvas.clientWidth, canvas.clientHeight];
     if (!w || !h) return;
@@ -334,42 +689,63 @@ export class Painter {
     gl.viewport(0, 0, across, down);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.pose(shot.shape);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[0]!);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.at);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[1]!);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.normals);
+    [this.feet, this.normals].forEach((data, i) => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.feetBuffers[i]!);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+    });
 
     const scale = shot.size / 160;
     const focal = SHAPE.focal * scale;
     // Its body sits a little left of the middle of its wings.
     const x = shot.x - 5.1 * scale * (shot.moved ?? 1);
-    gl.uniform4f(u.lens!, (2 * focal) / w, (2 * focal) / h, (2 * x) / w - 1, 1 - (2 * shot.y) / h);
     const turn = shot.turn ?? BEHIND;
-    gl.uniformMatrix3fv(
-      u.camera!,
-      false,
-      [0, 1, 2].flatMap((c) => turn.map((row) => row[c]!)),
-    );
-    gl.uniform3fv(u.target!, shot.target ?? HOME);
-    gl.uniform1f(u.away!, shot.far ?? SHAPE.far);
     const [sin, cos] = [Math.sin(shot.pitch ?? 0), Math.cos(shot.pitch ?? 0)];
-    gl.uniformMatrix3fv(u.tilt!, false, [1, 0, 0, 0, cos, sin, 0, -sin, cos]);
-    gl.uniform3fv(u.colors!, palette(shot.look));
-    gl.uniform1f(u.shown!, shot.shown ?? 1);
-    gl.uniform1f(u.gold!, shot.gold ?? 0);
     const { card, behind = 0 } = shot;
-    gl.uniform1f(u.behind!, card ? behind : 0);
-    if (card) {
-      gl.uniform4f(
-        u.card!,
-        (card.x + card.width / 2) * sharp,
-        (h - card.y - card.height / 2) * sharp,
-        (card.width / 2) * sharp,
-        (card.height / 2) * sharp,
-      );
-      gl.uniform1f(u.corner!, 22 * sharp);
+    let last: WebGLProgram | undefined;
+    for (const { program, uniforms: u, layout, count, copies, back } of this.pieces) {
+      if (program !== last) {
+        gl.useProgram(program);
+        gl.uniform4f(
+          u.lens!,
+          (2 * focal) / w,
+          (2 * focal) / h,
+          (2 * x) / w - 1,
+          1 - (2 * shot.y) / h,
+        );
+        gl.uniformMatrix3fv(
+          u.camera!,
+          false,
+          [0, 1, 2].flatMap((c) => turn.map((row) => row[c]!)),
+        );
+        gl.uniform3fv(u.target!, shot.target ?? HOME);
+        gl.uniform1f(u.away!, shot.far ?? SHAPE.far);
+        gl.uniformMatrix3fv(u.tilt!, false, [1, 0, 0, 0, cos, sin, 0, -sin, cos]);
+        gl.uniform4fv(u.bones!, this.moves);
+        if (u.air) gl.uniform4fv(u.air, this.air);
+        gl.uniform3fv(u.colors!, palette(shot.look));
+        gl.uniform1f(u.shown!, shot.shown ?? 1);
+        gl.uniform1f(u.gold!, shot.gold ?? 0);
+        gl.uniform1f(u.behind!, card ? behind : 0);
+        if (card) {
+          gl.uniform4f(
+            u.card!,
+            (card.x + card.width / 2) * sharp,
+            (h - card.y - card.height / 2) * sharp,
+            (card.width / 2) * sharp,
+            (card.height / 2) * sharp,
+          );
+          gl.uniform1f(u.corner!, 22 * sharp);
+        }
+        last = program;
+      }
+      gl.bindVertexArray(layout);
+      // The body and the small feathers on it never show their backs.
+      if (back) gl.disable(gl.CULL_FACE);
+      else gl.enable(gl.CULL_FACE);
+      if (copies) gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, copies);
+      else gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
     }
-    gl.drawElements(gl.TRIANGLES, SHAPE.triangles * 3, gl.UNSIGNED_SHORT, 0);
+    gl.bindVertexArray(null);
   }
   /** Browsers allow only a few of these at once. */
   close() {

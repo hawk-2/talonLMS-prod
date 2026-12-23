@@ -186,7 +186,8 @@ export async function playOpening(
         const beat = wings.at(now);
         const open = ease(part(t, 420));
         const shape = beat.map(
-          (v, k) => v * open + SHAPE.glide[k]! * (1 - open) + SHAPE.bend[k]! * spread,
+          // What comes after the shapes is the air's doing, and it isn't felt until the wings open.
+          (v, k) => v * open + (SHAPE.glide[k] ?? 0) * (1 - open) + (SHAPE.bend[k] ?? 0) * spread,
         );
         const shown = card ? during(t, { from: 560, to: 1160 }) : 0;
         hawk.draw({
