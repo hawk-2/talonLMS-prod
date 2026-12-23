@@ -22,6 +22,8 @@ const CLOUD_PATH =
   "M14 46a13 13 0 0 1 1-26 17 17 0 0 1 27-6 23 23 0 0 1 41 5 15 15 0 0 1 22 9 9 9 0 0 1 1 18z";
 const COPIES = 3;
 const HORIZON = 92;
+/** The moon rises this far down the sky, above the rooftops, so no building cuts into it. */
+const MOONRISE = 46;
 
 const [FAINT_STARS, CLEAR_STARS] = starPaths();
 const SILHOUETTES = LAYERS.map((layer) => outline(layer, COPIES));
@@ -75,7 +77,7 @@ export function nightBackdrop(now: Date): TemplateResult {
   const day = isDaylight(minute);
   const city = cityColors(sky, day);
   const sunTop = sky.sun === null ? null : HORIZON - sky.sun * 68;
-  const moonTop = sky.moon === null ? null : HORIZON - sky.moon * 84;
+  const moonTop = sky.moon === null ? null : MOONRISE - sky.moon * 38;
   const lit = windowsAt(minute);
   const viewBox = `0 0 ${WORLD * COPIES} ${BASE}`;
   return html`<div class="sky-backdrop" aria-hidden="true">

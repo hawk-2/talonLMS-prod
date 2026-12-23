@@ -1,6 +1,6 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
-import { minutesWorked, type FlightState } from "../../core/flight/index.ts";
+import { minutesWorked, settle, type FlightState } from "../../core/flight/index.ts";
 import { reviewFor } from "../../core/learning/index.ts";
 import type { Topic } from "../../core/records/index.ts";
 import { NIGHT_COLORS, courseColor, courseOrder } from "../calendar/index.ts";
@@ -99,7 +99,7 @@ export function skyline(work: Work[]): TemplateResult {
           html`<li>
             <span class="swatch" style=${`background:${r.color}`}></span>
             <span class="name">${r.name}</span>
-            <span class="amount"
+            <span class="amount ${r.missing ? "note" : ""}"
               >${r.missing ?? `${Math.round(r.worked)} of ${Math.round(r.planned)} min`}</span
             >
           </li>`,
@@ -108,7 +108,8 @@ export function skyline(work: Work[]): TemplateResult {
 }
 
 /** Planned and worked minutes for each piece of work in a Flight. */
-function progress(app: TalonApp, runner: FlightState): Work[] {
+function progress(app: TalonApp, flight: FlightState): Work[] {
+  const runner = settle(flight);
   const { assignments } = app.state;
   const order = courseOrder(assignments.map((a) => a.course));
   const rows = new Map<string, Work>();

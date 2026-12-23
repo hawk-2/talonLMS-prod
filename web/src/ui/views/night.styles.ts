@@ -523,7 +523,8 @@ export const nightStyles = css`
     flex: 1;
     margin: 0;
     height: 48px;
-    padding: 0 12px;
+    padding: 0 6px;
+    white-space: nowrap;
   }
   .night-scene .chips .num {
     font-size: 18px;
@@ -776,16 +777,44 @@ export const nightStyles = css`
     .night-scene.one-screen .stage .hawk-slot {
       margin-top: 0;
     }
-    /* A passing message floats, so nothing under a thumb jumps. */
+    /* A passing message floats beside the logo, so nothing jumps and the assignment stays in view. */
     .app:has(.flight-scene) .banner {
       position: fixed;
-      inset: calc(var(--safe-top) + 62px) var(--gutter) auto;
+      inset: calc(var(--safe-top) + 6px) calc(var(--gutter) + 56px) auto var(--gutter);
       z-index: 4;
       margin: 0;
+      padding: 8px 12px;
+      font-size: 14px;
+      line-height: 1.3;
     }
     /* Text crosses the moon on a narrow screen. */
     .sky-backdrop .disc {
+      left: 88%;
       filter: opacity(0.35);
+    }
+  }
+  /* Between blocks, a long title and its buttons take the moon's place in the sky. */
+  .flight-scene:has(.next-actions) .sky-backdrop .disc {
+    display: none;
+  }
+  /* Under the rooftop, the answers sit on solid ground all the way down. */
+  @media (max-width: 899.98px) {
+    .end-scene .sky-backdrop {
+      --ground: 60svh;
+    }
+    .end-scene .sky-backdrop :is(.disc, .skyline) {
+      display: none;
+    }
+  }
+  /* The timer fills the width of the smallest phones. */
+  @media (max-width: 359.98px) {
+    .flight-scene .sky-backdrop .disc {
+      display: none;
+    }
+  }
+  @media (min-width: 700px) {
+    .calendar-link {
+      margin-inline: 0;
     }
   }
 `;

@@ -16,6 +16,8 @@ import { barHeight, barLabel, positionAt, positionOf, stopsUpTo } from "./bars.t
 import { calendarStyles } from "./styles.ts";
 
 const STEP = 5 * 60_000;
+/** An hour's label this close to the current time would sit under its marker. */
+const NOW_ROOM = 13 * 60_000;
 const snap = (value: number) => Math.round(value / STEP) * STEP;
 const stamp = (value: number) => new Date(value).toISOString();
 const time = (value: number) =>
@@ -1129,7 +1131,7 @@ export class TalonCalendar extends LitElement {
                     class="tick ${t.half ? "half" : ""}"
                     style=${`top:${((t.at - this.start) / this.duration) * 100}%`}
                   >
-                    ${t.half || t.unlabeled ? nothing : html`<span>${clock(t.at)}</span>`}
+                    ${t.half || t.unlabeled || (showNow && Math.abs(t.at - now) < NOW_ROOM) ? nothing : html`<span>${clock(t.at)}</span>`}
                   </div>`,
               )}
               ${this.fixedEvents.map((event) => this.fixedTemplate(event, layout))}

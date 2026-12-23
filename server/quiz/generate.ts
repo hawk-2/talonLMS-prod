@@ -54,7 +54,7 @@ export function createQuestionGenerator(options: {
     title: "Quiz",
     maxTokens: 1800,
     limiters: [
-      { limiter: keyedLimiter({ max: 20, windowMs: 600_000, now: options.now }), scope: "all" },
+      { limiter: keyedLimiter({ max: 60, windowMs: 600_000, now: options.now }), scope: "all" },
     ],
   });
   return async (input) => {

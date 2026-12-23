@@ -72,7 +72,7 @@ export function createRater({
   apiKey,
   model,
   fetchFn,
-  burst = 20,
+  burst = 120,
   cache = memoryCache({ max: 500 }),
   log,
 }: RaterOptions): Rater {

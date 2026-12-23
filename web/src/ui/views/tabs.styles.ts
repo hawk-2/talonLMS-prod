@@ -163,6 +163,12 @@ export const tabStyles = css`
     color: var(--night-muted);
     white-space: nowrap;
   }
+  /* A long note goes under the name, so the name keeps its width. */
+  @media (max-width: 699.98px) {
+    .report-rows .amount.note {
+      grid-column: 2;
+    }
+  }
   .past-rows li {
     display: grid;
     grid-template-columns: 92px minmax(0, 1fr) auto;

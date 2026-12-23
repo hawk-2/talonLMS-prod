@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Block, Flight } from "../records/index.ts";
-import { act, checkPlan, confirm, createFlightState, minutesWorked } from "./index.ts";
+import { act, checkPlan, confirm, createFlightState, minutesWorked, settle } from "./index.ts";
 import type { Action, FlightState, Result } from "./index.ts";
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 11, 20, 16, minutes)).toISOString();
@@ -155,6 +155,21 @@ describe("Flight", () => {
     expect(result.flight.blocks.map((b) => b.state)).toEqual(["unconfirmed", "running"]);
     expect(minutesWorked(result, "a")).toBe(40);
     expect(minutesWorked(result, "b")).toBe(10);
+  });
+  test("a report keeps only the planned time of a block nobody marked done", () => {
+    const state = createFlightState(
+      flight([block("a", 0, 5), block("b", 90, 120)]),
+      [],
+      [],
+      [],
+      clock(0),
+    );
+    const late = act(state, { type: "tick" }, clock(60)).state;
+    expect(minutesWorked(settle(late), "a")).toBe(5);
+    expect(minutesWorked(late, "a")).toBe(60);
+    // Saying it's done keeps the time it ran over.
+    const done = act(late, { type: "done", blockId: "a" }, clock(60)).state;
+    expect(minutesWorked(settle(done), "a")).toBe(60);
   });
   test("go back reattributes time and keeps the later block's full duration", () => {
     const state = createFlightState(

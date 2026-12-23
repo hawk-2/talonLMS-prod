@@ -75,7 +75,7 @@ if (!customElements.get("talon-planning-overlaps")) {
   customElements.define("talon-planning-overlaps", PlanningOverlaps);
 }
 
-function problemText(app: TalonApp, p: Problem): string {
+export function problemText(app: TalonApp, p: Problem): string {
   const title = (assignmentId: string) =>
     app.state.assignments.find((a) => a.id === assignmentId)?.title ?? "An assignment";
   const blockTitle = (blockId: string) => {
@@ -90,7 +90,7 @@ function problemText(app: TalonApp, p: Problem): string {
     case "underplanned":
       return `${title(p.assignmentId)} needs ${p.missingMinutes} more minutes.`;
     default:
-      return "Two blocks overlap.";
+      return "Some blocks overlap. Move or shorten one first.";
   }
 }
 

@@ -54,6 +54,10 @@ export const connectStyles = css`
     padding: 20px 0;
     border-top: 1px solid var(--rule);
   }
+  .account:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
   .account:last-child {
     border-bottom: 1px solid var(--rule);
   }

@@ -163,6 +163,22 @@ function worked(state: FlightState, id: string): number {
 export function minutesWorked(state: FlightState, id: string): number {
   return worked(state, id);
 }
+/**
+ * For reports. While a Flight runs, time past a block's end counts as work running over. If the
+ * student never says it's done, nobody knows, so only the time up to its end is kept.
+ */
+export function settle(state: FlightState): FlightState {
+  const settled = structuredClone(state);
+  const ends = new Map(
+    settled.flight.blocks.filter((b) => b.state === "unconfirmed").map((b) => [b.id, time(b.end)]),
+  );
+  settled.intervals = settled.intervals.flatMap((i) => {
+    const end = ends.get(i.blockId);
+    if (end === undefined || time(i.end) <= end) return [i];
+    return time(i.start) < end ? [{ ...i, end: iso(end) }] : [];
+  });
+  return settled;
+}
 export function timeLeft(state: FlightState, id: string, clock: Clock): number {
   const block = state.flight.blocks.find((b) => b.id === id);
   if (!block) return 0;

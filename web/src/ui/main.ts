@@ -55,6 +55,7 @@ import {
   confirm,
   createFlightState,
   minutesWorked,
+  settle,
   type Action,
   type FlightState,
 } from "../core/flight/index.ts";
@@ -149,7 +150,7 @@ import { settingsView } from "./views/settings.ts";
 import { reportView } from "./views/sections.ts";
 import { goalView } from "./views/goal.ts";
 import { estimatesView } from "./views/estimate.ts";
-import { planningView } from "./views/planning.ts";
+import { planningView, problemText } from "./views/planning.ts";
 import { flightView } from "./views/flight.ts";
 import { extensionView } from "./views/extension.ts";
 import { getExtensionView } from "./views/get-extension.ts";
@@ -1124,6 +1125,9 @@ export class TalonApp extends LitElement {
     // On a phone, coming back to the page with the hawk brings it in from the side.
     else if (turned && !this.unveiling && !this.hawkWas)
       this.renderRoot.querySelector<TalonHawk>(".band talon-hawk")?.flyIn();
+    // A problem shows at the top of the page, which may have scrolled away.
+    if (changed.has("error") && this.error)
+      this.renderRoot.querySelector("main > .warning")?.scrollIntoView({ block: "center" });
     if (this.live && this.recording === "on")
       for (const shown of ["message", "error"] as const)
         if (changed.has(shown) && this[shown])
@@ -1545,6 +1549,11 @@ export class TalonApp extends LitElement {
           const b = r.state.flight.blocks.find((x) => x.id === c.blockId);
           if (b)
             this.notify((c.kind === "started" ? startText : endText)(b, this.state.assignments));
+          // A block that just ended can't take a break, and one that just began can't be moved.
+          const stale = c.kind === "started" ? "adjust" : "break";
+          const asked = this.requestedAction;
+          if (asked && asked.blockId === c.blockId && asked.type === stale)
+            this.requestedAction = null;
         }
       if (r.changes.length) this.save();
     } catch {
@@ -1844,17 +1853,16 @@ export class TalonApp extends LitElement {
       this.clock,
     );
     const result = confirm(initial, this.clock);
-    if (
-      !result.confirmed ||
-      result.problems.some(
-        (p) =>
-          p.kind === "fixed-event" ||
-          (p.kind === "deadline" && !this.lateAlready(p.assignmentId)) ||
-          p.kind === "stop-time" ||
-          p.kind === "underplanned",
-      )
-    ) {
-      this.error = "Resolve the plan problems before confirming.";
+    const blocking = result.problems.find(
+      (p) =>
+        p.kind === "overlap" ||
+        p.kind === "fixed-event" ||
+        (p.kind === "deadline" && !this.lateAlready(p.assignmentId)) ||
+        p.kind === "stop-time" ||
+        p.kind === "underplanned",
+    );
+    if (blocking || !result.confirmed) {
+      this.error = blocking ? problemText(this, blocking) : "This plan can't be confirmed yet.";
       return;
     }
     this.error = "";
@@ -1969,7 +1977,7 @@ export class TalonApp extends LitElement {
     this.message = "";
     this.quizProblem = "";
     if (this.runner) {
-      this.completedRunner = structuredClone(this.runner);
+      this.completedRunner = settle(this.runner);
       this.draft = this.runner.flight;
       this.runner = null;
     }
