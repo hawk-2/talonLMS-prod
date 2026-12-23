@@ -111,7 +111,6 @@ function perched(ms: number): { stopped: number; pose: number[] } {
       0.014 * settled * breath,
       part(ms, -BRAKE_MS, 260),
       part(ms, -BRAKE_MS, 0),
-      part(ms, -160, 620),
     ],
   };
 }

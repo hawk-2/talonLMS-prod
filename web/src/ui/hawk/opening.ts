@@ -1,7 +1,7 @@
 import { skyGradient } from "../scene/backdrop.ts";
 import { veilFor } from "../scene/sky.ts";
 import { calm, type Look } from "./looks.ts";
-import { Painter, turnBetween } from "./painter.ts";
+import { NEAR, Painter, turnBetween } from "./painter.ts";
 import { SHAPE } from "./shape.ts";
 import { wings } from "./wings.ts";
 
@@ -18,6 +18,7 @@ const CATCH = { from: 520, to: 1800 };
 const PAGE = { from: 520, to: 1640 };
 /** The page's title and stars come in once the page has stopped. */
 const TITLE = { from: 1560, to: 1840 };
+const WORDS = ".page-title, .top-nav, .who, .settings-button";
 /** How much smaller the hawk gets when it's farthest ahead of the camera. */
 const FARTHEST = 0.62;
 /** The opening was drawn for a header hawk this wide on a phone this tall. */
@@ -26,6 +27,8 @@ const PHONE = { hawk: 160, height: 844 };
 const LOGO = { width: 114.6, foot: 72.2 };
 /** When the page changes under the hawk, it turns to its new spot over this long. */
 const TURN_MS = 700;
+/** A hawk that's going to land is down to its size on the page by now, and it stays that size. */
+const SHRUNK_MS = 1250;
 /** The camera starts this close to the sole of the hawk's foot. */
 const CLOSE = 0.72;
 const NIGHT = "#0b1428";
@@ -90,10 +93,13 @@ function risingPage(app: HTMLElement, minute: number) {
   document.body.append(under);
   document.body.style.background = "none";
   app.dataset.rising = "";
-  const move = (t: number) => {
+  /** The title and tabs wait until a landing hawk's wings are past them. */
+  let waits = false;
+  const move = (t: number, lands = false) => {
+    waits = lands;
     const top = band.offsetHeight;
     const left = (innerHeight - top) * (1 - during(t, PAGE));
-    app.style.cssText = `height:${innerHeight}px;overflow:hidden;transform:translateY(${left}px);background:linear-gradient(transparent ${top}px,${plain} ${top}px);--unveil:${during(t, TITLE)}`;
+    app.style.cssText = `height:${innerHeight}px;overflow:hidden;transform:translateY(${left}px);background:linear-gradient(transparent ${top}px,${plain} ${top}px);--unveil:${during(t, TITLE)};--words:${lands ? 0 : during(t, TITLE)}`;
     // The sky always ends where the page begins, so it ends up as the header's own sky.
     sky.style.transform = `scaleY(${(top + left + 1) / innerHeight})`;
     sky.style.opacity = String(during(t, { from: 0, to: 900 }));
@@ -101,7 +107,15 @@ function risingPage(app: HTMLElement, minute: number) {
   move(0);
   return {
     move,
-    done() {
+    done(skipped = false) {
+      if (waits && !skipped)
+        for (const words of band.querySelectorAll(WORDS))
+          words.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 260,
+            delay: 200,
+            easing: "ease-out",
+            fill: "backwards",
+          });
       delete app.dataset.rising;
       app.style.cssText = "";
       document.body.style.background = "";
@@ -148,7 +162,8 @@ export async function playOpening(
   document.body.append(cover);
 
   let skip = () => {};
-  const skipped = new Promise<"skip">((resolve) => (skip = () => resolve("skip")));
+  let cut = false;
+  const skipped = new Promise<"skip">((resolve) => (skip = () => ((cut = true), resolve("skip"))));
   cover.addEventListener("pointerdown", skip);
   addEventListener("keydown", skip);
   let painter: Painter | undefined;
@@ -170,6 +185,9 @@ export async function playOpening(
       let goal: Spot | undefined;
       let end: Spot = away();
       let turned = { from: end, at: -Infinity };
+      /** 1 for a hawk that's coming to land, and 0 for one that keeps flying. */
+      let landing: number | undefined;
+      let before = takeOff;
       const step = (now: number) => {
         if (!running) return resolve();
         const t = now - takeOff;
@@ -182,7 +200,7 @@ export async function playOpening(
           page = undefined;
           fadeFrom = Math.max(fadeFrom, t);
         }
-        page?.move(t);
+        page?.move(t, !!target()?.width && rests());
         from ??= logo ? logo.getBoundingClientRect().top + LOGO.foot * start : h * 0.44;
         const spot = target();
         const next: Spot = spot?.width
@@ -205,7 +223,8 @@ export async function playOpening(
         // Moving from the very first frame, and still easing into its place at the top.
         const climb = part(t, DASH.to);
         const dash = 0.45 * leave(climb) + 0.55 * ease(climb);
-        const caught = during(t, CATCH);
+        // One that lands is over its perch by the time the title comes in.
+        const caught = during(t, target()?.width && rests() ? { ...CATCH, to: TITLE.from } : CATCH);
         // A spot low on the page, like the one under a Flight's timer, still gets a climb first.
         const high = card
           ? end.y - h * 0.2
@@ -214,9 +233,24 @@ export async function playOpening(
             : Math.max(48, Math.min(end.y - 84, h * 0.2));
         const u = part(t, FLIGHT_MS);
         const pulled = leave(u);
-        const zoom = start + (end.scale - start) * ease(u);
+        const far = Math.exp(Math.log(CLOSE) * (1 - pulled) + Math.log(SHAPE.far) * pulled);
+        const lands = !!spot?.width && rests();
+        const change = (now - before) / TURN_MS;
+        before = now;
+        landing =
+          landing === undefined
+            ? Number(lands)
+            : Math.min(1, Math.max(0, landing + (lands ? change : -change)));
+        // The camera falls behind and catches up, so the hawk shrinks and then grows a little.
+        const chased =
+          (start + (end.scale - start) * ease(u)) * (1 - (1 - FARTHEST) * (dash - caught));
+        // One that lands only ever gets smaller, from the logo's size to its own.
+        const [first, last] = [(start * SHAPE.far) / CLOSE, end.scale * NEAR];
+        const steady = (first * (last / first) ** ease(part(t, SHRUNK_MS)) * far) / SHAPE.far;
+        const near = 1 + (NEAR - 1) * landing;
+        const zoom = chased + (steady - chased) * landing;
         const spread = 1 - ease(part(t - 100, 235));
-        if (spot?.width && rests()) wings.landBy(takeOff + FLIGHT_MS + 380);
+        if (lands) wings.landBy(takeOff + FLIGHT_MS + 380);
         else wings.fly(now);
         // The wings open into the beat as the foot leaves the screen.
         const beat = wings.at(now);
@@ -226,7 +260,7 @@ export async function playOpening(
           (v, k) => v * open + (SHAPE.glide[k] ?? 0) * (1 - open) + (SHAPE.bend[k] ?? 0) * spread,
         );
         const sway = wings.sway();
-        const size = PHONE.hawk * zoom * (1 - (1 - FARTHEST) * (dash - caught));
+        const size = (PHONE.hawk * zoom) / near;
         const shown = page ? 0 : during(t, { from: fadeFrom, to: fadeFrom + 600 });
         hawk.draw({
           look,
@@ -234,7 +268,8 @@ export async function playOpening(
           x: w / 2 + (end.x - w / 2) * dash + sway.x * size * open,
           y: from + (high - from) * dash + (end.y - high) * caught + sway.y * size * open,
           size,
-          far: Math.exp(Math.log(CLOSE) * (1 - pulled) + Math.log(SHAPE.far) * pulled),
+          near,
+          far,
           // Once it's behind the hawk, the camera goes where a landing takes it.
           turn: u < 0.8 ? turnBetween(SHAPE.below, SHAPE.behind, ease(u / 0.8)) : undefined,
           target: between(
@@ -270,7 +305,7 @@ export async function playOpening(
   } finally {
     running = false;
     removeEventListener("keydown", skip);
-    page?.done();
+    page?.done(cut);
     await landed();
     logo?.remove();
     cover.remove();

@@ -46,7 +46,7 @@ async function open(page: Page) {
   // An undrawn canvas is 300 wide. A drawn one fits the hawk's box and the room around it.
   await expect
     .poll(() => hawk(page).evaluate((el) => el.shadowRoot!.querySelector("canvas")!.width))
-    .toBe(304);
+    .toBe(334);
 }
 
 test("with no Flight on, the hawk flies in, lands and keeps breathing", async ({ page }) => {
@@ -200,3 +200,46 @@ test("by day the sky is light and the words on it are dark", async ({ page }) =>
   await expect(app).toHaveAttribute("data-sky", "night");
   await expect(page.locator(".cloud")).toHaveCount(0);
 });
+
+for (const [name, width, height] of [
+  ["a phone", 390, 844],
+  ["a computer", 1440, 900],
+] as const)
+  test(`on ${name} the hawk never grows as it comes in to land on a building larger than it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await watchWings(page);
+    // How large each frame draws the hawk: the lens over how far away it is.
+    await page.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype;
+      const [find, one, four] = [gl.getUniformLocation, gl.uniform1f, gl.uniform4f];
+      const names = new WeakMap<object, string>();
+      const sizes: number[] = ((window as any).sizes = []);
+      let lens = 0;
+      gl.getUniformLocation = function (program, name) {
+        const spot = find.call(this, program, name);
+        if (spot) names.set(spot, name);
+        return spot;
+      };
+      gl.uniform4f = function (spot, x, y, z, w) {
+        const shown = (this.canvas as HTMLCanvasElement).clientWidth;
+        if (spot && names.get(spot) === "lens") lens = x * shown;
+        return four.call(this, spot, x, y, z, w);
+      };
+      gl.uniform1f = function (spot, value) {
+        if (spot && names.get(spot) === "away") sizes.push(lens / value);
+        return one.call(this, spot, value);
+      };
+    });
+    await page.goto("/");
+    await expect(page.locator("#opening")).toHaveCount(0, { timeout: 5000 });
+    await expect.poll(() => fold(page), { timeout: 2500 }).toBe(1);
+    const sizes: number[] = await page.evaluate(() => (window as any).sizes);
+    expect(sizes.length).toBeGreaterThan(20);
+    expect(sizes[0]).toBeGreaterThan(sizes.at(-1)! * 2);
+    sizes.slice(1).forEach((size, i) => expect(size).toBeLessThan(sizes[i]! * 1.01));
+    const box = (await hawk(page).boundingBox())!;
+    const building = (await page.locator(".band .perch").boundingBox())!;
+    expect(building.width).toBeGreaterThan(box.width * 1.2);
+  });

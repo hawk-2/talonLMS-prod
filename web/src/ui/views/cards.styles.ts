@@ -118,8 +118,10 @@ export const cardStyles = css`
   .app[data-card="side"] {
     --sheet: clamp(440px, 40vw, 700px);
     --free: calc(100vw - var(--sheet) - var(--edge));
-    --hawk: min(calc(var(--free) * 1.04), calc((100vh - var(--head)) * 0.92));
-    --hawk-top: calc((100vh + var(--head)) / 2 - var(--hawk) * 0.5);
+    --hawk: min(calc(var(--free) * 0.88), calc((100vh - var(--head)) * 0.8));
+    --roof: calc(var(--hawk-middle) - 4vw);
+    --building: calc(var(--free) * 1.25);
+    --hawk-top: calc((100vh + var(--head)) * 0.52 - var(--hawk) * 0.71);
     --hawk-middle: calc(var(--free) / 2);
   }
   .app[data-card="side"] main {
@@ -133,9 +135,9 @@ export const cardStyles = css`
 
   /* The plan keeps the full width for its timeline, and a small hawk lands on the top of its card. */
   .app[data-card="full"] {
-    --hawk: clamp(100px, min(12vw, 18vh), 250px);
-    --above: calc(var(--hawk) * 0.62 - 4px);
-    --hawk-top: calc(var(--head) + var(--above) - var(--hawk) * 0.7);
+    --hawk: clamp(150px, min(16vw, 24vh), 340px);
+    --above: calc(var(--hawk) * 0.4);
+    --hawk-top: calc(var(--head) + var(--above) - var(--hawk) * 0.71 + 4px);
     --sheet: calc(100vw - var(--edge) * 2 + var(--inset) * 2);
     --calendar-view: calc(100dvh - var(--head) - var(--above) - var(--action-bar-height) - 24px);
   }

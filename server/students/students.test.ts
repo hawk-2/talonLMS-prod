@@ -289,6 +289,41 @@ describe("Flock", () => {
     now += 1.1 * 3_600_000;
     expect(await birds()).toEqual([]);
   });
+  test("a finished Flight shows from the saved plan when the student's own app sends none", async () => {
+    const { state: _, ...idle } = { ...flying, done: 0, planned: 0 };
+    const block = (id: string, state: string) => ({ id, state });
+    const flight = {
+      roundId: "night-2026-12-22",
+      confirmedAt: "2026-12-22T19:22:21-05:00",
+      stopTime: "2026-12-23T08:00:00-05:00",
+      blocks: [block("a", "done"), block("b", "done")],
+      breaks: [],
+    };
+    await call("a", "PUT", "plan", {
+      base: 0,
+      data: { state: { flights: [flight] }, runner: null },
+      owner: "student-a",
+    });
+    await call("a", "PUT", "flock", idle);
+    const bird = { name: "Quiet Heron", state: "landed", height: 1, you: false };
+    expect(await birds()).toEqual([bird]);
+    // It stays all night, and is gone the next evening.
+    now += 5 * 3_600_000;
+    expect(await birds()).toEqual([bird]);
+    now += 19 * 3_600_000;
+    expect(await birds()).toEqual([]);
+    // Nobody shows who hid themselves, and a plan that makes no sense changes nothing.
+    now -= 24 * 3_600_000;
+    await call("a", "PUT", "flock", { ...idle, shown: false });
+    expect(await birds()).toEqual([]);
+    await call("b", "PUT", "plan", {
+      base: 0,
+      data: { state: { flights: [{ confirmedAt: 5 }, null] }, runner: 3 },
+      owner: "student-b",
+    });
+    await call("b", "PUT", "flock", { ...idle, name: "Swift" });
+    expect((await birds()).map((b: any) => b.state)).toEqual(["ready"]);
+  });
   test("someone with Talon open and no Flight yet shows as getting ready", async () => {
     const { state: _, ...idle } = { ...flying, done: 0, planned: 0 };
     await call("a", "PUT", "flock", idle);

@@ -1,16 +1,18 @@
 import { calm, isLook, picture, wide } from "./looks.ts";
-import { Painter } from "./painter.ts";
+import { NEAR, Painter } from "./painter.ts";
 import { resting, softBeat, wings } from "./wings.ts";
 
 /** The hawk is drawn for a box this wide at its smallest, in the page header. */
 export const BOX = 160;
 /** Its wings reach past its box on a hard beat, so its canvas does too. Parts of the box. */
 const ROOM = { left: 0.12, top: 0.06, width: 1.24, height: 1.12 };
-/** One that lands comes closer with its wings still out. */
-const LANDING_ROOM = { left: 0.5, top: 0.3, width: 2, height: 1.5 };
+/** One that lands is drawn larger, so its wings need the room. */
+const LANDING_ROOM = { left: 0.6, top: 0.4, width: 2.2, height: 1.6 };
 
 let arriving = -Infinity;
 let leftFrom: DOMRect | undefined;
+/** How large the hawk on the last page was drawn in its box. */
+let leftNear = 1;
 /** The next hawk on the page flies there from the header's, or from where a header's hawk would be. */
 export function hawkArrives(from?: DOMRect) {
   arriving = performance.now();
@@ -33,6 +35,9 @@ export class TalonHawk extends HTMLElement {
   private get rests() {
     return this.hasAttribute("rests");
   }
+  private get near() {
+    return this.rests ? NEAR : 1;
+  }
   private get room() {
     return this.rests ? LANDING_ROOM : ROOM;
   }
@@ -53,6 +58,7 @@ export class TalonHawk extends HTMLElement {
     else if (this.closest(".hawk-slot")) this.flyIn();
   }
   disconnectedCallback() {
+    leftNear = this.near;
     this.ticket++;
     this.loading?.then((painter) => painter.close()).catch(() => {});
     this.loading = this.painter = undefined;
@@ -127,6 +133,7 @@ export class TalonHawk extends HTMLElement {
       look,
       shape,
       size,
+      near: this.near,
       x: (0.5 + this.room.left + sway.x) * size,
       y: (0.5 + this.room.top + sway.y) * size,
     });
@@ -165,12 +172,14 @@ export class TalonHawk extends HTMLElement {
     // It works its way in, then settles.
     wings.push(0.6);
     const box = this.getBoundingClientRect();
-    const away = -(box.right + box.width * 0.1);
+    const away = -(box.right + box.width * (this.rests ? 0.4 : 0.1));
     this.animate(
       [
-        { transform: `translate(${away}px, ${box.height * 0.16}px) scale(0.82)` },
         {
-          transform: `translate(${away * 0.36}px, ${box.height * 0.1}px) scale(0.92)`,
+          transform: `translate(${away}px, ${box.height * 0.16}px) scale(${this.rests ? 1 : 0.82})`,
+        },
+        {
+          transform: `translate(${away * 0.36}px, ${box.height * 0.1}px) scale(${this.rests ? 1 : 0.92})`,
           offset: 0.45,
         },
         { transform: "none" },
@@ -188,13 +197,13 @@ export class TalonHawk extends HTMLElement {
     if (!box.width || !from.width || Math.hypot(dx, dy) + Math.abs(from.width - box.width) < 2)
       return;
     this.setOff(1100);
-    this.animate(
-      [
-        { transform: `translate(${dx}px, ${dy}px) scale(${from.width / box.width})` },
-        { transform: "none" },
-      ],
-      { duration: 1100, easing: "cubic-bezier(0.45, 0, 0.2, 1)" },
-    );
+    const easing = "cubic-bezier(0.45, 0, 0.2, 1)";
+    this.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }], {
+      duration: 1100,
+      easing,
+    });
+    // It's the right size well before it lands.
+    this.animate([{ scale: from.width / box.width }, { scale: 1 }], { duration: 560, easing });
   }
   /** From its spot in the header down a curve to its place here. The page fades in around it. */
   private flyDown() {
@@ -204,13 +213,15 @@ export class TalonHawk extends HTMLElement {
     const from = leftFrom ?? new DOMRect(innerWidth / 2 - BOX / 2, 146 - BOX / 2, BOX, BOX);
     const dx = from.x + from.width / 2 - (box.left + box.width / 2);
     const dy = from.y + from.height / 2 - (box.top + box.height / 2);
-    const small = from.width / box.width;
+    const small = (from.width * (leftFrom ? leftNear : this.near)) / (box.width * this.near);
     const path = Array.from({ length: 21 }, (_, k) => {
       const t = k / 20;
       const left = 1 - t * t * (3 - 2 * t);
+      const grown = this.rests ? Math.min(1, t / 0.55) : t;
+      const size = 1 + (small - 1) * (1 - grown * grown * (3 - 2 * grown));
       const sway = -46 * Math.sin(2 * Math.PI * t) * (1 - t / 2);
       return {
-        transform: `translate(${dx * left + sway}px, ${dy * left}px) scale(${1 + (small - 1) * left})`,
+        transform: `translate(${dx * left + sway}px, ${dy * left}px) scale(${size})`,
       };
     });
     this.animate(path, { duration: 1150 });

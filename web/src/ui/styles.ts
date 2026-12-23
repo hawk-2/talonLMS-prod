@@ -113,11 +113,14 @@ export const styles = css`
   .band.with-hawk .disc {
     display: none;
   }
-  /* The hawk's box: its width, its top and its middle. Its rooftop starts where its feet are. */
+  /* The hawk's box: its width, its top and its middle. Its rooftop starts where its feet are, and
+     --roof is how far left of the middle that building begins. */
   .app {
     --hawk: 152px;
-    --hawk-top: calc(60px + var(--safe-top));
+    --hawk-top: calc(48px + var(--safe-top));
     --hawk-middle: 50%;
+    --roof: calc(var(--hawk) * 0.6);
+    --building: calc(var(--hawk) * 1.5);
   }
   .band talon-hawk,
   .band .perch {
@@ -132,23 +135,28 @@ export const styles = css`
     margin-left: calc(var(--hawk) / -2);
   }
   .perch {
-    width: calc(var(--hawk) * 0.7);
+    width: var(--building);
+    overflow: hidden;
   }
   .band .perch {
     top: calc(var(--hawk-top) + var(--hawk) * 0.71);
     bottom: 0;
-    margin-left: calc(var(--hawk) * -0.35);
+    margin-left: calc(var(--roof) * -1);
   }
   .perch svg {
     display: block;
     width: 100%;
-    height: 100%;
+    height: auto;
   }
   .perch .wall {
     fill: var(--perch);
   }
   .perch .ledge {
     fill: var(--perch-ledge);
+  }
+  .perch .pane {
+    fill: var(--perch-ledge);
+    fill-opacity: 0.75;
   }
   .perch .lit {
     fill: var(--gold);
@@ -163,6 +171,9 @@ export const styles = css`
   }
   .app[data-rising] .band > * {
     opacity: var(--unveil, 0);
+  }
+  .app[data-rising] .band > :is(.page-title, .top-nav, .who, .settings-button) {
+    opacity: var(--words, 0);
   }
   /* Content */
   main {

@@ -434,6 +434,8 @@ export interface Shot {
   x: number;
   y: number;
   size: number;
+  /** How much closer the camera is than usual. A hawk that lands keeps this the whole way in. */
+  near?: number;
   /** The camera's distance, angle and target. Left out, it's behind the hawk, where it stays. */
   far?: number;
   turn?: Turn;
@@ -472,9 +474,13 @@ export function turnBetween(a: Quat, b: Quat, t: number): Turn {
     [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)],
   ];
 }
-/** A hawk on its perch is seen from lower down and more to its right, and from this much closer. */
+/**
+ * A hawk that lands is drawn this much larger, in the air and on its perch alike, so it never grows as
+ * it comes down.
+ */
+export const NEAR = 1.6;
+/** A hawk on its perch is seen from lower down and more to its right. */
 const PERCH: Quat = [0.696239, 0.61733, 0.242997, 0.274058];
-const NEAR = 2.6;
 /** Where its feet are held, in parts of its size right of and below the middle of its box. The tail needs the room. */
 const FEET = { x: 0.1, y: 0.21 };
 
@@ -522,7 +528,6 @@ export class Painter {
   private stand = 0;
   private view = 0;
   private pin = 0;
-  private near = 0;
 
   private constructor(
     private canvas: HTMLCanvasElement,
@@ -745,11 +750,9 @@ export class Painter {
       breath = 0,
       view = 0,
       pin = 0,
-      near = 0,
     ] = shape.slice(SHAPE.shapes);
     this.view = view;
     this.pin = pin;
-    this.near = near;
     this.fold = fold;
     this.stand = stand;
     this.air = [tips, lift, sway, fan];
@@ -824,7 +827,7 @@ export class Painter {
     });
 
     const { view, pin } = this;
-    const scale = (shot.size / 160) * (1 + (NEAR - 1) * this.near);
+    const scale = (shot.size / 160) * (shot.near ?? 1);
     const focal = SHAPE.focal * scale;
     const turn = shot.turn ?? turnBetween(SHAPE.behind, PERCH, view);
     const far = shot.far ?? SHAPE.far;

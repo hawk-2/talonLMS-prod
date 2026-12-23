@@ -1,6 +1,7 @@
 // Each student's test log, plan and Flock entry. Students are known only by a scrambled id.
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
+import { tonightEntry, type TonightEntry } from "../../web/src/ui/tonight.ts";
 
 export interface LogRow {
   seq: number;
@@ -86,6 +87,19 @@ function alertsIn(data: unknown): Alert[] {
       ? [{ at, text: v.text.slice(0, 300) }]
       : [];
   });
+}
+
+/** Tonight's Flight in a saved plan. A plan that doesn't read right has none. */
+function flownIn(data: unknown, at: number): TonightEntry {
+  const plan = data as {
+    state?: { flights?: Parameters<typeof tonightEntry>[0] };
+    runner?: { flight?: Parameters<typeof tonightEntry>[1] } | null;
+  } | null;
+  try {
+    return tonightEntry(plan?.state?.flights ?? [], plan?.runner?.flight, at);
+  } catch {
+    return { done: 0, planned: 0 };
+  }
 }
 
 export function createStore(db: Database, now: () => number = Date.now) {
@@ -279,14 +293,47 @@ export function createStore(db: Database, now: () => number = Date.now) {
             planned: number;
             rating: number | null;
             look: string | null;
+            night: string;
+            landed: number | null;
+            saved: number;
           },
-          [string, number]
+          []
         >(
-          `SELECT student, name, state, done, planned, rating, look FROM flock
-           WHERE shown = 1 AND night = ? AND (state = 'landed' OR saved > ?)
-           ORDER BY state IS NULL, landed, name LIMIT 60`,
+          `SELECT student, name, state, done, planned, rating, look, night, landed, saved
+           FROM flock WHERE shown = 1 ORDER BY saved DESC LIMIT 200`,
         )
-        .all(nightOf(now()), now() - QUIET_MS);
+        .all()
+        .flatMap((r) => {
+          const today = r.night === nightOf(now());
+          if (today && r.state) return [r];
+          // Its device sent no Flight for tonight, but the saved plan may have one. An older Talon
+          // forgets a finished Flight, and one that's closed can't send it.
+          const plan = db
+            .query<{ data: string; saved: number }, [string]>(
+              "SELECT data, saved FROM plan WHERE student = ?",
+            )
+            .get(r.student);
+          const own = plan && flownIn(JSON.parse(plan.data), now());
+          if (plan && own?.state)
+            return [
+              {
+                ...r,
+                ...own,
+                rating: own.rating ?? null,
+                landed: own.state === "landed" ? plan.saved : null,
+                saved: plan.saved,
+              },
+            ];
+          return today ? [{ ...r, landed: null }] : [];
+        })
+        .filter((r) => r.state === "landed" || r.saved > now() - QUIET_MS)
+        .sort(
+          (a, b) =>
+            Number(!a.state) - Number(!b.state) ||
+            (a.landed ?? 0) - (b.landed ?? 0) ||
+            a.name.localeCompare(b.name),
+        )
+        .slice(0, 60);
       return {
         you: you
           ? { name: you.name, shown: you.shown === 1, ...(you.look ? { look: you.look } : {}) }

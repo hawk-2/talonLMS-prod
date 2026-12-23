@@ -198,7 +198,7 @@ test.describe("on a wide screen", () => {
     const box = (await hawk(page).boundingBox())!;
     const card = (await page.locator("main").boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - card.x / 2)).toBeLessThan(2);
-    expect(box.width).toBeGreaterThan(1100);
+    expect(box.width).toBeGreaterThan(900);
     expect(card.x + card.width).toBeLessThan(2560);
     expect(card.height / card.width).toBeLessThan(1.15);
     // It keeps moving once it's there.
@@ -282,7 +282,7 @@ test.describe("on a wide screen", () => {
     const next = page.getByRole("button", { name: "Continue", exact: true });
     await next.click();
     await next.click();
-    await expect.poll(width).toBeLessThan(large / 3);
+    await expect.poll(width).toBeLessThan(large / 2);
     await page.goto("/?scene=quiz");
     await page.getByRole("button", { name: "Take quiz" }).click();
     await expect(page.locator("main")).toContainText("What defines the equivalence point?");

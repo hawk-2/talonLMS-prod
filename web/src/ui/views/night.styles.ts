@@ -157,6 +157,7 @@ export const nightStyles = css`
     .night-scene.end-scene .hawk-slot {
       grid-area: 1 / 2;
       --hawk: min(34vw, 62vh);
+      --building: calc(var(--hawk) * 1.25);
     }
     /* Beside the answers, it runs all the way down. */
     .night-scene.end-scene .hawk-slot .perch {
@@ -236,6 +237,8 @@ export const nightStyles = css`
   /* Its canvas fills the nearest positioned box, which has to be this one. */
   .hawk-slot {
     --hawk: min(300px, 76vw);
+    --roof: calc(var(--hawk) * 0.6);
+    --building: calc(var(--hawk) * 1.5);
   }
   .hawk-slot talon-hawk {
     position: relative;
@@ -248,7 +251,7 @@ export const nightStyles = css`
   /* It runs on down behind what follows the stage. */
   .hawk-slot .perch {
     height: 100vh;
-    margin: calc(var(--hawk) * -0.29) auto 0;
+    margin: calc(var(--hawk) * -0.29) 0 0 calc(50% - var(--roof));
   }
   @media (max-height: 759.98px) {
     .hawk-slot {

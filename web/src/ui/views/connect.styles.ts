@@ -264,8 +264,10 @@ export const connectStyles = css`
       --square: clamp(430px, 34vw, 560px);
       --edge: clamp(28px, 5vw, 150px);
       --free: calc(100vw - var(--square) - var(--edge));
-      --hawk: min(calc(var(--free) * 1.04), 88vh);
-      --hawk-top: calc(50vh - var(--hawk) * 0.47);
+      --hawk: min(calc(var(--free) * 0.88), 76vh);
+      --roof: calc(var(--hawk-middle) - 4vw);
+      --building: calc(var(--free) * 1.25);
+      --hawk-top: calc(58vh - var(--hawk) * 0.71);
       --hawk-middle: calc(var(--free) / 2);
     }
     .band.with-hawk.front {
