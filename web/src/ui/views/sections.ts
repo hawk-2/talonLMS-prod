@@ -6,6 +6,7 @@ import type { Topic } from "../../core/records/index.ts";
 import { NIGHT_COLORS, courseColor, courseOrder } from "../calendar/index.ts";
 import { nightBackdrop } from "../scene/backdrop.ts";
 import { zone } from "../time.ts";
+import { habitsView } from "./habits.ts";
 import { title } from "./shared.ts";
 
 const day = (at: string) =>
@@ -143,7 +144,8 @@ export function reportView(app: TalonApp): TemplateResult {
     return scene(app, lead("", "No report yet", "It shows up after your first Flight."));
   return scene(
     app,
-    html`${
+    html`${habitsView(app)}
+    ${
       runner
         ? html`<div class="tab-lead">
               <h3>${app.runner ? "Tonight so far" : "Your last Flight"}</h3>

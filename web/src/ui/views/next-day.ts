@@ -4,6 +4,7 @@ import { weakTopics, reviewFor } from "../../core/learning/index.ts";
 import type { Report } from "../../core/report/index.ts";
 import { SAMPLE_GROUP } from "../../sample/group.ts";
 import { NIGHT_COLORS, courseColor, courseOrder } from "../calendar/index.ts";
+import { habitsView } from "./habits.ts";
 import { lead, scene, skyline, starRow, type Work } from "./sections.ts";
 
 /** A test date has no time of day, so it's read as noon to stay on its own day. */
@@ -81,7 +82,8 @@ export function nextDayView(app: TalonApp): TemplateResult {
   const topics = [...weak, ...asked.filter((t) => !weak.includes(t))];
   return scene(
     app,
-    html`${
+    html`${habitsView(app)}
+    ${
       report
         ? html`<div class="tab-lead rating-lead">
             <p class="rating">

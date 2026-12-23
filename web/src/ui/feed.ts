@@ -14,6 +14,8 @@ import type { FixedEvent } from "../core/records/index.ts";
 
 export const CALENDAR_KEY = "talon-calendar";
 const AHEAD_MS = 36 * 3_600_000;
+/** Kept on this device so the report can tell how work goes after a practice or a class. */
+const BEHIND_MS = 14 * 24 * 3_600_000;
 
 export function savedCalendars(): Calendars {
   try {
@@ -88,7 +90,11 @@ async function read(url: string, now: Date): Promise<{ name: string; events: Fix
     const local = ["127.0.0.1", "localhost"].includes(location.hostname);
     const text = await (local ? throughHelper(url) : throughRelay(url));
     const { busyTimes, calendarName } = await import("../core/calendar-feed/index.ts");
-    const events = busyTimes(text, now, new Date(now.getTime() + AHEAD_MS));
+    const events = busyTimes(
+      text,
+      new Date(now.getTime() - BEHIND_MS),
+      new Date(now.getTime() + AHEAD_MS),
+    );
     return { name: calendarName(text), events };
   } catch (error) {
     if (error instanceof Error && OWN.test(error.message)) throw error;

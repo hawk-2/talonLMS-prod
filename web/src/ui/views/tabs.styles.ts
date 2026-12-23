@@ -277,11 +277,173 @@ export const tabStyles = css`
     margin: 0;
   }
 
+  /* When the student works best: each hour is a tower, filled by the share of it spent on task. */
+  .habits {
+    margin: 0 0 44px;
+  }
+  .habit-lead {
+    display: grid;
+    gap: 20px;
+  }
+  .habit-lead p {
+    margin: 0;
+  }
+  .habit-lead :is(.lead-label, .lead-note) {
+    display: block;
+    color: var(--night-muted);
+  }
+  .habit-lead .lead-label {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .habit-lead strong {
+    display: block;
+    margin: 4px 0 6px;
+    font: 400 clamp(26px, 8vw, 34px) / 1.15 var(--font-display);
+    color: var(--night-text);
+    text-wrap: balance;
+  }
+  .habit-lead .good strong {
+    color: var(--gold);
+  }
+  .tab-body .hour-chart {
+    display: flex;
+    gap: clamp(6px, 1.4vw, 20px);
+    margin: 28px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hour-chart li {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    text-align: center;
+  }
+  .hour-chart .tower {
+    display: flex;
+    flex: 1;
+    align-items: flex-end;
+    box-sizing: border-box;
+    min-height: 170px;
+    border: 1.5px solid var(--night-outline);
+    border-bottom-color: var(--night-muted);
+    border-radius: 4px 4px 0 0;
+  }
+  .hour-chart .tower i {
+    width: 100%;
+    background: var(--night-outline);
+    border-radius: 2px 2px 0 0;
+  }
+  .hour-chart .best .tower i {
+    background: var(--gold);
+  }
+  .hour-chart .worst .tower i {
+    background: var(--night-muted);
+  }
+  .hour-chart .hour {
+    margin-top: 10px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .hour-chart .share {
+    font-size: 15px;
+    color: var(--night-muted);
+  }
+  .hour-chart .best .share {
+    color: var(--gold);
+  }
+  .next-time {
+    margin-top: 30px;
+  }
+  .next-time h4 {
+    margin: 0 0 6px;
+    font: 600 15px/1.3 var(--font-body);
+    color: var(--night-muted);
+  }
+  .next-time li {
+    padding: 12px 0;
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .next-time li + li {
+    border-top: 1px solid var(--night-divider);
+  }
+  /* On a wide screen it's the whole first view: words on the left, the evening on the right. */
+  @media (min-width: 900px) {
+    .tab-body:has(.habits) {
+      max-width: none;
+    }
+    .tab-body:has(.habits) > :not(.habits, .action-bar) {
+      max-width: 720px;
+    }
+    .habits {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      column-gap: 72px;
+      box-sizing: border-box;
+      min-height: max(520px, calc(100svh - 84px - var(--action-bar-height)));
+      padding-bottom: 36px;
+    }
+    .habit-lead {
+      gap: 32px;
+    }
+    .habit-lead :is(.lead-label, .lead-note) {
+      font-size: 18px;
+    }
+    .habit-lead strong {
+      margin: 6px 0 8px;
+      font-size: clamp(36px, 3.7vw, 60px);
+    }
+    .tab-body .hour-chart {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      margin: 0;
+    }
+    .hour-chart :is(.hour, .share) {
+      font-size: 17px;
+    }
+    .next-time {
+      align-self: end;
+    }
+    .next-time h4 {
+      font-size: 18px;
+    }
+    .next-time li {
+      padding: 16px 0;
+      font-size: 24px;
+    }
+  }
+  /* A long day: the towers carry the shares, and only the ends name their hour. */
+  .tab-body .hour-chart.many {
+    gap: clamp(3px, 0.7vw, 10px);
+  }
+  .many :is(.hour, .share) {
+    white-space: nowrap;
+  }
+  .many .share,
+  .many li:not(:first-child, :last-child) .hour {
+    visibility: hidden;
+  }
+  .many .share {
+    height: 0;
+  }
+  .many li:first-child .hour {
+    align-self: flex-start;
+  }
+  .many li:last-child .hour {
+    align-self: flex-end;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .tab-body {
       animation: tab-in 0.42s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .skyline-chart .worked {
+    .skyline-chart .worked,
+    .hour-chart .tower i {
       transform-origin: bottom;
       animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1);
     }

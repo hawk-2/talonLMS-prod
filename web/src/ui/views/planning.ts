@@ -115,12 +115,10 @@ function details(app: TalonApp): Record<string, BlockDetail> {
 }
 
 export function planningView(app: TalonApp): TemplateResult {
-  const problems = checkPlan(
-    app.draft,
-    app.planned.assignments,
-    app.planned.estimates,
-    app.state.fixedEvents,
-  );
+  // Linked calendars keep two weeks of past events for the report. They don't belong on this plan.
+  const opening = Date.parse(app.opening());
+  const busy = app.state.fixedEvents.filter((e) => Date.parse(e.end) > opening);
+  const problems = checkPlan(app.draft, app.planned.assignments, app.planned.estimates, busy);
   // Overlaps, including blocks over fixed events, already show as cards under the calendar.
   // Work that's still waiting to be placed shows in the "To place" list.
   const waiting = new Set(app.unplaced.map((u) => u.block.assignmentId));
@@ -138,13 +136,13 @@ export function planningView(app: TalonApp): TemplateResult {
       .blocks=${app.draft.blocks}
       .unplaced=${app.unplaced}
       .assignments=${app.state.assignments}
-      .fixedEvents=${app.state.fixedEvents}
+      .fixedEvents=${busy}
       .details=${details(app)}
       .now=${app.clock.now().toISOString()}
       @calendar-change=${app.calendarChange}
     ></talon-calendar>
     <talon-planning-overlaps
-      .plan=${[app.draft.blocks, app.state.fixedEvents, app.unplaced]}
+      .plan=${[app.draft.blocks, busy, app.unplaced]}
     ></talon-planning-overlaps>
     ${
       others.length
