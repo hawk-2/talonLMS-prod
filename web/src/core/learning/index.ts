@@ -20,6 +20,7 @@ export const REVIEW_RULES = Object.freeze({
 });
 export const MIN_WORDS = 150;
 const words = (s: string) => s.trim().match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+export const wordsShort = (text: string) => Math.max(0, MIN_WORDS - words(text));
 export const enoughText = (text: string) => words(text) >= MIN_WORDS;
 
 /**
@@ -426,6 +427,30 @@ export function weakTopics(topics: Topic[], hard: readonly string[] = []): Topic
     .slice()
     .sort((a, b) => Number(hard.includes(b.course)) - Number(hard.includes(a.course)));
 }
+/** Whether a question came from directions. Quizzes made by earlier versions of Talon had some. */
+function asksAboutTask(
+  q: Question,
+  state: Pick<State, "sources"> & Parameters<typeof knownWork>[0],
+) {
+  if (isDirection(q.sourceSentence) || aboutTheTask(q.question)) return true;
+  const source = state.sources.find((s) => s.id === q.sourceId);
+  const work = knownWork(state).find((a) => a.id === source?.assignmentId);
+  return source?.kind === "assignment" && !!work && !pageCanTeach(work);
+}
+/** Leaves out topics that were only ever asked about through an assignment's directions. */
+export function studyTopics(
+  state: Pick<State, "quizAttempts" | "sources" | "assignments" | "finishedWork" | "topics">,
+): Topic[] {
+  const work = knownWork(state);
+  const asked = state.quizAttempts.flatMap((a) => (a.skipped ? [] : a.questions));
+  return state.topics.filter((topic) => {
+    const mine = asked.filter((q) => {
+      const id = state.sources.find((s) => s.id === q.sourceId)?.assignmentId;
+      return q.topic === topic.name && work.find((a) => a.id === id)?.course === topic.course;
+    });
+    return !mine.length || mine.some((q) => !asksAboutTask(q, state));
+  });
+}
 /** Every question the student has answered for a class, with the topics they missed last first. */
 export function practiceFor(
   state: Pick<State, "quizAttempts" | "sources" | "assignments" | "finishedWork" | "topics">,
@@ -441,7 +466,11 @@ export function practiceFor(
   for (const attempt of state.quizAttempts)
     for (const q of results(attempt) ? attempt.questions : []) {
       const source = state.sources.find((s) => s.id === q.sourceId);
-      if (work.find((a) => a.id === source?.assignmentId)?.course === course) asked.set(q.id, q);
+      if (
+        work.find((a) => a.id === source?.assignmentId)?.course === course &&
+        !asksAboutTask(q, state)
+      )
+        asked.set(q.id, q);
     }
   return [...asked.values()].sort(
     (a, b) => Number(missed.has(b.topic)) - Number(missed.has(a.topic)),

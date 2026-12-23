@@ -3,6 +3,7 @@ import type { Question, State } from "../records/index.ts";
 import { kindOfAssignment } from "../estimates/kinds.ts";
 import {
   difficulty,
+  difficultyFor,
   scoringMinutes,
   scoreFlight,
   type HistoryPoint,
@@ -78,7 +79,6 @@ export async function makeReport(input: {
   }
   const scoring: Parameters<typeof scoreFlight>[0][number][] = [];
   const ratingSources: string[] = [`flights[${id}].confirmedPlan`];
-  let scoreAvailable = true;
   for (const assignmentId of ids) {
     const assignment = state.assignments.find((a) => a.id === assignmentId);
     if (!assignment) throw new Error(`Missing assignment ${assignmentId}`);
@@ -109,22 +109,21 @@ export async function makeReport(input: {
       },
     });
     const estimate = state.estimates.find((e) => e.assignmentId === assignmentId);
-    if (estimate?.complexity == null || estimate.volume == null) {
-      scoreAvailable = false;
-      continue;
-    }
+    // Work Talon couldn't rate still counts, at the difficulty its estimated minutes imply.
+    const hard =
+      estimate?.complexity != null && estimate.volume != null
+        ? difficulty(estimate.complexity, estimate.volume)
+        : difficultyFor(estimate?.talonMinutes ?? plannedMinutes);
     const pauses = flight.breaks.filter(
       (b) => b.kind === "unplanned" && breakAssignments[b.id] === assignmentId,
     );
-    if (flight.breaks.some((b) => b.kind === "unplanned" && !breakAssignments[b.id]))
-      scoreAvailable = false;
     const breakMinutes = pauses.reduce((sum, b) => sum + duration(b.start, b.end), 0);
     const finished = actualBlocks.some((b) => b.state === "done");
     scoring.push({
       assignmentId,
       course: assignment.course,
-      difficulty: difficulty(estimate.complexity, estimate.volume),
-      expectedMinutes: scoringMinutes(difficulty(estimate.complexity, estimate.volume), history),
+      difficulty: hard,
+      expectedMinutes: scoringMinutes(hard, history),
       workMinutes: actualMinutes,
       unplannedBreakMinutes: breakMinutes,
       unplannedBreakCount: pauses.length,
@@ -154,15 +153,13 @@ export async function makeReport(input: {
       state.finishedWork.find((w) => w.assignmentId === assignmentId)?.assignment?.course
     );
   };
-  if (scoreAvailable) ratingSources.push(...historySources);
-  const score = scoreAvailable
-    ? scoreFlight(scoring, {
-        priorDifficulties,
-        attempt,
-        courseOfQuestion,
-        settings: input.settings ?? DEFAULT_SCORE_SETTINGS,
-      })
-    : null;
+  ratingSources.push(...historySources);
+  const score = scoreFlight(scoring, {
+    priorDifficulties,
+    attempt,
+    courseOfQuestion,
+    settings: input.settings ?? DEFAULT_SCORE_SETTINGS,
+  });
   const traced = (value: number | null | undefined): NumberWithSources | null =>
     value == null ? null : { value, sources: [...new Set(ratingSources)] };
   const holding: Report["holding"] = [],
@@ -209,7 +206,7 @@ export async function makeReport(input: {
   }
   return {
     flightId: id,
-    rating: traced(score?.rating),
+    rating: traced(score.rating),
     assignments,
     holding,
     needsWork,

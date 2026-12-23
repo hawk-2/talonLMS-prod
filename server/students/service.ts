@@ -200,10 +200,18 @@ export function studentsHandler({
       route(
         "GET",
         "/students/plan",
-        signedIn((student) => ({
-          status: 200,
-          body: { owner: student, ...(store.readPlan(student) ?? { revision: 0, data: null }) },
-        })),
+        signedIn((student, c) => {
+          const have = Number(new URLSearchParams(c.query).get("have") || NaN);
+          const plan = store.readPlan(student) ?? { revision: 0, data: null };
+          // A device that already has this one only needs to know that nothing changed.
+          return {
+            status: 200,
+            body:
+              have === plan.revision
+                ? { owner: student, revision: have }
+                : { owner: student, ...plan },
+          };
+        }),
       ),
       route(
         "PUT",

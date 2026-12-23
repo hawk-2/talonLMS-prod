@@ -120,6 +120,7 @@ export const daylightStyles = css`
     .flock-sky li.you,
     .flock-sky li.you .name,
     .landed-rows li.you .name,
+    .next-rows button:is(:hover, :active) .name,
     .join-problem {
       color: var(--sky-accent);
     }

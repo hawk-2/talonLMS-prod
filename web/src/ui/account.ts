@@ -12,6 +12,8 @@ import { isLook, saveLook } from "./hawk/looks.ts";
 const META = "talon-plan-sync";
 const SAVE_AFTER = 2000;
 const CHECK_EVERY = 30_000;
+/** While a Flight is on, another device may finish a block at any moment. */
+const FLIGHT_CHECK_EVERY = 5000;
 const NEWS_EVERY = 20 * 60_000;
 /** A change this soon after a tap or key was the student's. Later ones are Talon's own. */
 const TOUCH_MS = 2000;
@@ -88,15 +90,18 @@ export class StudentAccount {
   }
 
   listen() {
+    addEventListener("pointerdown", this.touch, true);
     addEventListener("pointerup", this.touch, true);
     addEventListener("keydown", this.touch, true);
     document.addEventListener("visibilitychange", this.onVisible);
     this.timers = [
       setInterval(() => this.check(), CHECK_EVERY),
+      setInterval(() => void this.checkFlight(), FLIGHT_CHECK_EVERY),
       setInterval(() => this.ready && void uploadChoices(), 60_000),
     ];
   }
   unlisten() {
+    removeEventListener("pointerdown", this.touch, true);
     removeEventListener("pointerup", this.touch, true);
     removeEventListener("keydown", this.touch, true);
     document.removeEventListener("visibilitychange", this.onVisible);
@@ -104,6 +109,10 @@ export class StudentAccount {
     clearTimeout(this.saving);
   }
   private touch = () => (this.touched = Date.now());
+  /** The student changed the Flight. A held button finishes before the finger lifts. */
+  acted() {
+    this.touch();
+  }
   private onVisible = () => {
     if (document.visibilityState === "visible") {
       this.app.refreshIfOld();
@@ -119,6 +128,19 @@ export class StudentAccount {
     if (!this.usable) return;
     if (this.linked) void keepSignedIn();
     void this.start();
+  }
+
+  /** Asks only whether another device saved something, so it can ask often. */
+  private async checkFlight() {
+    const mine = readMeta();
+    if (!this.app.runner || !this.ready || !mine || mine.dirty || this.pushing) return;
+    if (document.visibilityState !== "visible" || this.app.otherPlan || !this.usable) return;
+    try {
+      const { status, body } = await students("GET", `plan?have=${mine.revision}`);
+      if (status === 200 && body.revision !== readMeta()?.revision) await this.start();
+    } catch {
+      /* The next check asks again. */
+    }
   }
 
   /** Finds out whose plan is on the server and settles it with this device's. Never throws. */

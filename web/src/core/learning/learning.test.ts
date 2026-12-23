@@ -13,11 +13,13 @@ import {
   makeQuiz,
   recordResults,
   reportWrongEverywhere,
+  practiceFor,
   results,
   reviewBlock,
   reviewFor,
   skipQuiz,
   startQuiz,
+  studyTopics,
   validQuestion,
   weakTopics,
 } from "./index.ts";
@@ -342,4 +344,44 @@ describe("attempts and reviews", () => {
     });
     expect(differentReviewQuestion(topic, sample.questions, q.id)?.id).toBe("chem-q2");
   });
+});
+
+test("a topic from an assignment's directions is dropped, and a studied one stays", () => {
+  const q = (id: string, topic: string, sourceSentence: string) => ({
+    id,
+    topic,
+    sourceSentence,
+    sourceId: "assignment:a",
+    question: "Which one fits?",
+    choices: ["1", "2", "3", "4"] as [string, string, string, string],
+    rightChoice: 0,
+    explanation: "e",
+  });
+  const topic = (name: string) => ({
+    course: "English",
+    name,
+    history: [{ askedAt: "2026-12-21T20:00:00Z", correct: false }],
+  });
+  const state = {
+    assignments: [
+      { id: "a", course: "English", title: "Reading notes", type: "", instructions: "" },
+    ],
+    finishedWork: [],
+    sources: [{ id: "assignment:a", assignmentId: "a", kind: "assignment", text: "" }],
+    topics: [topic("logistics"), topic("irony"), topic("older")],
+    quizAttempts: [
+      {
+        flightId: "f",
+        skipped: false,
+        answers: [1, 1],
+        takenAt: "2026-12-21T20:00:00Z",
+        questions: [
+          q("1", "logistics", "Your essay is due on Friday."),
+          q("2", "irony", "Irony sets what is said against what is meant."),
+        ],
+      },
+    ],
+  } as unknown as Parameters<typeof studyTopics>[0];
+  expect(studyTopics(state).map((t) => t.name)).toEqual(["irony", "older"]);
+  expect(practiceFor(state, "English").map((x) => x.id)).toEqual(["2"]);
 });

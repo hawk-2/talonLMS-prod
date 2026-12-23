@@ -53,6 +53,12 @@ export function defaultMinutes(d: number): number {
   if (!Number.isFinite(d) || d < 1 || d > 10) throw new RangeError("Invalid difficulty");
   return STARTER_CURVE.base * d ** STARTER_CURVE.exponent;
 }
+/** (2) backwards: the difficulty whose starter minutes are these, held to 1 to 10. */
+export function difficultyFor(minutes: number): number {
+  if (!Number.isFinite(minutes) || minutes <= 0) return 1;
+  const d = (minutes / STARTER_CURVE.base) ** (1 / STARTER_CURVE.exponent);
+  return Math.round(clamp(d, 1, 10) * 10) / 10;
+}
 /**
  * (3) Predicted minutes: the personal curve blended with the starter curve by n/(n+5), then held
  * to 0.67x to 1.5x of the starter curve. History is pure work time per finished assignment.

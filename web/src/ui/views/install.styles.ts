@@ -66,6 +66,24 @@ export const installStyles = css`
     line-height: 1.3;
     text-align: center;
   }
+  .quiz-offer ul {
+    margin: 0 0 16px;
+    padding: 0;
+    list-style: none;
+    text-align: left;
+  }
+  .quiz-offer li {
+    padding: 12px 0;
+    border-top: 1px solid var(--rule);
+  }
+  .quiz-offer li :is(b, span) {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .quiz-offer li span {
+    font-size: 15px;
+    color: var(--ink-muted);
+  }
   .install-note {
     font-size: 14px;
     color: var(--ink-muted);
@@ -98,6 +116,7 @@ export const installStyles = css`
     margin-bottom: 18px;
     border-radius: 14px;
   }
+  .quiz-offer .link,
   .ask-alerts .link {
     color: var(--ink);
   }

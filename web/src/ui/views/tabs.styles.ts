@@ -38,7 +38,7 @@ export const tabStyles = css`
   .tab-lead h3::first-letter {
     text-transform: uppercase;
   }
-  .tab-body > h4 {
+  .tab-body h4 {
     margin: 32px 0 6px;
     font: 600 18px/1.3 var(--font-body);
     color: var(--night-text);
@@ -212,6 +212,86 @@ export const tabStyles = css`
     display: inline-block;
     width: 0.82em;
     text-align: center;
+  }
+  /* What's next after a Flight. A wide screen has room for it beside the rating. */
+  @media (min-width: 900px) {
+    .tab-body:has(.next-steps) {
+      max-width: none;
+    }
+    .tab-body:has(.next-steps) .report-top {
+      display: grid;
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: 72px;
+      max-width: none;
+    }
+    .tab-body:has(.next-steps) > :not(.habits, .action-bar, .report-top) {
+      max-width: 720px;
+    }
+    .next-steps h4 {
+      margin-top: 0;
+    }
+  }
+  .next-rows li {
+    border-top: 1px solid var(--night-divider);
+  }
+  .next-rows button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 10px;
+    gap: 16px;
+    align-items: center;
+    width: 100%;
+    min-height: 52px;
+    margin: 0;
+    padding: 0 4px 0 0;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: 4px;
+  }
+  .next-rows button::after {
+    width: 7px;
+    height: 7px;
+    border: solid var(--night-muted);
+    border-width: 2px 2px 0 0;
+    content: "";
+    transform: rotate(45deg);
+  }
+  .next-rows .name {
+    font-weight: 600;
+    color: var(--night-text);
+  }
+  .next-rows .name::first-letter {
+    text-transform: uppercase;
+  }
+  .next-rows .amount {
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--night-muted);
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .next-rows button:hover .name,
+  .next-rows button:active .name {
+    color: var(--gold);
+  }
+  .more {
+    margin-top: 12px;
+    border-top: 1px solid var(--night-divider);
+  }
+  .more summary {
+    min-height: 48px;
+    align-content: center;
+    color: var(--night-muted);
+    cursor: pointer;
+  }
+  .more form {
+    margin-bottom: 20px;
+  }
+  .more textarea {
+    box-sizing: border-box;
+    width: 100%;
   }
   .advice {
     margin: 18px 0 0;

@@ -78,7 +78,9 @@ async function device(
   await context.route("**/students/**", async (route) => {
     if (link.down) return route.abort();
     const url = new URL(route.request().url());
-    await route.fulfill({ response: await route.fetch({ url: SERVICE + url.pathname }) });
+    await route.fulfill({
+      response: await route.fetch({ url: SERVICE + url.pathname + url.search }),
+    });
   });
   await context.addInitScript(
     ([a, l]) => {
@@ -266,20 +268,14 @@ test("a finished Flight stays landed after the report is put away, on any device
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Confirm Flight" }).click();
   await expect.poll(row).toMatchObject({ state: "flying", done: 0, planned: 1 });
-  // Nothing rates work here, so the test does, to get a rating in the report.
-  await page.evaluate(() => {
-    const app = document.querySelector("talon-app") as any;
-    const estimates = app.state.estimates.map((e: object) => ({ ...e, complexity: 5, volume: 5 }));
-    app.state = { ...app.state, estimates };
-  });
   await phone.context.clock.fastForward("02:00:00");
   await page.getByRole("button", { name: "Done", exact: true }).click();
   // Landed as soon as the last block is done, before End Flight.
   await expect.poll(row).toMatchObject({ state: "landed", done: 1, planned: 1 });
   await page.getByRole("button", { name: "End Flight" }).click();
-  await page.getByRole("button", { name: "Skip quiz" }).click();
   await expect.poll(row).toMatchObject({ rating: expect.any(Number) });
   const landed = { state: "landed", done: 1, planned: 1, rating: (await row()).rating };
+  await page.getByText("More options").click();
   await page.getByRole("button", { name: "Plan more homework" }).click();
   await expect.poll(() => saved(page)).toMatchObject({ dirty: false });
 
@@ -295,6 +291,36 @@ test("a finished Flight stays landed after the report is put away, on any device
   await expect.poll(() => saved(laptop.page)).toMatchObject({ owner: "alice" });
   expect(await sent(laptop.page)).toMatchObject(landed);
   await expect.poll(row).toMatchObject(landed);
+});
+
+test("a block finished with the mouse on a computer ends on the phone too", async ({ browser }) => {
+  const laptop = await device(browser, "alice.laptop");
+  const { page } = laptop;
+  await box(page, "Acids reading").check();
+  await page.getByRole("button", { name: "Plan 1 assignment" }).click();
+  const block = page.getByRole("button", { name: /Acids reading.*unplaced/ });
+  await expect(block).toBeEnabled();
+  await block.press("Enter");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Confirm Flight" }).click();
+  await page.getByRole("button", { name: "Start now" }).click();
+  await expect.poll(() => saved(page)).toMatchObject({ dirty: false });
+  const phone = await device(browser, "alice.phone", undefined, false);
+  const holding = phone.page.getByRole("button", { name: "Hold to finish" });
+  await expect(holding).toBeVisible();
+  // Nothing else is touched for a while before the hold.
+  await laptop.context.clock.runFor(4000);
+  await page.getByRole("button", { name: "Hold to finish" }).hover();
+  await page.mouse.down();
+  await laptop.context.clock.runFor(1300);
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Hold to finish" })).toHaveCount(0);
+  await laptop.context.clock.runFor(3000);
+  await expect.poll(() => saved(page)).toMatchObject({ dirty: false });
+  await phone.context.clock.runFor(6000);
+  await expect(holding).toHaveCount(0);
+  await expect(phone.page.getByRole("dialog", { name: "Which plan" })).toHaveCount(0);
 });
 
 test("the sample Flock is labeled and fits a small phone", async ({ page }) => {

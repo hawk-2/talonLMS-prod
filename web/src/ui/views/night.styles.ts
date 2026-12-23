@@ -90,6 +90,81 @@ export const nightStyles = css`
     --hold-h: 51px;
     --dock-h: calc(var(--hold-h) + 10px + var(--action-bar-height) + var(--bottom-nav-height));
   }
+  /* The end of a Flight: a small hawk and the answers together, so nothing waits below the fold. */
+  .night-scene.end-scene .hawk-slot {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    --hawk: min(200px, 26vh);
+  }
+  .night-scene.end-scene .hawk-slot talon-hawk {
+    margin: 0 auto;
+  }
+  /* The rooftop stops where the answers start. */
+  .night-scene.end-scene .hawk-slot .perch {
+    height: calc(var(--hawk) * 0.29);
+  }
+  .night-scene.end-scene .after {
+    padding: 20px 0 24px;
+  }
+  .night-scene.end-scene .block-title {
+    margin-bottom: 16px;
+  }
+  .end-scene .finished {
+    margin: 16px 0 0;
+    padding: 4px 18px;
+    list-style: none;
+    background: var(--night-bg);
+    border: 1px solid var(--night-divider);
+    border-radius: var(--radius);
+  }
+  .end-scene .finished li {
+    display: flex;
+    gap: 12px;
+    padding: 12px 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .end-scene .finished li + li {
+    border-top: 1px solid var(--night-divider);
+  }
+  .end-scene .finished li::before {
+    flex: none;
+    width: 6px;
+    height: 11px;
+    margin: 3px 4px 0;
+    border: solid var(--gold);
+    border-width: 0 2px 2px 0;
+    content: "";
+    transform: rotate(45deg);
+  }
+  @media (min-width: 900px) {
+    .night-scene.end-scene {
+      display: grid;
+      grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+      gap: 48px;
+      align-items: center;
+      min-height: calc(100svh - 190px - var(--action-bar-height));
+    }
+    .night-scene.end-scene .after {
+      grid-area: 1 / 1;
+      padding: 0;
+      background: none;
+      box-shadow: none;
+      clip-path: none;
+    }
+    .night-scene.end-scene .hawk-slot {
+      grid-area: 1 / 2;
+      --hawk: min(34vw, 62vh);
+    }
+    /* Beside the answers, it runs all the way down. */
+    .night-scene.end-scene .hawk-slot .perch {
+      --down: calc(50svh + 55px - var(--hawk) * 0.21);
+      height: var(--down);
+      margin-bottom: calc(var(--hawk) * 0.29 - var(--down));
+    }
+  }
   .night-scene.end-scene {
     --hold-h: 0px;
     --dock-h: calc(var(--action-bar-height) + var(--bottom-nav-height));
@@ -458,6 +533,7 @@ export const nightStyles = css`
     margin: 0;
   }
 
+  .night-scene textarea,
   .night-scene input {
     color-scheme: dark;
   }

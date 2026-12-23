@@ -152,7 +152,26 @@ for (const width of [390, 1280]) {
       await holdToFinish(page);
       await openSchedule(page);
       await page.getByRole("button", { name: "End Flight" }).click();
-      await page.getByRole("button", { name: "Take quiz" }).click();
+      // One block is still open, and it's on screen without scrolling.
+      await expect(page.getByRole("heading", { name: "Did you finish these?" })).toBeInViewport();
+      await expect(page.getByRole("button", { name: "Mark Late worksheet done" })).toBeInViewport();
+      if (process.env.S)
+        await page
+          .waitForTimeout(2600)
+          .then(() => page.screenshot({ path: `${process.env.S}/end-${width}.png` }));
+      await page.getByRole("button", { name: "See report" }).click();
+      const quiz = page.getByRole("dialog", { name: "Want a quick quiz?" });
+      await expect(quiz.getByText("Up to 3 questions.")).toBeVisible();
+      await expect(quiz.getByText("Acids reading")).toBeVisible();
+      if (process.env.S)
+        await page.screenshot({ path: `${process.env.S}/offer-quiz-${width}.png` });
+      await quiz.getByRole("button", { name: "Not now" }).click();
+      await expect(quiz).toHaveCount(0);
+      if (process.env.S)
+        await page.screenshot({ path: `${process.env.S}/report-${width}.png`, fullPage: true });
+      await fits(page, width);
+      await page.getByRole("button", { name: /^Take the quiz/ }).click();
+      await quiz.getByRole("button", { name: "Take the quiz" }).click();
       await page.getByRole("button", { name: "A neutron" }).click();
       await expect(page.getByRole("heading", { name: "Quiz review" })).toBeVisible();
       await page.getByRole("button", { name: "See report" }).click();
@@ -168,7 +187,7 @@ for (const width of [390, 1280]) {
 
       // The second night: the first night's estimates must not block the plan.
       await page.clock.fastForward("24:00:00");
-      await page.getByRole("button", { name: "Plan more homework" }).click();
+      await page.getByRole("button", { name: "Plan tonight's homework" }).click();
       await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toHaveCount(0);
       await page.getByRole("checkbox", { name: /Map quiz practice/ }).check();
       await page.getByRole("button", { name: "Plan 1 assignment", exact: true }).click();
@@ -688,12 +707,22 @@ test("work with nothing to study offers no quiz until notes are added", async ({
   await holdToFinish(page);
   if (await page.getByRole("button", { name: "End Flight" }).isHidden()) await openSchedule(page);
   await page.getByRole("button", { name: "End Flight" }).click();
-  await expect(page.getByRole("button", { name: "See report" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /(Take|Skip) quiz/ })).toHaveCount(0);
-  if (process.env.S) await page.screenshot({ path: `${process.env.S}/no-quiz.png` });
-  await page.getByLabel(/Paste notes/).fill("Acids give protons to bases in water. ".repeat(25));
-  await page.getByRole("button", { name: "Save notes" }).click();
-  await expect(page.getByRole("button", { name: "Take quiz" })).toBeVisible();
-  await page.getByRole("button", { name: "Skip quiz" }).click();
+  // Everything was done, so there's nothing to confirm and nothing to hand in.
   await expect(page.getByRole("heading", { name: "Next-day report" })).toBeVisible();
+  await expect(page.getByText(/^\s*Combined rating:\s*\d+\s*$/)).toBeVisible();
+  const quiz = page.getByRole("dialog", { name: "Want a quick quiz?" });
+  await expect(quiz).toHaveCount(0);
+  await expect(page.getByLabel(/Add notes/)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Plan more homework" })).toBeHidden();
+  await page.getByText("More options").click();
+  await expect(page.getByRole("button", { name: "Plan more homework" })).toBeVisible();
+  if (process.env.S) await page.screenshot({ path: `${process.env.S}/more.png`, fullPage: true });
+  await page.getByLabel(/Add notes/).fill("Acids give protons.");
+  await page.getByRole("button", { name: "Save notes" }).click();
+  await expect(page.getByText("Notes saved. A quiz needs 147 more words.")).toBeVisible();
+  await page.getByLabel(/Add notes/).fill("Acids give protons to bases in water. ".repeat(25));
+  await page.getByRole("button", { name: "Save notes" }).click();
+  await expect(quiz.getByText("From your notes")).toBeVisible();
+  await quiz.getByRole("button", { name: "Not now" }).click();
+  await expect(page.getByRole("button", { name: /^Take the quiz/ })).toBeVisible();
 });

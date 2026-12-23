@@ -8,6 +8,8 @@ import { flockStyles } from "./views/flock.styles.ts";
 import { topicsStyles } from "./views/topics.styles.ts";
 import { topicsView } from "./views/topics.ts";
 import { workDetailsStyles } from "./views/work-details.styles.ts";
+import type { Source } from "../core/records/index.ts";
+import { quizOfferView } from "./views/quiz-offer.ts";
 import { flockView, otherPlanView } from "./views/flock.ts";
 import { StudentAccount, type Flock, type OtherPlan } from "./account.ts";
 import { dayStyles } from "./views/day.styles.ts";
@@ -66,6 +68,9 @@ import {
   reviewFor,
   skipQuiz,
   startQuiz,
+  studyTopics,
+  wordsShort,
+  chooseSource,
   weakTopics,
   reportWrongEverywhere,
   reviewBlock,
@@ -214,6 +219,8 @@ export class TalonApp extends LitElement {
     reviewQuestion: { state: true },
     notificationAllowed: { state: true },
     offeringAlerts: { state: true },
+    quizOpen: { state: true },
+    quizProblem: { state: true },
     report: { state: true },
     requestedAction: { state: true },
     helper: { state: true },
@@ -329,6 +336,10 @@ export class TalonApp extends LitElement {
   declare reviewQuestion: boolean;
   declare notificationAllowed: boolean;
   declare offeringAlerts: boolean;
+  /** The quiz pop-up, opened again from the report after a "Not now". */
+  declare quizOpen: boolean;
+  /** Why the last try at writing a quiz failed. */
+  declare quizProblem: string;
   declare report: Report | null;
   declare requestedAction: {
     type: "more" | "go-back" | "break" | "move" | "adjust";
@@ -397,6 +408,8 @@ export class TalonApp extends LitElement {
     this.reviewQuestion = false;
     this.notificationAllowed = canNotify();
     this.offeringAlerts = false;
+    this.quizProblem = "";
+    this.quizOpen = false;
     // Allowed on an earlier visit, so nobody is asked again. This only gets the worker ready.
     if (this.notificationAllowed) void askToNotify();
     this.clockText = localValue(this.clock.now());
@@ -508,6 +521,7 @@ export class TalonApp extends LitElement {
       this.schoolClasses = saved.schoolClasses ?? [];
       // Earlier versions asked about classes and times on screens of their own.
       if (this.screen === "goal" || this.screen === "estimate") this.screen = "homework";
+      this.state = { ...this.state, topics: studyTopics(this.state) };
       this.syncedAt = saved.syncedAt ?? "";
       this.undated = saved.undated ?? 0;
       if (isLook(saved.look)) {
@@ -972,8 +986,10 @@ export class TalonApp extends LitElement {
         { id, assignmentId, kind: "pasted", text },
       ],
     };
-    this.flash("Notes saved.");
+    const short = wordsShort(text);
+    this.flash(short ? `Notes saved. A quiz needs ${short} more words.` : "Notes saved.");
     this.save();
+    if (!short) this.quizOpen = true;
   }
   /** Tonight's minutes on one assignment, across every block it had. */
   workedOn(runner: FlightState | null, assignmentId: string): number {
@@ -1403,7 +1419,7 @@ export class TalonApp extends LitElement {
     return !!(
       this.requestedAction ||
       this.adjusting ||
-      this.renderRoot.querySelector("input:focus, textarea:focus, dialog[open]")
+      this.renderRoot.querySelector("input:focus, textarea:focus, dialog[open]:not(.quiz-offer)")
     );
   }
   /** Opens another device's plan here. False when it can't be read. */
@@ -1856,6 +1872,7 @@ export class TalonApp extends LitElement {
   }
   doAction(action: Action, breakAssignment?: string) {
     if (!this.runner) return;
+    this.account.acted();
     try {
       const interrupted =
         action.type === "break"
@@ -1943,12 +1960,58 @@ export class TalonApp extends LitElement {
     this.requestedAction = null;
   }
   endFlight() {
+    this.message = "";
+    this.quizProblem = "";
     if (this.runner) {
       this.completedRunner = structuredClone(this.runner);
       this.draft = this.runner.flight;
       this.runner = null;
     }
+    // With every block settled there's nothing to confirm, so the report opens right away.
+    if (this.live && !this.openBlocks.length) return this.nextDay();
     this.screen = "end";
+    this.save();
+    scrollTo(0, 0);
+  }
+  /** Blocks the student hasn't said they finished. */
+  get openBlocks(): Block[] {
+    return this.draft.blocks.filter((b) => b.state !== "done" && b.state !== "moved");
+  }
+  /** Finished work from the Flight on the report, while its quiz hasn't been taken. */
+  private get finishedTonight(): Assignment[] {
+    const id = this.completedRunner?.flight.roundId;
+    if (!this.live || !this.helper?.ai || !id || this.draft.roundId !== id) return [];
+    if (this.state.quizAttempts.some((a) => a.flightId === id && !a.skipped)) return [];
+    const done = new Set(
+      this.draft.blocks
+        .filter((b) => b.kind === "homework" && b.state === "done")
+        .map((b) => b.assignmentId),
+    );
+    return this.state.assignments.filter((a) => done.has(a.id));
+  }
+  /** What a quiz could ask about, each with the text it would come from. */
+  get quizWork(): { work: Assignment; source: Source }[] {
+    return this.finishedTonight.flatMap((work) => {
+      const source = chooseSource(work, this.state.sources);
+      return source ? [{ work, source }] : [];
+    });
+  }
+  /** Finished work with nothing to study from, which the student's own notes would fix. */
+  get needsNotes(): Assignment[] {
+    return this.finishedTonight.filter((a) => !chooseSource(a, this.state.sources));
+  }
+  get quizAnswered(): boolean {
+    return this.state.quizAttempts.some((a) => a.flightId === this.draft.roundId);
+  }
+  /** Closes the pop-up. The quiz stays on the report for later. */
+  notNow() {
+    this.quizOpen = false;
+    this.quizProblem = "";
+    if (this.quizAnswered) return;
+    this.state = {
+      ...this.state,
+      quizAttempts: [...this.state.quizAttempts, skipQuiz(this.draft.roundId, this.clock)],
+    };
     this.save();
   }
   resolveEnd(b: Block, done: boolean) {
@@ -1984,6 +2047,7 @@ export class TalonApp extends LitElement {
       flights: this.state.flights.map((f) => (f.roundId === updated.roundId ? updated : f)),
     };
     if (this.completedRunner) this.completedRunner.flight = structuredClone(updated);
+    if (this.live && !this.openBlocks.length) return this.nextDay();
     this.save();
   }
   async loadReport() {
@@ -2048,6 +2112,7 @@ export class TalonApp extends LitElement {
       this.screen = "next-day";
       void this.loadReport();
       this.save();
+      scrollTo(0, 0);
       return;
     }
     const p = parts(this.clock.now());
@@ -2091,7 +2156,7 @@ export class TalonApp extends LitElement {
         return;
       }
       this.busy = "Writing your quiz. This can take a minute.";
-      this.message = "";
+      this.quizProblem = "";
     }
     const offer = await makeQuiz(
       {
@@ -2117,13 +2182,14 @@ export class TalonApp extends LitElement {
       };
     }
     if (!offer.questions.length) {
-      this.message =
-        this.live && offer.sources.length
-          ? "Talon couldn't write a quiz this time. Try again or skip it."
-          : "There is not enough finished work with source text for a quiz. Add notes and try again.";
+      if (this.live) this.quizProblem = "Talon couldn't write a quiz this time. Try again.";
+      else
+        this.message =
+          "There is not enough finished work with source text for a quiz. Add notes and try again.";
       return;
     }
     this.attempt = startQuiz(f.roundId, offer.questions);
+    this.quizOpen = false;
     this.quizIndex = 0;
     this.screen = "quiz";
     this.save();
@@ -2213,6 +2279,7 @@ export class TalonApp extends LitElement {
       ${bottomNav(this)} ${this.installing ? installView(this) : nothing}
       ${this.gettingExtension ? getExtensionView(this) : nothing} ${askToRecord(this)}
       ${this.offeringAlerts ? alertsView(this) : nothing} ${otherPlanView(this)}
+      ${quizOfferView(this)}
     </div>`;
   }
   screenView() {

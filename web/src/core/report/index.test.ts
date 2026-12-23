@@ -34,12 +34,24 @@ test("sample report derives every number from identified records", async () => {
   expect(SAMPLE_GROUP.label).toContain("Sample");
   expect(Object.keys(SAMPLE_GROUP.members[0]!).sort()).toEqual(["name", "rating"]);
 });
-test("missing ratings and unassigned unplanned breaks cannot create a rating", async () => {
+test("work Talon could not rate, and a break between blocks, still leave a rating", async () => {
   const state = sampleState("next-day");
   const flight = createFlightState(state.flights[0]!, [], state.assignments, state.estimates, {
     now: () => new Date("2026-12-21T20:00:00Z"),
   });
-  expect((await makeReport({ state, flight, breakAssignments: {} })).rating).toBeNull();
+  flight.flight.blocks.forEach((b) => (b.state = "done"));
+  flight.intervals = flight.flight.blocks.map((b) => ({
+    blockId: b.id,
+    start: b.start,
+    end: b.end,
+  }));
+  state.estimates.forEach((e, i) => {
+    e.complexity = i ? 5 : null;
+    e.volume = i ? 5 : null;
+  });
+  expect((await makeReport({ state, flight, breakAssignments: {} })).rating!.value).toBeGreaterThan(
+    0,
+  );
   state.estimates.forEach((e) => {
     e.complexity = 5;
     e.volume = 5;
@@ -50,7 +62,9 @@ test("missing ratings and unassigned unplanned breaks cannot create a rating", a
     end: "2026-12-20T20:10:00Z",
     kind: "unplanned",
   });
-  expect((await makeReport({ state, flight, breakAssignments: {} })).rating).toBeNull();
+  expect((await makeReport({ state, flight, breakAssignments: {} })).rating!.value).toBeGreaterThan(
+    0,
+  );
 });
 test("writer fails safely and is not called with fewer than three comparable assignments", async () => {
   const state = sampleState("next-day");
