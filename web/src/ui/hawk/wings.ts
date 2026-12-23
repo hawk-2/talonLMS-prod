@@ -12,6 +12,8 @@ const TURN = 2 * Math.PI;
 const HARD_BEND = 0.46;
 const SOFT_BEND = 0.3;
 const LAG = 0.4;
+/** How many numbers the air has in a shape. The pose comes after them. */
+const AIR = 7;
 
 /**
  * What the air does to the loose parts, in radians: the wingtips' bend, the tail's lift, sway and
@@ -53,6 +55,67 @@ function stroke(
   }
 }
 
+const part = (t: number, from: number, to: number) =>
+  smooth(Math.min(1, Math.max(0, (t - from) / (to - from))));
+
+/** How upright a hawk stands on its perch, in radians. */
+const STAND = 0.72;
+/** How long before it touches down the hawk starts to brake, and how long it takes to get going again. */
+const BRAKE_MS = 650;
+const LEAVE_MS = 380;
+/** What a hawk on its perch looks at, one after another. It turns its head fast and then holds it. */
+const GLANCES = [0.25, 0.62, 0.62, -0.1, 0.4, 0.1, 0.75, 0.3, -0.25, 0.5];
+const GLANCE_MS = 2300;
+const SHRUG_MS = 13000;
+
+/**
+ * How a hawk holds itself `ms` after touching down, or before it if that's negative: how far its beat
+ * has stopped, then what the air does and the pose, in the painter's order.
+ */
+function perched(ms: number): { stopped: number; pose: number[] } {
+  const brake = part(ms, -BRAKE_MS, -120);
+  const down = part(ms, -40, 420);
+  // It leans far back to brake, tips forward as it lands, then settles.
+  const stand =
+    (STAND + 0.42 * (1 - part(ms, -60, 330))) * brake -
+    0.17 * part(ms, 60, 330) * (1 - part(ms, 330, 900));
+  const rest = Math.max(0, ms);
+  const settled = part(ms, 700, 1500);
+  const at = rest / GLANCE_MS;
+  const glance = (n: number) => GLANCES[n % GLANCES.length]!;
+  const n = Math.floor(at);
+  const look =
+    glance(n) +
+    (glance(n + 1) - glance(n)) * part((at - n) * GLANCE_MS, GLANCE_MS - 260, GLANCE_MS);
+  // Now and then it lifts its wings and tucks them in again.
+  const since = rest % SHRUG_MS;
+  const shrug = part(since, 9000, 9260) * (1 - part(since, 9330, 9800));
+  const breath = Math.sin(rest * 0.0019);
+  // The legs swing out in front to take the landing.
+  const reach = 0.55 * part(ms, -BRAKE_MS, -200) * (1 - part(ms, -90, 200));
+  return {
+    stopped: part(ms, -60, 260),
+    pose: [
+      0.25 * shrug,
+      -0.25 * brake * (1 - down) + settled * (0.05 + 0.02 * breath) + 0.12 * shrug,
+      0.03 * settled * Math.sin(rest * 0.0007),
+      0.5 * brake * (1 - down) - 0.42 * down + 0.1 * shrug,
+      stand - reach,
+      0,
+      0,
+      part(ms, 0, 540) - 0.13 * shrug,
+      stand + 0.012 * settled * breath + 0.05 * shrug,
+      look * settled,
+      // Whatever its body does, its head stays level.
+      -0.82 * stand,
+      0.014 * settled * breath,
+      part(ms, -BRAKE_MS, 260),
+      part(ms, -BRAKE_MS, 0),
+      part(ms, -160, 620),
+    ],
+  };
+}
+
 /** The one hawk's wings. The opening and the page share them, so the beat carries over. */
 class Wings {
   private angle = 0;
@@ -60,6 +123,7 @@ class Wings {
   /** How long the wind has blown, in milliseconds. */
   private wind = 0;
   private settled = SETTLE_MS;
+  private effort = 0;
 
   /** Starts working at `effort`, from 0 for cruising to 1 for a take-off. */
   push(effort: number) {
@@ -70,13 +134,39 @@ class Wings {
     this.angle = READY;
     this.last = now;
     this.settled = 0;
+    this.effort = 1;
+  }
+  /** When it touches down, if it's on its way to a perch or on one. */
+  private touch = Infinity;
+  /** When it last left a perch, and how it was sitting. */
+  private left = -Infinity;
+  private leaving?: ReturnType<typeof perched>;
+
+  /** Comes down on a perch at `when`. If it's on another one, it takes off first. */
+  land(when: number, now = performance.now()) {
+    this.fly(now);
+    this.touch = when;
+  }
+  /** Lands no later than `when`. One that's already landing, or has, carries on. */
+  landBy(when: number) {
+    if (this.touch > when) this.land(when);
+  }
+  /** Takes off, or gives up on landing. */
+  fly(now = performance.now()) {
+    if (now > this.touch - BRAKE_MS) {
+      this.leaving = perched(now - this.touch);
+      this.left = now;
+      this.push(1);
+    }
+    this.touch = Infinity;
   }
   /** How far the wind carries the whole hawk from its spot, in parts of its size. */
   sway(): { x: number; y: number } {
     const t = this.wind;
+    const free = 1 - part(this.last - this.touch, -BRAKE_MS, 0);
     return {
-      x: 0.013 * Math.sin(t * 0.00083) + 0.007 * Math.sin(t * 0.0019 + 1),
-      y: 0.011 * Math.sin(t * 0.0012 + 2) + 0.006 * Math.sin(t * 0.0027),
+      x: free * (0.013 * Math.sin(t * 0.00083) + 0.007 * Math.sin(t * 0.0019 + 1)),
+      y: free * (0.011 * Math.sin(t * 0.0012 + 2) + 0.006 * Math.sin(t * 0.0027)),
     };
   }
   /** Moves on to `now`. Any number of hawks can ask in one frame. */
@@ -86,17 +176,55 @@ class Wings {
     this.last = Math.max(now, this.last);
     this.wind += passed;
     this.settled = Math.min(SETTLE_MS, this.settled + passed);
-    const effort = 1 - smooth(this.settled / SETTLE_MS);
+    // It works up to a harder beat over a few frames, so its wings never snap.
+    const wanted = 1 - smooth(this.settled / SETTLE_MS);
+    this.effort =
+      wanted > this.effort ? wanted + (this.effort - wanted) * Math.exp(-passed / 110) : wanted;
+    const effort = this.effort;
     this.angle =
       (this.angle + (TURN * passed) / (CRUISE_MS + (HARD_MS - CRUISE_MS) * effort)) % TURN;
     const shape = new Array<number>(SHAPE.shapes).fill(0);
     stroke(SHAPE.full, this.angle, effort, shape);
     stroke(SHAPE.soft, this.angle, 1 - effort, shape);
     shape.push(...air(this.angle, SOFT_BEND + (HARD_BEND - SOFT_BEND) * effort, this.wind));
+    if (this.leaving) {
+      const share = 1 - part(now, this.left, this.left + LEAVE_MS);
+      if (share) blend(shape, this.leaving, share);
+      else this.leaving = undefined;
+    }
+    const ms = now - this.touch;
+    if (ms > -BRAKE_MS) {
+      // Braking takes hard work.
+      if (ms < 0) this.push(0.75);
+      blend(shape, perched(ms), 1, part(ms, -BRAKE_MS, -BRAKE_MS + 300));
+    }
     return shape;
   }
 }
 export const wings = new Wings();
+
+/** Moves a flying shape toward a perched one. `air` is how much of what the air does gives way. */
+function blend(
+  shape: number[],
+  { stopped, pose }: ReturnType<typeof perched>,
+  share: number,
+  air = share,
+) {
+  for (let k = 0; k < SHAPE.shapes; k++)
+    shape[k]! += ((SHAPE.glide[k] ?? 0) - shape[k]!) * stopped * share;
+  pose.forEach((v, i) => {
+    const k = SHAPE.shapes + i;
+    const was = shape[k] ?? 0;
+    shape[k] = i < AIR ? was + (v - was) * air : was + v * share;
+  });
+}
+
+/** A hawk on its perch, as it is once it has settled. */
+export function resting(): number[] {
+  const shape = [...SHAPE.glide, ...new Array<number>(AIR).fill(0)];
+  blend(shape, perched(1600), 1);
+  return shape;
+}
 
 /** One soft beat, from 0 to 1. It starts and ends with the wings held out, which is how a still hawk looks. */
 export function softBeat(part: number): number[] {

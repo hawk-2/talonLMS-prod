@@ -55,7 +55,7 @@ export const installStyles = css`
   .install-steps svg {
     display: block;
     width: 100%;
-    background: var(--night-bg);
+    background: var(--sky-ink);
     border-radius: 12px;
   }
   .install-steps span {

@@ -3,6 +3,7 @@ import type { Screen, TalonApp } from "../main.ts";
 import "../hawk/hawk.ts";
 import { wide } from "../hawk/looks.ts";
 import { nightBackdrop } from "../scene/backdrop.ts";
+import { perch } from "../scene/perch.ts";
 
 export type NavItem = "plan" | "topics" | "flock" | "report";
 
@@ -116,7 +117,7 @@ const hasHawk = (app: TalonApp) => {
   if (card) return card !== "middle";
   return app.panel
     ? app.panel === "connect"
-    : app.screen === "homework" || app.screen === "estimate";
+    : ["homework", "goal", "estimate"].includes(app.screen);
 };
 
 /** The page's title row. It holds the tabs on a wide screen, and the talon opens Settings. */
@@ -129,7 +130,7 @@ export function band(app: TalonApp): TemplateResult {
     class="band ${sky ? "with-hawk" : ""} ${app.panel === "connect" ? "front" : ""}"
   >
     ${sky ? nightBackdrop(app.clock.now()) : nothing}
-    ${hawk ? html`<talon-hawk look=${app.look} ?big=${wide()} ?still=${app.unveiling} aria-hidden="true"></talon-hawk>` : nothing}
+    ${hawk ? html`${perch(app.clock.now())}<talon-hawk look=${app.look} rests ?big=${wide()} ?still=${app.unveiling} aria-hidden="true"></talon-hawk>` : nothing}
     <h1 class="sr-only">Talon</h1>
     <h2 class="page-title ${size}">${text}</h2>
     ${

@@ -8,12 +8,25 @@ export const talonTheme = css`
   :host {
     /* Night */
     --night-bg: #0b1428;
+    --perch: #0f1b35;
+    --perch-ledge: #1c2d52;
     --night-surface: #121d38;
     --night-raised: #1a2848;
     --night-divider: #2a3960;
     --night-text: #f5efe3;
     --night-muted: #aebad4;
     --night-outline: #4f669c;
+    /* The sky by day. The first three match DAY_TEXT in scene/sky.ts. */
+    --sky-ink: #0b1428;
+    --sky-muted: #1d2b47;
+    --sky-accent: #4d3000;
+    --day-bg: #edf6fd;
+    --day-surface: #fcfdff;
+    --day-raised: #d9ebf9;
+    --day-divider: #b7cfe6;
+    --day-outline: #546f96;
+    --day-gold: #9a6512;
+    --day-shadow: rgb(11 20 40 / 0.2);
     /* Day, "Blue Wash" */
     --page: #fcfdff;
     --band: #dce6fa;

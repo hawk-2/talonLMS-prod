@@ -106,18 +106,53 @@ export const styles = css`
   .band.with-hawk .sky-backdrop {
     position: absolute;
   }
-  .band.with-hawk .city,
+  .band.with-hawk .sky-backdrop {
+    --city-h: 64px;
+    --ground: 0px;
+  }
   .band.with-hawk .disc {
     display: none;
   }
-  .band talon-hawk {
+  /* The hawk's box: its width, its top and its middle. Its rooftop starts where its feet are. */
+  .app {
+    --hawk: 152px;
+    --hawk-top: calc(60px + var(--safe-top));
+    --hawk-middle: 50%;
+  }
+  .band talon-hawk,
+  .band .perch {
     position: absolute;
-    top: calc(66px + var(--safe-top));
-    left: 50%;
-    width: 160px;
-    height: 160px;
-    margin-left: -80px;
+    left: var(--hawk-middle);
     pointer-events: none;
+  }
+  .band talon-hawk {
+    top: var(--hawk-top);
+    width: var(--hawk);
+    height: var(--hawk);
+    margin-left: calc(var(--hawk) / -2);
+  }
+  .perch {
+    width: calc(var(--hawk) * 0.7);
+  }
+  .band .perch {
+    top: calc(var(--hawk-top) + var(--hawk) * 0.71);
+    bottom: 0;
+    margin-left: calc(var(--hawk) * -0.35);
+  }
+  .perch svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .perch .wall {
+    fill: var(--perch);
+  }
+  .perch .ledge {
+    fill: var(--perch-ledge);
+  }
+  .perch .lit {
+    fill: var(--gold);
+    fill-opacity: 0.8;
   }
   .app[data-opening] talon-hawk {
     visibility: hidden;
@@ -238,6 +273,22 @@ export const styles = css`
   /* Bottom nav: phone only */
   .bottom-nav {
     display: none;
+  }
+  /* A small tablet has the top tabs too, so the title gives way to them. */
+  @media (min-width: 700px) and (max-width: 899.98px) {
+    .app {
+      --title-size: 23px;
+      --title-size-long: 23px;
+    }
+    .band {
+      gap: 16px;
+    }
+    .top-nav ul {
+      gap: 14px;
+    }
+    .who {
+      display: none;
+    }
   }
   @media (max-width: 699.98px) {
     .top-nav {

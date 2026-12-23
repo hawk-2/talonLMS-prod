@@ -49,12 +49,9 @@ export const cardStyles = css`
   .app[data-card] .band .city {
     display: flex;
   }
-  .app[data-card] .band talon-hawk {
+  .app[data-card] .band :where(talon-hawk, .perch) {
     position: fixed;
     z-index: 0;
-    width: var(--hawk);
-    height: var(--hawk);
-    margin-left: calc(var(--hawk) / -2);
   }
   .app[data-card] main {
     position: relative;
@@ -121,25 +118,24 @@ export const cardStyles = css`
   .app[data-card="side"] {
     --sheet: clamp(440px, 40vw, 700px);
     --free: calc(100vw - var(--sheet) - var(--edge));
-    --hawk: min(calc(var(--free) * 1.04), calc((100vh - var(--head)) * 1.45));
+    --hawk: min(calc(var(--free) * 1.04), calc((100vh - var(--head)) * 0.92));
+    --hawk-top: calc((100vh + var(--head)) / 2 - var(--hawk) * 0.5);
+    --hawk-middle: calc(var(--free) / 2);
   }
   .app[data-card="side"] main {
     min-height: min(440px, calc(100vh - var(--head) - 24px));
     margin: auto var(--edge) auto auto;
-  }
-  .app[data-card="side"] .band talon-hawk {
-    top: calc((100vh + var(--head)) / 2 - var(--hawk) * 0.54);
-    left: calc(var(--free) / 2);
   }
   .app[data-card="side"] .band .disc {
     left: calc(var(--free) * 0.88);
     display: block;
   }
 
-  /* The plan keeps the full width for its timeline, with a small hawk above it. */
+  /* The plan keeps the full width for its timeline, and a small hawk lands on the top of its card. */
   .app[data-card="full"] {
-    --hawk: clamp(110px, min(13vw, 20vh), 300px);
+    --hawk: clamp(100px, min(12vw, 18vh), 250px);
     --above: calc(var(--hawk) * 0.62 - 4px);
+    --hawk-top: calc(var(--head) + var(--above) - var(--hawk) * 0.7);
     --sheet: calc(100vw - var(--edge) * 2 + var(--inset) * 2);
     --calendar-view: calc(100dvh - var(--head) - var(--above) - var(--action-bar-height) - 24px);
   }
@@ -148,9 +144,8 @@ export const cardStyles = css`
     margin: var(--above) auto 0;
     padding-top: 20px;
   }
-  .app[data-card="full"] .band talon-hawk {
-    top: calc(65px - var(--hawk) * 0.23);
-    left: 50%;
+  .app[data-card="full"] .band .perch {
+    display: none;
   }
   .app[data-card="full"] .action-bar button {
     flex: 0 0 225px;

@@ -15,6 +15,27 @@ const see = (page: Page, state: "hidden" | "visible") =>
     document.dispatchEvent(new Event("visibilitychange"));
   }, state);
 
+/** Notes how folded the wings are on every frame: 0 in the air and 1 once it has landed. */
+const watchWings = (page: Page) =>
+  page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const [find, send] = [gl.getUniformLocation, gl.uniform1f];
+    const folds = new WeakSet<object>();
+    const seen: number[] = ((window as any).folds = []);
+    gl.getUniformLocation = function (program, name) {
+      const spot = find.call(this, program, name);
+      if (spot && name === "fold") folds.add(spot);
+      return spot;
+    };
+    gl.uniform1f = function (spot, value) {
+      if (spot && folds.has(spot)) seen.push(value);
+      return send.call(this, spot, value);
+    };
+  });
+const fold = (page: Page) => page.evaluate(() => (window as any).folds.at(-1) as number);
+const forget = (page: Page) => page.evaluate(() => void ((window as any).folds.length = 0));
+const flew = (page: Page) => page.evaluate(() => (window as any).folds.includes(0) as boolean);
+
 async function open(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem("talon-opening", new Date().toDateString());
@@ -25,18 +46,54 @@ async function open(page: Page) {
   // An undrawn canvas is 300 wide. A drawn one fits the hawk's box and the room around it.
   await expect
     .poll(() => hawk(page).evaluate((el) => el.shadowRoot!.querySelector("canvas")!.width))
-    .toBe(198);
+    .toBe(304);
 }
 
-test("the hawk on a phone never stops beating", async ({ page }) => {
+test("with no Flight on, the hawk flies in, lands and keeps breathing", async ({ page }) => {
+  await watchWings(page);
   await open(page);
+  expect(await flew(page)).toBe(true);
+  await expect.poll(() => fold(page)).toBe(1);
   let last = await picture(page);
-  for (let k = 0; k < 10; k++) {
-    await page.waitForTimeout(300);
+  for (let k = 0; k < 4; k++) {
+    await page.waitForTimeout(700);
     const next = await picture(page);
     expect(next.equals(last)).toBe(false);
     last = next;
   }
+});
+
+test("the opening ends with the hawk on its rooftop", async ({ page }) => {
+  await watchWings(page);
+  await page.goto("/");
+  await expect(page.locator("#opening")).toHaveCount(0, { timeout: 5000 });
+  await expect.poll(() => fold(page), { timeout: 2500 }).toBe(1);
+});
+
+test("the hawk lands on each page that has it, and flies during a Flight", async ({ page }) => {
+  await watchWings(page);
+  await page.addInitScript(() => sessionStorage.setItem("talon-opening", "1"));
+  await page.goto("/?scene=planning");
+  await expect.poll(() => fold(page)).toBe(1);
+  // Between two pages that keep it in the same place, it stays put.
+  await forget(page);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.locator(".page-title")).toHaveText("Time for each");
+  await page.waitForTimeout(600);
+  expect(await flew(page)).toBe(false);
+  // Back from a page without it, it flies in and lands again.
+  const tabs = page.locator(".bottom-nav");
+  await tabs.getByRole("button", { name: "Topics" }).click();
+  await forget(page);
+  await tabs.getByRole("button", { name: "Plan" }).click();
+  await expect.poll(() => flew(page)).toBe(true);
+  await expect.poll(() => fold(page)).toBe(1);
+  // A Flight takes it back into the air, and it stays there.
+  await page.evaluate(() => (document.querySelector("talon-app") as any).setScene("block-ending"));
+  await expect.poll(() => fold(page)).toBe(0);
+  await forget(page);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => Math.max(...(window as any).folds))).toBe(0);
 });
 
 test("the hawk flies in again when Talon comes back", async ({ page }) => {
@@ -98,7 +155,7 @@ test("one wingbeat runs from the opening into the page, easing off slowly", asyn
       return send.apply(this, args);
     } as any;
   });
-  await page.goto("/");
+  await page.goto("/?scene=block-ending");
   await expect(page.locator("#opening")).toHaveCount(0, { timeout: 5000 });
   await page.waitForTimeout(6000);
   const beats: [number, number][] = await page.evaluate(() => (window as any).beats);
@@ -117,4 +174,29 @@ test("one wingbeat runs from the opening into the page, easing off slowly", asyn
   expect(lengths.length).toBeGreaterThan(3);
   console.log("beats", lengths.map(Math.round), "fastest", Math.max(...fastest).toFixed(4));
   lengths.slice(1).forEach((ms, i) => expect(ms / lengths[i]!).toBeLessThan(1.4));
+});
+
+for (const width of [700, 768, 899])
+  test(`the title keeps its words whole at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/?scene=planning");
+    const title = (await page.locator(".page-title").boundingBox())!;
+    expect(title.width).toBeGreaterThan(150);
+    expect(title.height).toBeLessThan(60);
+  });
+
+test("by day the sky is light and the words on it are dark", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("talon-opening", "1"));
+  await page.goto("/?scene=planning");
+  const app = page.locator("talon-app .app");
+  const ink = () => page.locator(".page-title").evaluate((title) => getComputedStyle(title).color);
+  await expect(app).toHaveAttribute("data-sky", "day");
+  expect(await ink()).toBe("rgb(11, 20, 40)");
+  await expect(page.locator(".cloud").first()).toBeAttached();
+  await page.evaluate(() => {
+    const talon = document.querySelector("talon-app") as any;
+    talon.setScene("block-ending");
+  });
+  await expect(app).toHaveAttribute("data-sky", "night");
+  await expect(page.locator(".cloud")).toHaveCount(0);
 });

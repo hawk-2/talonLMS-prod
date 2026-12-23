@@ -1,11 +1,13 @@
 import { calm, isLook, picture, wide } from "./looks.ts";
 import { Painter } from "./painter.ts";
-import { softBeat, wings } from "./wings.ts";
+import { resting, softBeat, wings } from "./wings.ts";
 
 /** The hawk is drawn for a box this wide at its smallest, in the page header. */
 export const BOX = 160;
 /** Its wings reach past its box on a hard beat, so its canvas does too. Parts of the box. */
 const ROOM = { left: 0.12, top: 0.06, width: 1.24, height: 1.12 };
+/** One that lands comes closer with its wings still out. */
+const LANDING_ROOM = { left: 0.5, top: 0.3, width: 2, height: 1.5 };
 
 let arriving = -Infinity;
 let leftFrom: DOMRect | undefined;
@@ -16,9 +18,10 @@ export function hawkArrives(from?: DOMRect) {
 }
 
 /**
- * The hawk in its place on a page. It beats its wings slowly without stopping, the wind moves it about,
- * and it flies in again when the student comes back to Talon. `still` holds it for the opening and
- * `big` gives it longer to fly in. It never takes a tap.
+ * The hawk in its place on a page. During a Flight it beats its wings slowly without stopping, and the
+ * wind moves it about. One that `rests` flies in the same way, then lands. Either flies in again when the
+ * student comes back to Talon. `still` holds it for the opening and `big` gives it longer to fly in. It
+ * never takes a tap.
  */
 export class TalonHawk extends HTMLElement {
   static observedAttributes = ["look", "still"];
@@ -27,12 +30,19 @@ export class TalonHawk extends HTMLElement {
   private painter?: Painter;
   private ticket = 0;
   private entering = false;
+  private get rests() {
+    return this.hasAttribute("rests");
+  }
+  private get room() {
+    return this.rests ? LANDING_ROOM : ROOM;
+  }
 
   connectedCallback() {
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" }).append(this.canvas);
       const part = (v: number) => `${v * 100}%`;
-      this.canvas.style.cssText = `position:absolute;left:${part(-ROOM.left)};top:${part(-ROOM.top)};width:${part(ROOM.width)};height:${part(ROOM.height)}`;
+      const { left, top, width, height } = this.room;
+      this.canvas.style.cssText = `position:absolute;left:${part(-left)};top:${part(-top)};width:${part(width)};height:${part(height)}`;
     }
     const arrives = performance.now() - arriving < 1000 && !calm();
     arriving = -Infinity;
@@ -105,7 +115,7 @@ export class TalonHawk extends HTMLElement {
     const size = `${this.canvas.clientWidth} ${this.canvas.clientHeight} ${devicePixelRatio}`;
     if (size === this.drawn) return;
     this.drawn = size;
-    this.paint(softBeat(0), { x: 0, y: 0 });
+    this.paint(this.rests ? resting() : softBeat(0), { x: 0, y: 0 });
   }
   /** The size a still hawk was last drawn at. */
   private drawn = "";
@@ -117,8 +127,8 @@ export class TalonHawk extends HTMLElement {
       look,
       shape,
       size,
-      x: (0.5 + ROOM.left + sway.x) * size,
-      y: (0.5 + ROOM.top + sway.y) * size,
+      x: (0.5 + this.room.left + sway.x) * size,
+      y: (0.5 + this.room.top + sway.y) * size,
     });
   }
   /** Where the browser can't draw the model, a picture of the hawk holds its place. */
@@ -134,13 +144,24 @@ export class TalonHawk extends HTMLElement {
     this.entering = !calm();
     if (this.entering && this.painter && !this.hasAttribute("still")) this.enter();
   }
-  /** One flight at a time. */
-  private land() {
+  /** Where the opening leaves off, a hawk that rests is about to land. */
+  settle() {
+    if (calm()) return;
+    if (this.rests) wings.landBy(performance.now() + 700);
+    else wings.fly();
+    this.show();
+  }
+  /** Starts a flight to its place that takes this long. One at a time. */
+  private setOff(ms: number) {
     for (const old of this.getAnimations()) old.cancel();
+    const now = performance.now();
+    if (this.rests) wings.land(now + ms, now);
+    else wings.fly(now);
   }
   private enter() {
     this.entering = false;
-    this.land();
+    const duration = !wide() ? 1300 : this.hasAttribute("big") ? 2200 : 1700;
+    this.setOff(duration);
     // It works its way in, then settles.
     wings.push(0.6);
     const box = this.getBoundingClientRect();
@@ -154,33 +175,30 @@ export class TalonHawk extends HTMLElement {
         },
         { transform: "none" },
       ],
-      {
-        duration: !wide() ? 1300 : this.hasAttribute("big") ? 2200 : 1700,
-        easing: "cubic-bezier(0.3, 0.6, 0.25, 1)",
-      },
+      { duration, easing: "cubic-bezier(0.3, 0.6, 0.25, 1)" },
     );
   }
   /** Between pages, the hawk flies from its last spot to this one. */
   glideFrom(from: DOMRect) {
     // While the page loads, flying in comes first.
     if (calm() || this.entering) return;
-    this.land();
     const box = this.getBoundingClientRect();
     const dx = from.x + from.width / 2 - (box.x + box.width / 2);
     const dy = from.y + from.height / 2 - (box.y + box.height / 2);
     if (!box.width || !from.width || Math.hypot(dx, dy) + Math.abs(from.width - box.width) < 2)
       return;
+    this.setOff(1100);
     this.animate(
       [
         { transform: `translate(${dx}px, ${dy}px) scale(${from.width / box.width})` },
         { transform: "none" },
       ],
-      { duration: 900, easing: "cubic-bezier(0.45, 0, 0.2, 1)" },
+      { duration: 1100, easing: "cubic-bezier(0.45, 0, 0.2, 1)" },
     );
   }
   /** From its spot in the header down a curve to its place here. The page fades in around it. */
   private flyDown() {
-    this.land();
+    this.setOff(1150);
     const box = this.getBoundingClientRect();
     if (!box.width) return;
     const from = leftFrom ?? new DOMRect(innerWidth / 2 - BOX / 2, 146 - BOX / 2, BOX, BOX);

@@ -21,6 +21,8 @@ import { hawkArrives, type TalonHawk } from "./hawk/hawk.ts";
 import { calm, isLook, openLook, saveLook, wide, wideScreen, type Look } from "./hawk/looks.ts";
 import { opened, openingDue, playOpening } from "./hawk/opening.ts";
 import { minuteOfDay } from "./scene/backdrop.ts";
+import { isDaylight } from "./scene/sky.ts";
+import { daylightStyles } from "./views/daylight.styles.ts";
 import type { CalendarChange, TalonCalendar, UnplacedBlock } from "./calendar/calendar.ts";
 import { openScene, sceneFromLink, type Scene } from "../sample/index.ts";
 import { sampleAnnouncements } from "../sample/announcements.ts";
@@ -196,6 +198,7 @@ export class TalonApp extends LitElement {
     connectStyles,
     installStyles,
     cardStyles,
+    daylightStyles,
   ];
   static properties = {
     state: { state: true },
@@ -1062,8 +1065,9 @@ export class TalonApp extends LitElement {
       async () => {
         this.unveiling = false;
         await this.updateComplete;
-        this.hawk()?.show();
+        this.hawk()?.settle();
       },
+      () => !!this.hawk()?.hasAttribute("rests"),
       wide() ? card : undefined,
     ).then((played) => {
       if (!played) this.hawk()?.flyIn();
@@ -2195,6 +2199,7 @@ export class TalonApp extends LitElement {
     return html`<div
       class="app"
       data-theme=${isNight(this.screen, this.panel) ? "night" : "day"}
+      data-sky=${isDaylight(minuteOfDay(this.clock.now())) ? "day" : "night"}
       ?data-opening=${this.unveiling}
       ?data-front=${this.panel === "connect"}
       data-card=${cardFor(this) ?? nothing}

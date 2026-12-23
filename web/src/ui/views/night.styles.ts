@@ -159,23 +159,36 @@ export const nightStyles = css`
     pointer-events: none;
   }
   /* Its canvas fills the nearest positioned box, which has to be this one. */
+  .hawk-slot {
+    --hawk: min(300px, 76vw);
+  }
   .hawk-slot talon-hawk {
     position: relative;
+    z-index: 1;
     display: block;
-    width: min(300px, 76vw);
+    width: var(--hawk);
     aspect-ratio: 1;
     margin: -20px auto 0;
   }
+  /* It runs on down behind what follows the stage. */
+  .hawk-slot .perch {
+    height: 100vh;
+    margin: calc(var(--hawk) * -0.29) auto 0;
+  }
   @media (max-height: 759.98px) {
+    .hawk-slot {
+      --hawk: 200px;
+    }
     .hawk-slot talon-hawk {
-      width: 200px;
       margin-top: -50px;
     }
   }
   /* The smallest phones have room for the time or the hawk, and the time matters more. */
   @media (max-height: 619.98px) {
+    .hawk-slot {
+      --hawk: 140px;
+    }
     .hawk-slot talon-hawk {
-      width: 140px;
       margin-top: 12px;
     }
     .stage-buttons:has(button) ~ .hawk-slot {

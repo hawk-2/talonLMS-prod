@@ -1,6 +1,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import { nightBackdrop } from "../scene/backdrop.ts";
+import { perch } from "../scene/perch.ts";
 import { title } from "./shared.ts";
 import { MIN_WORDS, chooseSource } from "../../core/learning/index.ts";
 
@@ -42,7 +43,8 @@ export function endView(app: TalonApp): TemplateResult {
     <div class="stage">
       <h3 class="block-title">Confirm open blocks</h3>
       <div class="hawk-slot" aria-hidden="true" data-hawk>
-        <talon-hawk look=${app.look} ?still=${app.unveiling}></talon-hawk>
+        <talon-hawk look=${app.look} rests ?still=${app.unveiling}></talon-hawk>
+        ${perch(app.clock.now())}
       </div>
     </div>
     <div class="after">

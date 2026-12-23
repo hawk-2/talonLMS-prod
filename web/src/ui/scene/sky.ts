@@ -29,14 +29,33 @@ export const SUNSET_MINUTE = 16 * 60 + 30;
 const MIDDLE_SHARE = 0.38;
 const TWILIGHT_MINUTES = 90;
 
-/** Keyframes across a day, in order. The last one runs to midnight and into the first. */
+/** A point partway along the line between two colors, left unrounded. */
+const along = (from: Rgb, to: Rgb, share: number): Rgb =>
+  from.map((value, i) => value + (to[i]! - value) * share) as Rgb;
+
+/**
+ * Keyframes across a day, in order. The last one runs to midnight and into the first.
+ * The ones at 7:15 and 4 pm sit on the dawn and dusk lines, so the brighter day between them
+ * leaves the morning twilight and the evening as they were.
+ */
 export const SKY_KEYS: readonly SkyKey[] = [
   { minute: 60, top: [7, 13, 32], bottom: [20, 34, 66] },
   { minute: 340, top: [24, 42, 84], bottom: [142, 112, 130] },
   { minute: 410, top: [94, 140, 186], bottom: [255, 190, 130] },
-  { minute: 480, top: [142, 190, 220], bottom: [255, 228, 184] },
-  { minute: 720, top: [104, 156, 204], bottom: [214, 226, 228] },
-  { minute: 900, top: [104, 156, 204], bottom: [214, 226, 228] },
+  {
+    minute: 435,
+    top: along([94, 140, 186], [142, 190, 220], 25 / 70),
+    bottom: along([255, 190, 130], [255, 228, 184], 25 / 70),
+  },
+  { minute: 480, top: [134, 194, 238], bottom: [255, 232, 198] },
+  { minute: 720, top: [108, 180, 238], bottom: [208, 235, 252] },
+  { minute: 900, top: [108, 180, 238], bottom: [208, 235, 252] },
+  { minute: 945, top: [108, 170, 224], bottom: [236, 228, 208] },
+  {
+    minute: 960,
+    top: along([104, 156, 204], [66, 98, 150], 60 / 85),
+    bottom: along([214, 226, 228], [248, 186, 116], 60 / 85),
+  },
   { minute: 985, top: [66, 98, 150], bottom: [248, 186, 116] },
   { minute: 1030, top: [34, 50, 96], bottom: [226, 118, 74] },
   { minute: 1100, top: [15, 26, 56], bottom: [92, 66, 98] },
@@ -115,8 +134,29 @@ function luminance(color: Rgb): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** How strong a dark veil, 0 to 1, keeps the cream text readable over the sky at this minute. 0 at night. */
+/** Text colors on the day sky. They match --sky-ink, --sky-muted and --sky-accent. */
+export const DAY_TEXT = { ink: "#0b1428", muted: "#1d2b47", accent: "#4d3000" } as const;
+
+export function contrast(one: string, other: string): number {
+  const [low, high] = [luminance(rgb(one)), luminance(rgb(other))].sort((a, b) => a - b);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
+/**
+ * True when the sun is up and dark text reads on the bare sky, top to bottom. The accent is the
+ * faintest of the day's text colors, so if it passes they all do.
+ */
+export function isDaylight(minute: number): boolean {
+  const sky = skyAt(minute);
+  return (
+    sky.sun !== null &&
+    [sky.top, sky.middle, sky.bottom].every((c) => contrast(DAY_TEXT.accent, c) >= READABLE)
+  );
+}
+
+/** How strong a dark veil, 0 to 1, keeps the cream text readable over the sky at this minute. 0 at night and by day. */
 export function veilFor(minute: number): number {
+  if (isDaylight(minute)) return 0;
   const sky = skyAt(minute);
   const middle = rgb(sky.middle);
   const line = mix(middle, rgb(sky.bottom), (TEXT_LINE - 0.45) / 0.55);

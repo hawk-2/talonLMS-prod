@@ -115,7 +115,7 @@ function risingPage(app: HTMLElement, minute: number) {
  * the first frame, then it catches up with it at `target` while the page rises below. That's wherever
  * this page keeps its hawk, and on a page without one it flies out of sight. On a desktop page the hawk
  * fills the screen instead, and the page with its `card` fades in around it, as a night page does. A tap or key ends it.
- * `landed` puts the page's own hawk in the same place before this one goes. Resolves to false when the
+ * Where it `rests`, it's braking to land by then. `landed` puts the page's own hawk in the same place before this one goes. Resolves to false when the
  * hawk came too late to play.
  */
 export async function playOpening(
@@ -124,6 +124,7 @@ export async function playOpening(
   app: HTMLElement,
   target: () => DOMRect | undefined,
   landed: () => Promise<void>,
+  rests: () => boolean,
   card?: () => DOMRect | undefined,
 ): Promise<boolean> {
   const logo = logoOnPage();
@@ -215,6 +216,8 @@ export async function playOpening(
         const pulled = leave(u);
         const zoom = start + (end.scale - start) * ease(u);
         const spread = 1 - ease(part(t - 100, 235));
+        if (spot?.width && rests()) wings.landBy(takeOff + FLIGHT_MS + 380);
+        else wings.fly(now);
         // The wings open into the beat as the foot leaves the screen.
         const beat = wings.at(now);
         const open = ease(part(t, 420));
@@ -232,7 +235,8 @@ export async function playOpening(
           y: from + (high - from) * dash + (end.y - high) * caught + sway.y * size * open,
           size,
           far: Math.exp(Math.log(CLOSE) * (1 - pulled) + Math.log(SHAPE.far) * pulled),
-          turn: turnBetween(SHAPE.below, SHAPE.behind, ease(Math.min(1, u * 1.2))),
+          // Once it's behind the hawk, the camera goes where a landing takes it.
+          turn: u < 0.8 ? turnBetween(SHAPE.below, SHAPE.behind, ease(u / 0.8)) : undefined,
           target: between(
             between(SHAPE.foot, SHAPE.middle, leave(part(t, 660))),
             SHAPE.home,

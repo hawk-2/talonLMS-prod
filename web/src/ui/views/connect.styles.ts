@@ -264,9 +264,11 @@ export const connectStyles = css`
       --square: clamp(430px, 34vw, 560px);
       --edge: clamp(28px, 5vw, 150px);
       --free: calc(100vw - var(--square) - var(--edge));
+      --hawk: min(calc(var(--free) * 1.04), 88vh);
+      --hawk-top: calc(50vh - var(--hawk) * 0.47);
+      --hawk-middle: calc(var(--free) / 2);
     }
     .band.with-hawk.front {
-      --hawk: min(calc(var(--free) * 1.04), 150vh);
       position: fixed;
       inset: 0;
       z-index: 0;
@@ -285,13 +287,6 @@ export const connectStyles = css`
     .band.with-hawk.front .disc {
       left: calc(var(--free) * 0.88);
       display: block;
-    }
-    .band.front talon-hawk {
-      width: var(--hawk);
-      height: var(--hawk);
-      margin-left: calc(var(--hawk) / -2);
-      top: calc(45vh - var(--hawk) * 0.54);
-      left: calc(var(--free) / 2);
     }
     .app[data-front] main {
       position: relative;
