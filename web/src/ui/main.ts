@@ -5,6 +5,9 @@ import { screenStyles } from "./views/screens.styles.ts";
 import { nightStyles } from "./views/night.styles.ts";
 import { tabStyles } from "./views/tabs.styles.ts";
 import { flockStyles } from "./views/flock.styles.ts";
+import { topicsStyles } from "./views/topics.styles.ts";
+import { topicsView } from "./views/topics.ts";
+import { workDetailsStyles } from "./views/work-details.styles.ts";
 import { flockView, otherPlanView } from "./views/flock.ts";
 import { StudentAccount, type Flock, type OtherPlan } from "./account.ts";
 import { dayStyles } from "./views/day.styles.ts";
@@ -55,6 +58,7 @@ import { filesWaiting, withFiles } from "../core/files/index.ts";
 import {
   answerQuiz,
   dueReviews,
+  knownWork,
   makeQuiz,
   recordResults,
   reviewFor,
@@ -76,6 +80,7 @@ import {
   type Assignment,
   type Block,
   type Flight,
+  type Question,
   type QuizAttempt,
   type State,
   type Topic,
@@ -132,7 +137,7 @@ import { installView } from "./views/install.ts";
 import { homeworkView } from "./views/homework.ts";
 import { connectView } from "./views/connect.ts";
 import { settingsView } from "./views/settings.ts";
-import { reportView, topicsView } from "./views/sections.ts";
+import { reportView } from "./views/sections.ts";
 import { goalView } from "./views/goal.ts";
 import { estimatesView } from "./views/estimate.ts";
 import { planningView } from "./views/planning.ts";
@@ -183,6 +188,8 @@ export class TalonApp extends LitElement {
     nightStyles,
     tabStyles,
     flockStyles,
+    topicsStyles,
+    workDetailsStyles,
     dayStyles,
     homeworkStyles,
     connectStyles,
@@ -232,6 +239,9 @@ export class TalonApp extends LitElement {
     look: { state: true },
     unveiling: { state: true },
     otherPlan: { state: true },
+    openedClass: { state: true },
+    practice: { state: true },
+    readingPage: { state: true },
   };
   readonly account = new StudentAccount(this);
   /** Null until it has loaded. */
@@ -246,6 +256,17 @@ export class TalonApp extends LitElement {
   declare unveiling: boolean;
   /** Set while the student picks between this device's plan and another's. */
   declare otherPlan: OtherPlan | null;
+  /** The class open in Topics. */
+  declare openedClass: string;
+  /** Questions being practiced in Topics. `answer` is null until the current one is answered. */
+  declare practice: {
+    questions: Question[];
+    index: number;
+    answer: number | null;
+    right: number;
+  } | null;
+  /** The assignment whose page is being read for its details. */
+  declare readingPage: string;
   /** The pop-up that shows how to put Talon on the Home Screen. */
   declare installing: "" | "steps" | "menu" | "button";
   /** The extension has said hello in this tab. */
@@ -345,6 +366,9 @@ export class TalonApp extends LitElement {
     this.flockError = "";
     this.flockProblem = "";
     this.otherPlan = null;
+    this.openedClass = "";
+    this.practice = null;
+    this.readingPage = "";
     this.calendarKind = onApple() ? "iphone" : "google";
     this.extensionVisit = null;
     this.extensionUndo = null;
@@ -568,6 +592,8 @@ export class TalonApp extends LitElement {
       this.error = "";
       this.flockProblem = "";
       this.panel = tab;
+      this.openedClass = "";
+      this.practice = null;
       if (tab === "flock") void this.account.loadFlock();
     }
     scrollTo(0, 0);
@@ -1551,6 +1577,52 @@ export class TalonApp extends LitElement {
       ),
     };
     return read;
+  }
+  /** Reads an assignment's page when its details are opened before Talon got to it. */
+  async readDetails(id: string) {
+    const a = this.state.assignments.find((x) => x.id === id);
+    if (!a || !this.lacksPage(a)) return;
+    this.readingPage = id;
+    await this.withPage(a);
+    if (this.readingPage === id) this.readingPage = "";
+    this.save();
+  }
+  /** Whether an assignment's page is on its way, or couldn't be read. */
+  pageState(a: Assignment): "" | "reading" | "missing" {
+    if (this.readingPage === a.id || (this.detailed.has(a.id) && !a.files)) return "reading";
+    return this.lacksPage(a) ? "missing" : "";
+  }
+  openClass(name: string) {
+    this.openedClass = name;
+    this.practice = null;
+    if (!wide()) scrollTo(0, 0);
+  }
+  startPractice(course: string, questions: Question[]) {
+    this.openedClass = course;
+    this.practice = { questions, index: 0, answer: null, right: 0 };
+  }
+  answerPractice(choice: number) {
+    const { practice } = this;
+    const q = practice?.questions[practice.index];
+    if (!practice || !q || practice.answer !== null) return;
+    const attempt = answerQuiz(
+      startQuiz(`practice-${this.clock.now().getTime()}`, [q]),
+      0,
+      choice,
+      this.clock,
+    );
+    const { state } = this;
+    this.state = {
+      ...state,
+      topics: recordResults(state.topics, attempt, state.sources, knownWork(state)),
+    };
+    const right = practice.right + Number(choice === q.rightChoice);
+    this.practice = { ...practice, answer: choice, right };
+    this.save();
+  }
+  nextPractice() {
+    if (this.practice)
+      this.practice = { ...this.practice, index: this.practice.index + 1, answer: null };
   }
   private lacksPage = (a: Assignment) =>
     this.live &&

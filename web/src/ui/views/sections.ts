@@ -69,36 +69,6 @@ export function starRow(app: TalonApp, topic: Topic, i: number, count: number): 
   </li>`;
 }
 
-/** The Topics tab. It only shows what Talon knows, so it's safe to open during a Flight. */
-export function topicsView(app: TalonApp): TemplateResult {
-  const { topics } = app.state;
-  if (!topics.length)
-    return scene(app, lead("", "No topics yet", "They show up after your first quiz."));
-  const reviews = topics
-    .flatMap((t) => reviewFor(t) ?? [])
-    .toSorted((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
-  const next = reviews[0];
-  return scene(
-    app,
-    html`${
-      next
-        ? lead(
-            "Next review",
-            next.topic.name,
-            `${next.topic.course}, ${next.minutes} minutes, ${due(app, next.dueAt)}`,
-          )
-        : lead("", "Every star is lit", "")
-    }
-    ${[...new Set(topics.map((t) => t.course))].map((course) => {
-      const own = topics.filter((t) => t.course === course);
-      return html`<h4>${course}</h4>
-        <ul class="stars-list" aria-label="${course} topics">
-          ${own.map((t, i) => starRow(app, t, i, own.length))}
-        </ul>`;
-    })}`,
-  );
-}
-
 export interface Work {
   name: string;
   color: string;

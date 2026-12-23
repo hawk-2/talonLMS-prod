@@ -579,6 +579,41 @@ export const calendarStyles = css`
     white-space: pre-line;
   }
 
+  /* On a wide screen the instructions get a page of their own beside the minutes. */
+  @media (min-width: 900px) {
+    .sheet {
+      width: 440px;
+    }
+    .sheet-body {
+      padding: 28px 28px 16px;
+    }
+    .sheet.reads {
+      width: min(1120px, calc(100vw - 64px));
+    }
+    .sheet.reads .sheet-body {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+      min-height: min(700px, calc(100dvh - 64px));
+      padding: 36px calc(100% - 408px) 24px 36px;
+    }
+    .sheet.reads .primary {
+      flex: none;
+      margin-top: auto;
+    }
+    .sheet.reads .given {
+      position: absolute;
+      inset: 36px 36px 36px 456px;
+      max-height: none;
+      margin: 0;
+      padding: 28px 32px;
+      font-size: 18px;
+      line-height: 1.6;
+      color: inherit;
+    }
+  }
+
   /* The bar under the finger is the tallest, and its neighbors fall away from it. */
   .bars {
     display: flex;

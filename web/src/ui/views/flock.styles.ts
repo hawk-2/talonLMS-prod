@@ -105,6 +105,11 @@ export const flockStyles = css`
   .other-plan button + button {
     margin-top: 12px;
   }
+  .flock-side h4 {
+    margin: 32px 0 6px;
+    font: 600 18px/1.3 var(--font-body);
+    color: var(--night-text);
+  }
   .landed-rows li {
     display: flex;
     align-items: center;
@@ -172,9 +177,81 @@ export const flockStyles = css`
     max-width: 420px;
     margin-top: 8px;
   }
+  /* On a wide screen the Flock flies over the real city, with everyone else beside it. */
+  @media (min-width: 900px) {
+    .tab-scene.flock-scene .sky-backdrop {
+      --ground: 0px;
+    }
+    .tab-scene.flock-scene .sky-backdrop .city {
+      display: flex;
+    }
+    .tab-scene.flock-scene .sky-backdrop .sky {
+      opacity: 0.6;
+    }
+    .rooftops {
+      display: none;
+    }
+    .flock-scene .tab-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+      column-gap: clamp(40px, 6vw, 120px);
+      align-items: start;
+      max-width: none;
+      min-height: calc(100svh - 110px);
+      padding-top: 24px;
+      box-sizing: border-box;
+    }
+    .flock-scene .tab-lead {
+      grid-column: 1 / -1;
+      margin-bottom: 24px;
+    }
+    .flock-scene .tab-lead h3 {
+      font-size: clamp(34px, 3.4vw, 56px);
+    }
+    .flock-scene .flock-sky .bird {
+      width: clamp(150px, 13vw, 220px);
+      height: auto;
+    }
+    .flock-scene .flock-sky .name {
+      font-size: 18px;
+    }
+    .flock-side > :first-child {
+      margin-top: 0;
+    }
+    .flock-scene .landed-rows .bird {
+      width: 84px;
+      height: 50px;
+    }
+    .flock-scene .landed-rows .name {
+      font-size: 18px;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .flock-sky li {
       transition: none;
+    }
+  }
+
+  @media (min-width: 1800px) {
+    .flock-scene .tab-body {
+      grid-template-columns: minmax(0, 1fr) minmax(420px, 520px);
+    }
+    .flock-scene .flock-sky .bird {
+      width: 280px;
+    }
+    .flock-scene .flock-sky .name,
+    .flock-scene .landed-rows .name {
+      font-size: 23px;
+    }
+    .flock-scene .landed-rows .amount {
+      font-size: 19px;
+    }
+    .flock-scene .landed-rows .bird {
+      width: 116px;
+      height: 70px;
+    }
+    .flock-side h4 {
+      font-size: 24px;
     }
   }
 `;

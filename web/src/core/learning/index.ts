@@ -6,6 +6,7 @@ import type {
   Question,
   QuizAttempt,
   Source,
+  State,
   Topic,
 } from "../records/index.ts";
 import { aboutTheTask, isDirection, pageCanTeach, studyText } from "./quizzable.ts";
@@ -425,6 +426,35 @@ export function weakTopics(topics: Topic[], hard: readonly string[] = []): Topic
     .slice()
     .sort((a, b) => Number(hard.includes(b.course)) - Number(hard.includes(a.course)));
 }
+/** Every question the student has answered for a class, with the topics they missed last first. */
+export function practiceFor(
+  state: Pick<State, "quizAttempts" | "sources" | "assignments" | "finishedWork" | "topics">,
+  course: string,
+): Question[] {
+  const work = knownWork(state);
+  const missed = new Set(
+    weakTopics(state.topics)
+      .filter((t) => t.course === course)
+      .map((t) => t.name),
+  );
+  const asked = new Map<string, Question>();
+  for (const attempt of state.quizAttempts)
+    for (const q of results(attempt) ? attempt.questions : []) {
+      const source = state.sources.find((s) => s.id === q.sourceId);
+      if (work.find((a) => a.id === source?.assignmentId)?.course === course) asked.set(q.id, q);
+    }
+  return [...asked.values()].sort(
+    (a, b) => Number(missed.has(b.topic)) - Number(missed.has(a.topic)),
+  );
+}
+/** Assignments still listed, and the ones kept only with the finished work. */
+export const knownWork = ({
+  assignments,
+  finishedWork,
+}: Pick<State, "assignments" | "finishedWork">): Assignment[] => [
+  ...assignments,
+  ...finishedWork.flatMap((w) => w.assignment ?? []),
+];
 export interface Review {
   topic: Topic;
   dueAt: string;

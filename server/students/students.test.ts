@@ -258,6 +258,37 @@ describe("Flock", () => {
       ["Abe", undefined],
     ]);
   });
+  test("a bird that landed stays landed when its student starts over or opens another device", async () => {
+    const landed = { ...flying, state: "landed", done: 3, planned: 4, rating: 900 };
+    const { state: _, ...idle } = { ...flying, done: 0, planned: 0 };
+    await call("a", "PUT", "flock", landed);
+    now += 60_000;
+    await call("a", "PUT", "flock", { ...idle, name: "Loud Heron", look: "rose" });
+    const bird = { name: "Loud Heron", state: "landed", height: 0.75, rating: 900, look: "rose" };
+    expect(await birds()).toEqual([{ ...bird, you: false }]);
+    // The next evening starts empty.
+    now += 24 * 3_600_000;
+    await call("a", "PUT", "flock", idle);
+    expect((await birds()).map((b: any) => b.state)).toEqual(["ready"]);
+  });
+  test("a flying bird keeps its place, and still drops when nobody flies it", async () => {
+    const { state: _, ...idle } = { ...flying, done: 0, planned: 0 };
+    await call("a", "PUT", "flock", flying);
+    now += 2 * 3_600_000;
+    await call("a", "PUT", "flock", idle);
+    expect((await birds())[0]).toMatchObject({ state: "flying", height: 0.25 });
+    now += 1.1 * 3_600_000;
+    expect(await birds()).toEqual([]);
+  });
+  test("someone with Talon open and no Flight yet shows as getting ready", async () => {
+    const { state: _, ...idle } = { ...flying, done: 0, planned: 0 };
+    await call("a", "PUT", "flock", idle);
+    expect(await birds("b")).toEqual([
+      { name: "Quiet Heron", state: "ready", height: 0, you: false },
+    ]);
+    now += 3.1 * 3_600_000;
+    expect(await birds()).toEqual([]);
+  });
   test("hiding takes the bird away but keeps the name", async () => {
     await call("a", "PUT", "flock", flying);
     const hidden = await call("a", "PUT", "flock", { ...flying, shown: false });

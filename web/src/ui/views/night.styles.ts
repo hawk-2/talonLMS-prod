@@ -191,50 +191,6 @@ export const nightStyles = css`
     gap: 8px;
     margin-top: 14px;
   }
-  .work-details dialog {
-    width: min(520px, calc(100vw - 32px));
-    max-height: min(640px, calc(100dvh - 48px));
-    margin: auto;
-    padding: 0;
-    color: var(--ink);
-    background: var(--page);
-    border: 0;
-    border-radius: 20px;
-  }
-  .work-details dialog::backdrop {
-    background: rgb(11 20 40 / 60%);
-  }
-  .work-details form {
-    display: flex;
-    flex-direction: column;
-    max-height: inherit;
-    padding: 24px;
-    box-sizing: border-box;
-  }
-  .work-details h2 {
-    margin: 0 0 6px;
-    color: var(--ink);
-    font-size: 20px;
-    overflow-wrap: anywhere;
-  }
-  .work-details .about {
-    margin: 0;
-    color: var(--ink-muted);
-  }
-  .work-details .instructions {
-    flex: 1 1 auto;
-    min-height: 0;
-    margin: 16px 0;
-    overflow-y: auto;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-  .work-details .text {
-    white-space: pre-wrap;
-  }
-  .work-details .instructions a {
-    color: var(--ink);
-  }
   .night-scene .stage-links {
     display: flex;
     flex-wrap: wrap;
@@ -249,6 +205,33 @@ export const nightStyles = css`
     color: var(--night-muted);
     background: rgb(18 29 56 / 0.7);
     border-color: var(--night-divider);
+  }
+  /* With room for it, the schedule sits right on the sky. */
+  @media (min-width: 700px) {
+    .flight-scene .after {
+      background: none;
+      box-shadow: none;
+      clip-path: none;
+    }
+    /* The sky turns orange at sunset, so the schedule's text brings its own contrast. */
+    .flight-scene .after :is(.what, .when, .schedule-title) {
+      color: var(--night-text);
+      text-shadow:
+        0 0 3px var(--night-bg),
+        0 1px 8px var(--night-bg);
+    }
+  }
+  @media (min-width: 700px) and (max-width: 899.98px) {
+    /* Here the schedule scrolls over the city, so its windows are out. */
+    .flight-scene .sky-backdrop .city {
+      display: none;
+    }
+    .night-scene.flight-scene.tall .stage {
+      min-height: 420px;
+    }
+    .night-scene.flight-scene.tall .after {
+      padding-top: 12px;
+    }
   }
   @media (min-width: 700px) {
     .night-scene .block-title {
@@ -273,6 +256,116 @@ export const nightStyles = css`
     .night-scene [data-pose="dip"] .hawk-slot {
       top: 190px;
       margin: 0;
+    }
+  }
+
+  /* A wide screen shows it all at once: the block on the left, the night's schedule on the right. */
+  @media (min-width: 900px) {
+    .flight-scene {
+      --room: calc(100svh - 72px - var(--dock-h));
+      display: grid;
+      grid-template-columns: minmax(0, 7fr) minmax(340px, 4fr);
+      grid-template-rows: repeat(6, auto) minmax(0, 1fr);
+      column-gap: clamp(48px, 6vw, 120px);
+      min-height: var(--room);
+    }
+    .app:has(.flight-scene):not(:has(.sample-controls)) main {
+      padding-bottom: var(--dock-h);
+    }
+    .flight-scene > * {
+      grid-column: 1;
+      min-width: 0;
+    }
+    .night-scene.flight-scene.tall .stage {
+      grid-row: 1 / -1;
+      min-height: 0;
+      padding-bottom: 0;
+    }
+    .night-scene.flight-scene .after,
+    .night-scene.flight-scene.tall .after {
+      display: flex;
+      grid-column: 2;
+      grid-row: 1 / -1;
+      flex-direction: column;
+      box-sizing: border-box;
+      width: auto;
+      max-height: calc(var(--room) - var(--hold-h) - 24px);
+      padding: 0;
+    }
+    .flight-scene .plan {
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .flight-scene .plan .schedule-title:first-child {
+      margin-top: 0;
+      font-size: 20px;
+    }
+    .flight-scene .after > :is(.stage-links, .calendar-link) {
+      flex: none;
+      order: 1;
+    }
+    .flight-scene .after > .calendar-link {
+      width: 100%;
+      max-width: none;
+      box-sizing: border-box;
+      margin: 12px 0 0;
+    }
+    .flight-scene .stage-links {
+      margin-top: 16px;
+    }
+    .flight-scene ul.schedule li {
+      padding: 14px 0;
+      border-color: var(--night-outline);
+    }
+    .schedule .what {
+      font-size: 18px;
+    }
+    .flight-scene .planned .num {
+      font-size: 24px;
+    }
+    .flight-scene .stage .hawk-slot,
+    .flight-scene .stage[data-pose="dip"] .hawk-slot {
+      position: static;
+      margin: 0;
+    }
+    .flight-scene .hawk-slot talon-hawk {
+      width: clamp(200px, calc(100svh - 72px - var(--dock-h) - 250px), 52vh);
+      margin: -24px auto 0;
+    }
+    .flight-scene .sky-backdrop .disc {
+      left: 52%;
+    }
+  }
+
+  /* A short window gives the hawk its room back. */
+  @media (min-width: 900px) and (max-height: 760px) {
+    .night-scene.flight-scene .block-title {
+      font-size: 26px;
+    }
+    .flight-scene .hawk-slot talon-hawk {
+      width: 170px;
+    }
+  }
+  @media (min-width: 1800px) {
+    .night-scene.flight-scene .block-title {
+      font-size: 64px;
+    }
+    .flight-scene {
+      --timer-size: 168px;
+    }
+    .flight-scene .plan .schedule-title:first-child {
+      font-size: 26px;
+    }
+    .flight-scene ul.schedule li {
+      padding: 20px 0;
+    }
+    .flight-scene .schedule .what {
+      font-size: 23px;
+    }
+    .flight-scene .schedule .when,
+    .flight-scene .planned {
+      font-size: 19px;
     }
   }
 

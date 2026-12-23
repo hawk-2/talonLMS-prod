@@ -423,7 +423,12 @@ test.describe("on an Android phone", () => {
     await expect(page.getByRole("heading", { name: "Tonight so far" })).toBeVisible();
     await expect(page.getByText("Goggles form", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Topics", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "No topics yet" })).toBeVisible();
+    await page
+      .getByRole("list", { name: "Classes" })
+      .getByRole("button", { name: /Chemistry/ })
+      .click();
+    await expect(page.getByRole("heading", { name: "Chemistry" })).toBeVisible();
+    await expect(page.getByText("They show up after a quiz on this class.")).toBeVisible();
     await page.clock.fastForward("01:00");
     await page.getByRole("button", { name: "Plan", exact: true }).click();
     await expect(page.getByRole("timer")).toBeVisible();

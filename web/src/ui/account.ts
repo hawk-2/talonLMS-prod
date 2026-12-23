@@ -28,7 +28,8 @@ export interface OtherPlan {
 }
 export interface Bird {
   name: string;
-  state: "flying" | "landed";
+  /** "ready" has Talon open tonight and no Flight yet. */
+  state: "flying" | "landed" | "ready";
   height: number;
   rating?: number;
   /** Missing for a student whose copy of Talon had no colors yet. */

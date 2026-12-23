@@ -250,10 +250,19 @@ export function flightView(app: TalonApp): TemplateResult {
     ${
       app.live && running
         ? html`<dialog class="after" aria-label="Flight schedule">
-            ${links}${plan}
+            ${links}
+            <div class="plan">${plan}</div>
             <button class="primary close-schedule" @click=${closeSchedule}>Done</button>
           </dialog>`
-        : html`<div class="after">${running ? html`${links}${plan}` : html`${plan}${links}`}</div>`
+        : html`<div class="after">
+            ${
+              running
+                ? html`${links}
+                    <div class="plan">${plan}</div>`
+                : html`<div class="plan">${plan}</div>
+                    ${links}`
+            }
+          </div>`
     }
     ${
       running && !app.requestedAction

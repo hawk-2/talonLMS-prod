@@ -1,0 +1,73 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const LONG = Array.from({ length: 60 }, (_, i) => `${i + 1}. Explain step ${i + 1}.`).join("\n");
+
+/** Puts every assignment back on the list, with long instructions and an attached file. */
+const lengthen = (page: Page) =>
+  page.evaluate((text) => {
+    const app = document.querySelector("talon-app") as any;
+    app.state = {
+      ...app.state,
+      finishedWork: [],
+      flights: [],
+      assignments: app.state.assignments.map((a: object) => ({
+        ...a,
+        schoolStatus: "open",
+        dueAt: "2026-12-22T13:00:00.000Z",
+        instructions: text,
+        files: [{ name: "Chapter 12.pdf", pages: 3, words: 4, text: "Read all of this." }],
+      })),
+    };
+  }, LONG);
+
+test("the Flight schedule sits on the sky beside the timer", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?scene=block-ending");
+  const plan = page.locator(".flight-scene .plan");
+  await expect(plan).toBeVisible();
+  await expect(page.locator(".flight-scene .after")).toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
+  const [timer, list] = [await page.getByRole("timer").boundingBox(), await plan.boundingBox()];
+  expect(list!.x).toBeGreaterThan(timer!.x + timer!.width);
+  expect(list!.y + list!.height).toBeLessThan(900);
+});
+
+for (const width of [390, 1440])
+  test(`Topics opens each class, its homework and practice at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto("/?scene=next-day");
+    await lengthen(page);
+    await page.getByRole("button", { name: "Topics", exact: true }).click();
+    const classes = page.getByRole("list", { name: "Classes" });
+    const names = () => classes.locator(".name").allTextContents();
+    const before = await names();
+    expect(before.length).toBeGreaterThan(2);
+    await classes.getByRole("button", { name: /Chemistry/ }).click();
+    await expect(page.getByRole("heading", { name: "Chemistry" })).toBeVisible();
+
+    // Practice answers count, and the page stays on the same class.
+    await page.getByRole("button", { name: /^Practice \d+ question/ }).click();
+    await page.locator(".practice-choices button").first().click();
+    await expect(page.getByText("Right answer")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Chemistry" })).toBeVisible();
+    if (width > 900) expect(await names()).toEqual(before);
+    await page.getByRole("button", { name: /Next question|Finish/ }).click();
+
+    // Every word of the homework is there to scroll to.
+    await page.evaluate(() => ((document.querySelector("talon-app") as any).practice = null));
+    await page.locator(".class-work button.work-link").first().click();
+    const details = page.getByRole("dialog");
+    const reading = details.getByRole("region", { name: "Instructions" });
+    await expect(reading).toContainText("60. Explain step 60.");
+    await reading.getByText("Read all of this.").scrollIntoViewIfNeeded();
+    await expect(reading.getByText("Read all of this.")).toBeInViewport();
+    expect((await reading.boundingBox())!.height).toBeGreaterThan(400);
+    if (width > 900) expect((await details.boundingBox())!.width).toBeGreaterThan(1000);
+    await details.getByRole("button", { name: "Close" }).click();
+    await expect(details).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(0);
+  });

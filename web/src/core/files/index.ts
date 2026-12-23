@@ -8,13 +8,19 @@ export const UNREAD = "Talon couldn't read what's inside.";
 const count = (n: number, thing: string) =>
   `${n.toLocaleString("en-US")} ${thing}${n === 1 ? "" : "s"}`;
 
-/** One file as the student and the estimate see it: its name and size, then its words. */
-function described({ name, pages, words, text }: AttachedFile): string {
-  const size = [pages && count(pages, "page"), words && count(words, "word")].filter(Boolean);
-  const title = `Attached file: ${name}${size.length ? ` (${size.join(", ")})` : ""}`;
-  if (!text) return `${title}. ${UNREAD}`;
-  const kept = text.split(/\s+/).length;
-  return `${title}\n${text}${words && kept < words ? "\n[The rest of this file isn't shown.]" : ""}`;
+/** A file's length, such as "2 pages, 300 words". Empty when nobody knows it. */
+export const sizeOf = ({ pages, words }: AttachedFile) =>
+  [pages && count(pages, "page"), words && count(words, "word")].filter(Boolean).join(", ");
+/** Whether only the start of the file was kept. */
+export const cutShort = ({ words, text }: AttachedFile) =>
+  !!text && !!words && text.split(/\s+/).length < words;
+
+/** One file as the estimate sees it: its name and size, then its words. */
+function described(file: AttachedFile): string {
+  const size = sizeOf(file);
+  const title = `Attached file: ${file.name}${size ? ` (${size})` : ""}`;
+  if (!file.text) return `${title}. ${UNREAD}`;
+  return `${title}\n${file.text}${cutShort(file) ? "\n[The rest of this file isn't shown.]" : ""}`;
 }
 
 /** The assignment with its files' words after the teacher's own. `none` is the filler for no text. */

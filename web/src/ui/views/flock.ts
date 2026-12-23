@@ -2,7 +2,7 @@ import { html, nothing, svg, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import type { TalonApp } from "../main.ts";
 import type { Bird, Flock } from "../account.ts";
-import { LOOKS, picture } from "../hawk/looks.ts";
+import { LOOKS, picture, wide } from "../hawk/looks.ts";
 import { nightBackdrop } from "../scene/backdrop.ts";
 
 const FIRST = ["Quiet", "Bright", "Early", "Steady", "Silver", "Little", "Brave", "Northern"];
@@ -11,15 +11,18 @@ const pick = (from: string[]) => from[Math.floor(Math.random() * from.length)]!;
 /** Offered so nobody shares their real name by accident. The number makes a clash unlikely. */
 const suggested = `${pick(FIRST)} ${pick(SECOND)} ${10 + Math.floor(Math.random() * 90)}`;
 
-const ROOM = 52;
 const COLUMNS = 3;
 /** Where each bird flies, in pixels above the rooftops. A bird never flies below one that's done less. */
-export function formation(heights: readonly number[]): {
+export function formation(
+  heights: readonly number[],
+  ROOM = 52,
+  least = 300,
+): {
   sky: number;
   spots: { column: number; up: number }[];
 } {
   const rows = Math.ceil(heights.length / COLUMNS);
-  const sky = Math.max(300, rows * ROOM + 40);
+  const sky = Math.max(least, rows * ROOM + 40);
   const top = sky - ROOM;
   const order = heights.map((_, i) => i).sort((a, b) => heights[a]! - heights[b]!);
   const spots = heights.map(() => ({ column: 0, up: 0 }));
@@ -93,7 +96,14 @@ export function flockView(app: TalonApp): TemplateResult {
   const birds = flock?.birds ?? [];
   const flying = birds.filter((b) => b.state === "flying");
   const landed = birds.filter((b) => b.state === "landed");
-  const { sky, spots } = formation(flying.map((b) => b.height));
+  const ready = birds.filter((b) => b.state === "ready");
+  const { sky, spots } = wide()
+    ? formation(
+        flying.map((b) => b.height),
+        118,
+        Math.max(340, innerHeight - 380),
+      )
+    : formation(flying.map((b) => b.height));
   const alone = flying.length === 1 && flying[0]!.you && !landed.length;
   const heading = !flock
     ? app.flockError
@@ -101,14 +111,14 @@ export function flockView(app: TalonApp): TemplateResult {
       : "Looking for the Flock"
     : alone
       ? "You're the first one up tonight"
-      : birds.length
+      : flying.length + landed.length
         ? [
             flying.length ? `${flying.length} flying` : "",
             landed.length ? `${landed.length} landed` : "",
           ]
             .filter(Boolean)
             .join(", ")
-        : "Nobody's up yet";
+        : "Nobody's flying yet";
   return html`<section class="night-scene tab-scene flock-scene">
     ${nightBackdrop(app.clock.now())}
     <div class="tab-body">
@@ -117,55 +127,72 @@ export function flockView(app: TalonApp): TemplateResult {
         <h3 aria-live="polite">${heading}</h3>
         ${app.flockError ? html`<p class="lead-note">${app.flockError}</p>` : nothing}
       </div>
-      ${
-        flying.length
-          ? html`<div class="flock-sky">
-              <ul style=${`height:${sky}px`} aria-label="Flying">
-                ${repeat(
-                  flying,
-                  (b) => b.name,
-                  (b, i) =>
-                    html`<li
-                      class=${b.you ? "you" : ""}
-                      style=${`left:${(spots[i]!.column * 100) / COLUMNS}%;transform:translateY(${-spots[i]!.up}px)`}
-                    >
-                      ${hawk(b.you ? app.look : b.look)}<span class="name"
-                        >${b.you ? "You" : b.name}</span
+      <div class="flock-sky">
+        ${
+          flying.length
+            ? html` <ul style=${`height:${sky}px`} aria-label="Flying">
+                  ${repeat(
+                    flying,
+                    (b) => b.name,
+                    (b, i) =>
+                      html`<li
+                        class=${b.you ? "you" : ""}
+                        style=${`left:${(spots[i]!.column * 100) / COLUMNS}%;transform:translateY(${-spots[i]!.up}px)`}
                       >
-                      <span class="sr-only">${percent(b)}</span>
-                    </li>`,
-                )}
-              </ul>
-              ${rooftops}
-            </div>`
-          : nothing
-      }
-      ${
-        landed.length
-          ? html`<h4>Landed</h4>
-              <ul class="landed-rows">
-                ${landed.map(
-                  (b) =>
-                    html`<li class=${b.you ? "you" : ""}>
-                      ${hawk(b.you ? app.look : b.look)}
-                      <span class="name">${b.you ? "You" : b.name}</span>
-                      <span class="amount">${b.rating ?? "Flight done"}</span>
-                    </li>`,
-                )}
-              </ul>`
-          : nothing
-      }
-      ${flock && !flock.you?.shown ? join(app, flock) : nothing}
-      ${
-        app.runner
-          ? html`<button
-              class="${flock?.you?.shown ? "primary" : ""} back-to-flight"
-              @click=${app.closePanel}
-            >
-              Back to my Flight
-            </button>`
-          : nothing
-      }
+                        ${hawk(b.you ? app.look : b.look)}<span class="name"
+                          >${b.you ? "You" : b.name}</span
+                        >
+                        <span class="sr-only">${percent(b)}</span>
+                      </li>`,
+                  )}
+                </ul>
+                ${rooftops}`
+            : nothing
+        }
+      </div>
+      <div class="flock-side">
+        ${
+          landed.length
+            ? html`<h4>Landed</h4>
+                <ul class="landed-rows">
+                  ${landed.map(
+                    (b) =>
+                      html`<li class=${b.you ? "you" : ""}>
+                        ${hawk(b.you ? app.look : b.look)}
+                        <span class="name">${b.you ? "You" : b.name}</span>
+                        <span class="amount">${b.rating ?? "Flight done"}</span>
+                      </li>`,
+                  )}
+                </ul>`
+            : nothing
+        }
+        ${
+          ready.length
+            ? html`<h4>Getting ready</h4>
+                <ul class="landed-rows">
+                  ${ready.map(
+                    (b) =>
+                      html`<li class=${b.you ? "you" : ""}>
+                        ${hawk(b.you ? app.look : b.look)}
+                        <span class="name">${b.you ? "You" : b.name}</span>
+                        <span class="amount">No Flight yet</span>
+                      </li>`,
+                  )}
+                </ul>`
+            : nothing
+        }
+        ${flock && !flock.you?.shown ? join(app, flock) : nothing}
+        ${
+          app.runner
+            ? html`<button
+                class="${flock?.you?.shown ? "primary" : ""} back-to-flight"
+                @click=${app.closePanel}
+              >
+                Back to my Flight
+              </button>`
+            : nothing
+        }
+      </div>
     </div>
   </section>`;
 }

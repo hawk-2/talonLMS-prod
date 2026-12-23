@@ -27,7 +27,8 @@ export interface FlockEntry {
 }
 export interface Bird {
   name: string;
-  state: FlockState;
+  /** "ready" has Talon open tonight and no Flight yet. */
+  state: FlockState | "ready";
   /** 0 to 1: finished work blocks out of planned ones. */
   height: number;
   rating?: number;
@@ -219,23 +220,36 @@ export function createStore(db: Database, now: () => number = Date.now) {
       if (taken) return false;
       const night = nightOf(now());
       const old = db
-        .query<{ landed: number | null; night: string; state: string | null }, [string]>(
-          "SELECT landed, night, state FROM flock WHERE student = ?",
-        )
+        .query<
+          {
+            landed: number | null;
+            night: string;
+            state: FlockState | null;
+            done: number;
+            planned: number;
+            rating: number | null;
+            saved: number;
+          },
+          [string]
+        >("SELECT landed, night, state, done, planned, rating, saved FROM flock WHERE student = ?")
         .get(student);
-      const same = old?.night === night && old.state === "landed";
-      const landed = e.state === "landed" ? (same && old.landed) || now() : null;
+      const tonight = old?.night === night ? old : undefined;
+      // A device with no Flight of its own can't take back the one this student flew tonight.
+      const flown = !e.state && tonight?.state ? tonight : undefined;
+      const state = flown?.state ?? e.state ?? null;
+      const landed =
+        state === "landed" ? (tonight?.state === "landed" && tonight.landed) || now() : null;
       db.query("INSERT OR REPLACE INTO flock VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
         student,
         e.name,
         e.shown ? 1 : 0,
-        e.state ?? null,
-        e.done,
-        e.planned,
-        e.rating ?? null,
+        state,
+        flown?.done ?? e.done,
+        flown?.planned ?? e.planned,
+        (flown ? flown.rating : e.rating) ?? null,
         night,
         landed,
-        now(),
+        flown?.saved ?? now(),
         e.look ?? null,
       );
       return true;
@@ -253,7 +267,7 @@ export function createStore(db: Database, now: () => number = Date.now) {
           {
             student: string;
             name: string;
-            state: FlockState;
+            state: FlockState | null;
             done: number;
             planned: number;
             rating: number | null;
@@ -262,8 +276,8 @@ export function createStore(db: Database, now: () => number = Date.now) {
           [string, number]
         >(
           `SELECT student, name, state, done, planned, rating, look FROM flock
-           WHERE shown = 1 AND night = ? AND (state = 'landed' OR (state = 'flying' AND saved > ?))
-           ORDER BY landed, name LIMIT 60`,
+           WHERE shown = 1 AND night = ? AND (state = 'landed' OR saved > ?)
+           ORDER BY state IS NULL, landed, name LIMIT 60`,
         )
         .all(nightOf(now()), now() - QUIET_MS);
       return {
@@ -272,7 +286,7 @@ export function createStore(db: Database, now: () => number = Date.now) {
           : null,
         birds: rows.map((r) => ({
           name: r.name,
-          state: r.state,
+          state: r.state ?? "ready",
           height: r.planned ? Math.min(1, r.done / r.planned) : 0,
           ...(r.state === "landed" && r.rating !== null ? { rating: r.rating } : {}),
           ...(r.look ? { look: r.look } : {}),

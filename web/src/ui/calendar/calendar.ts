@@ -285,7 +285,7 @@ export class TalonCalendar extends LitElement {
     const id = this.sheet;
     if (!sheet || !id || calm()) return;
     const copy = sheet.cloneNode(true) as HTMLElement;
-    copy.className = "sheet leaving";
+    copy.classList.add("leaving");
     copy.inert = true;
     copy.setAttribute("aria-hidden", "true");
     for (const el of [copy, ...copy.querySelectorAll("[id]")]) el.removeAttribute("id");
@@ -856,7 +856,7 @@ export class TalonCalendar extends LitElement {
     const { suggested } = detail;
     return html`<div class="scrim" @click=${() => this.saveSheet()}></div>
       <div
-        class="sheet"
+        class="sheet ${detail.instructions ? "reads" : ""}"
         role="dialog"
         aria-modal="true"
         aria-labelledby="sheet-title"
@@ -905,7 +905,7 @@ export class TalonCalendar extends LitElement {
               : nothing
           }
           ${detail.reason ? html`<p class="reason">${detail.reason}</p>` : nothing}
-          ${detail.instructions ? html`<p class="given">${detail.instructions}</p>` : nothing}
+          ${detail.instructions ? html`<p class="given" tabindex="0" role="region" aria-label="Instructions">${detail.instructions}</p>` : nothing}
           <button class="primary" @click=${() => this.saveSheet()}>Done</button>
           <div class="pair">
             ${
