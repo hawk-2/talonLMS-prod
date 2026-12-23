@@ -42,7 +42,7 @@ export function endView(app: TalonApp): TemplateResult {
     <div class="stage">
       <h3 class="block-title">Confirm open blocks</h3>
       <div class="hawk-slot" aria-hidden="true" data-hawk>
-        <talon-hawk look=${app.look}></talon-hawk>
+        <talon-hawk look=${app.look} ?still=${app.unveiling}></talon-hawk>
       </div>
     </div>
     <div class="after">

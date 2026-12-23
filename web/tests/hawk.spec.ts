@@ -51,6 +51,72 @@ test("the page follows the hawk up without ever slipping back", async ({ page })
   expect(Math.abs(tops.at(-1)!)).toBeLessThan(2);
 });
 
+/** Counts the logos on every frame, and notes where the logo is. */
+const watch = (page: Page) =>
+  page.addInitScript(() => {
+    const seen: { logos: number; y?: number }[] = ((window as any).seen = []);
+    const look = () => {
+      const logos = document.querySelectorAll("#talon-logo, #opening img");
+      seen.push({ logos: logos.length, y: logos[0]?.getBoundingClientRect().y });
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+
+for (const [name, width, height] of [
+  ["a phone", 390, 844],
+  ["a computer", 1440, 900],
+] as const)
+  test(`during a Flight on ${name}, the opening leaves the hawk under the timer`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await watch(page);
+    await page.goto("/?scene=block-ending");
+    await expect(opening(page)).toBeVisible();
+    const drawn = page.locator(".hawk-slot talon-hawk");
+    await expect(drawn).toBeHidden();
+    await expect(opening(page)).toHaveCount(0, { timeout: 5000 });
+    await expect(drawn).toBeVisible();
+    // It's home already: nothing flies in a second time.
+    expect(await drawn.evaluate((el) => el.getAnimations().length)).toBe(0);
+    const seen: { logos: number; y?: number }[] = await page.evaluate(() => (window as any).seen);
+    expect(Math.max(...seen.map((s) => s.logos))).toBe(1);
+    // It never moves, and once it's gone it never comes back.
+    expect(new Set(seen.flatMap((s) => s.y ?? [])).size).toBe(1);
+    const last = seen.findLastIndex((s) => s.logos === 1);
+    expect(seen.slice(0, last).filter((s) => s.logos === 0).length).toBeLessThan(2);
+    // It keeps beating. It used to glide for four seconds between beats.
+    let before = await drawn.screenshot();
+    for (let k = 0; k < 6; k++) {
+      await page.waitForTimeout(300);
+      const now = await drawn.screenshot();
+      expect(now.equals(before)).toBe(false);
+      before = now;
+    }
+  });
+
+test("on a page without a hawk, the opening ends and leaves no logo", async ({ page }) => {
+  await page.goto("/?scene=next-day");
+  await expect(opening(page)).toBeVisible();
+  await expect(opening(page)).toHaveCount(0, { timeout: 5000 });
+  await expect(page.locator("#talon-logo")).toHaveCount(0);
+  await expect(page.getByText("Combined rating")).toBeVisible();
+});
+
+test("a Flight that arrives during the opening gets the hawk", async ({ page }) => {
+  await page.goto("/");
+  await expect(opening(page)).toBeVisible();
+  await page.evaluate(() => {
+    const app = document.querySelector("talon-app") as any;
+    app.panel = null;
+    app.setScene("block-ending");
+  });
+  await expect(opening(page)).toHaveCount(0, { timeout: 5000 });
+  await expect(page.locator(".hawk-slot talon-hawk")).toBeVisible();
+  expect(await page.locator(".app").getAttribute("style")).toBeFalsy();
+});
+
 test("a tap ends the opening", async ({ page }) => {
   await page.goto("/");
   await expect(opening(page)).toBeVisible();

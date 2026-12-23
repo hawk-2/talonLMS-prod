@@ -71,6 +71,14 @@ class Wings {
     this.last = now;
     this.settled = 0;
   }
+  /** How far the wind carries the whole hawk from its spot, in parts of its size. */
+  sway(): { x: number; y: number } {
+    const t = this.wind;
+    return {
+      x: 0.013 * Math.sin(t * 0.00083) + 0.007 * Math.sin(t * 0.0019 + 1),
+      y: 0.011 * Math.sin(t * 0.0012 + 2) + 0.006 * Math.sin(t * 0.0027),
+    };
+  }
   /** Moves on to `now`. Any number of hawks can ask in one frame. */
   at(now: number): number[] {
     // After a pause the beat picks up where it was.
@@ -90,7 +98,7 @@ class Wings {
 }
 export const wings = new Wings();
 
-/** One soft beat, from 0 to 1. It starts and ends with the wings held out. */
+/** One soft beat, from 0 to 1. It starts and ends with the wings held out, which is how a still hawk looks. */
 export function softBeat(part: number): number[] {
   const shape = new Array<number>(SHAPE.shapes).fill(0);
   stroke(SHAPE.soft, TURN * smooth(part), 1, shape);

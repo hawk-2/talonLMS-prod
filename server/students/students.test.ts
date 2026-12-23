@@ -271,6 +271,15 @@ describe("Flock", () => {
     await call("a", "PUT", "flock", idle);
     expect((await birds()).map((b: any) => b.state)).toEqual(["ready"]);
   });
+  test("a landed bird keeps its rating when a device without the report sends it again", async () => {
+    const landed = { ...flying, state: "landed", done: 4, planned: 4 };
+    await call("a", "PUT", "flock", { ...landed, rating: 900 });
+    await call("a", "PUT", "flock", landed);
+    expect((await birds())[0]).toMatchObject({ state: "landed", rating: 900 });
+    // Another Flight's counts don't borrow it.
+    await call("a", "PUT", "flock", { ...landed, done: 1, planned: 1 });
+    expect((await birds())[0].rating).toBeUndefined();
+  });
   test("a flying bird keeps its place, and still drops when nobody flies it", async () => {
     const { state: _, ...idle } = { ...flying, done: 0, planned: 0 };
     await call("a", "PUT", "flock", flying);

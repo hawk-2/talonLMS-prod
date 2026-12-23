@@ -239,6 +239,13 @@ export function createStore(db: Database, now: () => number = Date.now) {
       const state = flown?.state ?? e.state ?? null;
       const landed =
         state === "landed" ? (tonight?.state === "landed" && tonight.landed) || now() : null;
+      // A device that hasn't made the report can't take back the rating of the same Flight.
+      const same =
+        state === "landed" &&
+        tonight?.state === "landed" &&
+        tonight.done === e.done &&
+        tonight.planned === e.planned;
+      const rating = flown ? flown.rating : (e.rating ?? (same ? tonight.rating : null));
       db.query("INSERT OR REPLACE INTO flock VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
         student,
         e.name,
@@ -246,7 +253,7 @@ export function createStore(db: Database, now: () => number = Date.now) {
         state,
         flown?.done ?? e.done,
         flown?.planned ?? e.planned,
-        (flown ? flown.rating : e.rating) ?? null,
+        rating ?? null,
         night,
         landed,
         flown?.saved ?? now(),

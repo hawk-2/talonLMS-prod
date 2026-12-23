@@ -129,7 +129,7 @@ export function band(app: TalonApp): TemplateResult {
     class="band ${sky ? "with-hawk" : ""} ${app.panel === "connect" ? "front" : ""}"
   >
     ${sky ? nightBackdrop(app.clock.now()) : nothing}
-    ${hawk ? html`<talon-hawk look=${app.look} flaps ?big=${wide()} ?still=${app.unveiling} aria-hidden="true"></talon-hawk>` : nothing}
+    ${hawk ? html`<talon-hawk look=${app.look} ?big=${wide()} ?still=${app.unveiling} aria-hidden="true"></talon-hawk>` : nothing}
     <h1 class="sr-only">Talon</h1>
     <h2 class="page-title ${size}">${text}</h2>
     ${

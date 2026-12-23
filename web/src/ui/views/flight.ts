@@ -228,7 +228,7 @@ export function flightView(app: TalonApp): TemplateResult {
             : nothing
         }${app.live && running ? html`<button class="ghost open-schedule" aria-haspopup="dialog" @click=${openSchedule}>Flight schedule</button>` : nothing}
       </div>
-      ${app.requestedAction || !running ? nothing : html`<div class="hawk-slot" aria-hidden="true" data-hawk><talon-hawk look=${app.look}></talon-hawk></div>`}
+      ${app.requestedAction || !running ? nothing : html`<div class="hawk-slot" aria-hidden="true" data-hawk><talon-hawk look=${app.look} ?still=${app.unveiling}></talon-hawk></div>`}
     </div>
     ${minutesForm(app)}${open.map(
       (b) =>

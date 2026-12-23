@@ -1036,21 +1036,23 @@ export class TalonApp extends LitElement {
     this.installing = "";
   }
   private hawkWas?: DOMRect;
+  /** The hawk on this page: under the timer in a Flight, and in the header elsewhere. */
+  private hawk() {
+    return this.renderRoot.querySelector<TalonHawk>(".hawk-slot talon-hawk, .band talon-hawk");
+  }
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
     if (changed.has("screen") || changed.has("panel"))
       this.hawkWas = this.renderRoot?.querySelector?.(".band talon-hawk")?.getBoundingClientRect();
-    if (this.screen === "flight" && changed.get("screen") === "planning")
+    if (this.screen === "flight" && changed.get("screen") !== undefined && !this.unveiling)
       hawkArrives(this.renderRoot.querySelector(".band talon-hawk")?.getBoundingClientRect());
   }
   protected firstUpdated() {
     requestAnimationFrame(() => requestAnimationFrame(clearGround));
-    const hawk = this.renderRoot.querySelector<TalonHawk>(".band talon-hawk");
     const due = openingDue();
     opened();
-    if (!hawk) return;
-    if (!due) return hawk.flyIn();
+    if (!due) return this.hawk()?.flyIn();
     this.unveiling = true;
-    const spot = () => this.renderRoot.querySelector(".band talon-hawk")?.getBoundingClientRect();
+    const spot = () => this.hawk()?.getBoundingClientRect();
     const card = () => this.renderRoot.querySelector("main")?.getBoundingClientRect();
     void playOpening(
       this.look,
@@ -1060,11 +1062,11 @@ export class TalonApp extends LitElement {
       async () => {
         this.unveiling = false;
         await this.updateComplete;
-        this.renderRoot.querySelector<TalonHawk>(".band talon-hawk")?.show();
+        this.hawk()?.show();
       },
       wide() ? card : undefined,
     ).then((played) => {
-      if (!played) this.renderRoot.querySelector<TalonHawk>(".band talon-hawk")?.flyIn();
+      if (!played) this.hawk()?.flyIn();
     });
   }
   /** Colors the hawk here, and in Flock if the student has a name there. */
@@ -2008,9 +2010,20 @@ export class TalonApp extends LitElement {
         if (block?.assignmentId) breakAssignments[pause.id] = block.assignmentId;
       }
       this.report = await makeReport({ state: this.state, flight, breakAssignments });
+      if (flight === this.completedRunner) this.keepRating(flight.flight, this.report);
     } catch {
       this.report = null;
     }
+  }
+  private keepRating({ confirmedAt }: Flight, report: Report) {
+    const rating = report.rating?.value;
+    const kept = this.state.flights.find((f) => f.confirmedAt === confirmedAt);
+    if (!kept || kept.rating === rating) return;
+    this.state = {
+      ...this.state,
+      flights: this.state.flights.map((f) => (f === kept ? { ...f, rating } : f)),
+    };
+    this.save();
   }
   async loadSampleEvening() {
     const version = this.sceneVersion;

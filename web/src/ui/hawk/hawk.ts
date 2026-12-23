@@ -4,10 +4,8 @@ import { softBeat, wings } from "./wings.ts";
 
 /** The hawk is drawn for a box this wide at its smallest, in the page header. */
 export const BOX = 160;
-const REST_MS = 4200;
-const BEAT_MS = 1500;
 /** Its wings reach past its box on a hard beat, so its canvas does too. Parts of the box. */
-const ROOM = { left: 0.12, top: 0.04, width: 1.24, height: 1.08 };
+const ROOM = { left: 0.12, top: 0.06, width: 1.24, height: 1.12 };
 
 let arriving = -Infinity;
 let leftFrom: DOMRect | undefined;
@@ -18,9 +16,9 @@ export function hawkArrives(from?: DOMRect) {
 }
 
 /**
- * The hawk gliding in place, with a soft wingbeat now and then. With `flaps` it beats slowly without
- * stopping, and it flies in again when the student comes back to Talon. `still` holds it for the
- * opening and `big` gives it longer to fly in. It never takes a tap.
+ * The hawk in its place on a page. It beats its wings slowly without stopping, the wind moves it about,
+ * and it flies in again when the student comes back to Talon. `still` holds it for the opening and
+ * `big` gives it longer to fly in. It never takes a tap.
  */
 export class TalonHawk extends HTMLElement {
   static observedAttributes = ["look", "still"];
@@ -41,6 +39,8 @@ export class TalonHawk extends HTMLElement {
     void this.load();
     document.addEventListener("visibilitychange", this.seen);
     if (arrives) requestAnimationFrame(() => this.flyDown());
+    // The header's hawk is told when to fly in. The one on a night page comes in as the page does.
+    else if (this.closest(".hawk-slot")) this.flyIn();
   }
   disconnectedCallback() {
     this.ticket++;
@@ -57,7 +57,6 @@ export class TalonHawk extends HTMLElement {
    * already in place.
    */
   private seen = () => {
-    if (!this.hasAttribute("flaps")) return;
     const moves = !this.hasAttribute("still") && !calm();
     if (document.visibilityState === "hidden") {
       if (moves) this.style.visibility = "hidden";
@@ -73,10 +72,13 @@ export class TalonHawk extends HTMLElement {
   private async load() {
     const ticket = ++this.ticket;
     if (!isLook(this.getAttribute("look"))) return;
-    this.gliding = false;
+    this.drawn = "";
+    // The opening brings this one in.
+    const still = this.hasAttribute("still");
+    if (still) this.entering = false;
     if (!this.loading) {
       this.loading = Painter.on(this.canvas);
-      this.canvas.addEventListener("webglcontextrestored", () => (this.gliding = false));
+      this.canvas.addEventListener("webglcontextrestored", () => (this.drawn = ""));
     }
     let painter: Painter;
     try {
@@ -87,32 +89,27 @@ export class TalonHawk extends HTMLElement {
     }
     if (ticket !== this.ticket) return;
     this.painter = painter;
-    if (this.hasAttribute("still")) return;
+    if (still) return;
     if (this.entering) this.enter();
-    const from = performance.now();
     const step = (now: number) => {
       if (ticket !== this.ticket) return;
-      this.show(now, now - from);
+      this.show(now);
       requestAnimationFrame(step);
     };
-    step(from);
+    step(performance.now());
   }
   /** Draws this moment. The opening calls it to hand over without a gap. */
-  show(now = performance.now(), passed = 0) {
-    if (this.hasAttribute("flaps") && !calm()) return this.paint(wings.at(now));
-    const into = calm() ? -1 : (passed % (REST_MS + BEAT_MS)) - REST_MS;
-    // Gliding looks the same from one frame to the next.
-    if (into < 0 && this.gliding && !this.resized()) return;
-    this.gliding = into < 0;
-    this.paint(softBeat(Math.max(0, into) / BEAT_MS));
-  }
-  private gliding = false;
-  private size = "";
-  private resized() {
+  show(now = performance.now()) {
+    if (!calm()) return this.paint(wings.at(now), wings.sway());
+    // A still hawk looks the same from one frame to the next.
     const size = `${this.canvas.clientWidth} ${this.canvas.clientHeight} ${devicePixelRatio}`;
-    return size !== this.size && !!(this.size = size);
+    if (size === this.drawn) return;
+    this.drawn = size;
+    this.paint(softBeat(0), { x: 0, y: 0 });
   }
-  private paint(shape: readonly number[]) {
+  /** The size a still hawk was last drawn at. */
+  private drawn = "";
+  private paint(shape: readonly number[], sway: { x: number; y: number }) {
     const look = this.getAttribute("look");
     const size = this.clientWidth;
     if (!isLook(look) || !size) return;
@@ -120,8 +117,8 @@ export class TalonHawk extends HTMLElement {
       look,
       shape,
       size,
-      x: (0.5 + ROOM.left) * size,
-      y: (0.5 + ROOM.top) * size,
+      x: (0.5 + ROOM.left + sway.x) * size,
+      y: (0.5 + ROOM.top + sway.y) * size,
     });
   }
   /** Where the browser can't draw the model, a picture of the hawk holds its place. */

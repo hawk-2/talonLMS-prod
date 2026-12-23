@@ -18,9 +18,11 @@ async function early(page: Page) {
     return {
       image: html.backgroundImage,
       color: html.backgroundColor,
-      position: html.backgroundPosition,
-      size: html.backgroundSize,
       body: getComputedStyle(document.body).backgroundColor,
+      logos: [...document.querySelectorAll("#talon-logo")].map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x, y, width, height };
+      }),
     };
   });
 }
@@ -34,22 +36,36 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.addInitScript(() => localStorage.setItem("talon-hawk", "snow"));
     const ground = await early(page);
-    expect(ground.image).toContain("/hawk/logo.svg");
+    expect(ground.logos).toHaveLength(1);
     expect(ground.color).toBe("rgb(11, 20, 40)");
     expect(ground.body).toBe("rgba(0, 0, 0, 0)");
     const start = Math.min(1.6, Math.max(1, height / 844));
-    const [left, top] = ground.position.split(" ").map(parseFloat);
-    const [across, down] = ground.size.split(" ").map(parseFloat);
-    expect(left).toBeCloseTo(width / 2 - 57.2 * start, 1);
-    // It's already drifting up.
-    const rest = height * 0.44 - 72.2 * start;
-    expect(top).toBeLessThanOrEqual(rest + 0.1);
-    expect(top).toBeGreaterThanOrEqual(rest - height * 0.1);
-    expect(across).toBeCloseTo(114.6 * start, 1);
-    expect(down).toBeCloseTo((114.6 * start * 757.8) / 608, 1);
+    const logo = ground.logos[0]!;
+    expect(logo.x).toBeCloseTo(width / 2 - 57.2 * start, 1);
+    expect(logo.y).toBeCloseTo(height * 0.44 - 72.2 * start, 1);
+    expect(logo.width).toBeCloseTo(114.6 * start, 1);
+    expect(logo.height).toBeCloseTo((114.6 * start * 757.8) / 608, 1);
     await expect(page.locator('link[rel=preload][href="/hawk/hawk.mesh"]')).toHaveCount(1);
   });
 }
+
+for (const [when, height] of [
+  // For its first frames iOS gives the page the whole screen's height, then takes the bar back.
+  ["on its first frame", 874],
+  ["once it knows its height", 812],
+] as const)
+  test(`an installed iPhone app has the logo where the launch picture had it ${when}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 402, height });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "standalone", { value: true });
+      Object.defineProperty(screen, "height", { value: 874 });
+    });
+    const { logos } = await early(page);
+    // The page starts below a 62 pixel status bar, and the picture filled the whole screen.
+    expect(logos[0]!.y + 62).toBeCloseTo(874 * 0.44 - 72.2 * (874 / 844), 1);
+  });
 
 test("after the opening has played, a reload paints the saved colors", async ({ page }) => {
   await page.addInitScript(() => {

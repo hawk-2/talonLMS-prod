@@ -246,6 +246,57 @@ test("a student is hidden until they join, and can leave", async ({ browser }) =
   await expect(bob.page.getByText("Quiet Heron")).toHaveCount(0);
 });
 
+test("a finished Flight stays landed after the report is put away, on any device", async ({
+  browser,
+}) => {
+  const phone = await device(browser, "alice.phone");
+  const { page } = phone;
+  const row = async () => (await (await fetch(`${SERVICE}/test/flock`)).json())[0];
+  await page.getByRole("button", { name: "Flock" }).click();
+  await page.getByLabel("Your Flock name").fill("Quiet Heron");
+  await page.getByRole("button", { name: "Join", exact: true }).click();
+  await expect.poll(row).toMatchObject({ name: "Quiet Heron" });
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await box(page, "Acids reading").check();
+  await page.getByRole("button", { name: "Plan 1 assignment" }).click();
+  const block = page.getByRole("button", { name: /Acids reading.*unplaced/ });
+  await expect(block).toBeEnabled();
+  await block.press("Enter");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Confirm Flight" }).click();
+  await expect.poll(row).toMatchObject({ state: "flying", done: 0, planned: 1 });
+  // Nothing rates work here, so the test does, to get a rating in the report.
+  await page.evaluate(() => {
+    const app = document.querySelector("talon-app") as any;
+    const estimates = app.state.estimates.map((e: object) => ({ ...e, complexity: 5, volume: 5 }));
+    app.state = { ...app.state, estimates };
+  });
+  await phone.context.clock.fastForward("02:00:00");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  // Landed as soon as the last block is done, before End Flight.
+  await expect.poll(row).toMatchObject({ state: "landed", done: 1, planned: 1 });
+  await page.getByRole("button", { name: "End Flight" }).click();
+  await page.getByRole("button", { name: "Skip quiz" }).click();
+  await expect.poll(row).toMatchObject({ rating: expect.any(Number) });
+  const landed = { state: "landed", done: 1, planned: 1, rating: (await row()).rating };
+  await page.getByRole("button", { name: "Plan more homework" }).click();
+  await expect.poll(() => saved(page)).toMatchObject({ dirty: false });
+
+  const sent = async (on: Page) => {
+    const request = on.waitForRequest(
+      (r) => r.method() === "PUT" && r.url().endsWith("/students/flock"),
+    );
+    await on.reload();
+    return (await request).postDataJSON() as object;
+  };
+  expect(await sent(page)).toMatchObject(landed);
+  const laptop = await device(browser, "alice.laptop", undefined, false);
+  await expect.poll(() => saved(laptop.page)).toMatchObject({ owner: "alice" });
+  expect(await sent(laptop.page)).toMatchObject(landed);
+  await expect.poll(row).toMatchObject(landed);
+});
+
 test("the sample Flock is labeled and fits a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto(`${HOME}?mode=demo&scene=block-ending`);

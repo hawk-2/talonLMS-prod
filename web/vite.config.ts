@@ -44,6 +44,22 @@ function signInFiles(): Plugin {
   };
 }
 
+/** Puts /boot.js inside the page, so the first frame doesn't wait for another request. */
+function bootInPage(): Plugin {
+  const tag = '<script src="/boot.js"></script>';
+  return {
+    name: "boot-in-page",
+    transformIndexHtml: {
+      order: "post",
+      handler: (html) =>
+        html.replace(tag, () => {
+          const code = readFileSync(resolve(import.meta.dirname, "public/boot.js"), "utf8");
+          return `<script>\n${code}</script>`;
+        }),
+    },
+  };
+}
+
 /** The browser extension, ready to download from Settings. */
 function extensionDownload(): Plugin {
   const fileName = "talon-extension.zip";
@@ -63,7 +79,7 @@ function extensionDownload(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [signInFiles(), extensionDownload()],
+  plugins: [bootInPage(), signInFiles(), extensionDownload()],
   build: {
     rollupOptions: {
       input: {

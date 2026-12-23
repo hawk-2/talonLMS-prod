@@ -76,6 +76,8 @@ export interface Flight {
   breaks: Break[];
   confirmedAt?: string;
   confirmedPlan?: ConfirmedPlan;
+  /** From the report. Kept so Flock still has it once the report is put away. */
+  rating?: number;
 }
 /** Classes the student finds hard. Both parts may be empty. */
 export interface Goal {
@@ -279,6 +281,7 @@ const checks: Record<Exclude<keyof State, "goal">, Check> = {
     breaks: array(breakCheck),
     confirmedAt: optional(date),
     confirmedPlan: optional(object({ blocks: array(block), breaks: array(breakCheck) })),
+    rating: optional((v) => typeof v === "number" && Number.isFinite(v)),
   }),
   fixedEvents: object({ id: str, title: str, start: date, end: date }),
   sources: object({

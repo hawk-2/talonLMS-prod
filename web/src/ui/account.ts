@@ -6,6 +6,7 @@ import { deviceLogin } from "./device.ts";
 import { connectAlerts, disconnectAlerts } from "./notifications.ts";
 import { keepSignedIn } from "./hosted.ts";
 import { students } from "./students.ts";
+import { tonightEntry } from "./tonight.ts";
 import { isLook, saveLook } from "./hawk/looks.ts";
 
 const META = "talon-plan-sync";
@@ -56,7 +57,6 @@ const writeMeta = (m: Meta) => {
     /* The next start asks the server again. */
   }
 };
-const evening = (at: number) => new Date(at - 8 * 3_600_000).toDateString();
 
 export class StudentAccount {
   /** The server knows this student and the plan on this device is theirs. */
@@ -263,17 +263,7 @@ export class StudentAccount {
   /** Tonight's Flight as others would see it. */
   private get tonight() {
     const { app } = this;
-    const run = app.runner ?? app.completedRunner;
-    const at = Date.parse(run?.flight.confirmedAt ?? "");
-    if (!run || evening(at) !== evening(app.clock.now().getTime())) return { done: 0, planned: 0 };
-    const { blocks } = run.flight;
-    const rating = app.runner ? undefined : app.report?.rating?.value;
-    return {
-      state: app.runner ? "flying" : "landed",
-      done: Math.min(100, blocks.filter((b) => b.state === "done").length),
-      planned: Math.min(100, blocks.length),
-      ...(rating === undefined ? {} : { rating: Math.max(0, Math.round(rating)) }),
-    };
+    return tonightEntry(app.state.flights, app.runner?.flight, app.clock.now().getTime());
   }
   async loadFlock() {
     const { app } = this;
