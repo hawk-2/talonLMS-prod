@@ -717,6 +717,9 @@ test("work with nothing to study offers no quiz until notes are added", async ({
   await page.getByText("More options").click();
   await expect(page.getByRole("button", { name: "Plan more homework" })).toBeVisible();
   if (process.env.S) await page.screenshot({ path: `${process.env.S}/more.png`, fullPage: true });
+  // The notes box is light by day, so its dark words can be read.
+  await page.locator(".app").evaluate((el) => el.setAttribute("data-sky", "day"));
+  await expect(page.getByLabel(/Add notes/)).toHaveCSS("color-scheme", "light");
   await page.getByLabel(/Add notes/).fill("Acids give protons.");
   await page.getByRole("button", { name: "Save notes" }).click();
   await expect(page.getByText("Notes saved. A quiz needs 147 more words.")).toBeVisible();

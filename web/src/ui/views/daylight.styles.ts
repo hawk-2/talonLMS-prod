@@ -80,7 +80,7 @@ export const daylightStyles = css`
   .app[data-sky="day"] .tab-scene:is(.topics-scene, .flock-scene) .sky-backdrop .sky {
     opacity: 1;
   }
-  .app[data-sky="day"] .night-scene input {
+  .app[data-sky="day"] .night-scene :is(input, textarea) {
     color-scheme: light;
   }
   .app[data-sky="day"] .night-scene .ghost {
