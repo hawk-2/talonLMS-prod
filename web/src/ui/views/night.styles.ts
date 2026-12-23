@@ -289,13 +289,28 @@ export const nightStyles = css`
       flex-direction: column;
       box-sizing: border-box;
       width: auto;
-      max-height: calc(var(--room) - var(--hold-h) - 24px);
+      align-self: start;
       padding: 0;
     }
-    .flight-scene .plan {
-      min-height: 0;
-      overflow-y: auto;
-      overscroll-behavior: contain;
+    /* The schedule never scrolls. fitSchedule() picks how tightly a busy night is set. */
+    .flight-scene .plan .what {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
+    .flight-scene .plan[data-fit] .what {
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+      font-size: 17px;
+      line-height: 1.25;
+    }
+    .flight-scene .plan[data-fit] ul.schedule li {
+      padding: 6px 0;
+    }
+    .flight-scene .plan[data-fit="left"] li:is([data-state="done"], [data-state="moved"]) {
+      display: none;
     }
     .flight-scene .plan .schedule-title:first-child {
       margin-top: 0;
@@ -357,10 +372,10 @@ export const nightStyles = css`
     .flight-scene .plan .schedule-title:first-child {
       font-size: 26px;
     }
-    .flight-scene ul.schedule li {
+    .flight-scene .plan:not([data-fit]) ul.schedule li {
       padding: 20px 0;
     }
-    .flight-scene .schedule .what {
+    .flight-scene .plan:not([data-fit]) .schedule .what {
       font-size: 23px;
     }
     .flight-scene .schedule .when,

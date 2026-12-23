@@ -71,3 +71,54 @@ for (const width of [390, 1440])
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(0);
   });
+
+for (const [width, height, count] of [
+  [900, 700, 5],
+  [1280, 720, 9],
+  [1440, 900, 3],
+  [1440, 900, 12],
+  [2560, 1300, 12],
+] as const)
+  test(`${count} blocks fit without scrolling at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?scene=block-ending");
+    await page.evaluate((count) => {
+      const app = document.querySelector("talon-app") as any;
+      const { flight } = app.runner;
+      const work = app.state.assignments[0];
+      app.state = {
+        ...app.state,
+        assignments: app.state.assignments.map((a: object, i: number) => ({
+          ...a,
+          title: `${i}. Foner pp. 244-246 (stop when you reach "The Barbary Wars") outline notes`,
+        })),
+      };
+      const running = flight.blocks.find((b: any) => b.state === "running");
+      const at = Date.parse(running.start);
+      const time = (i: number) => new Date(at + i * 1_800_000).toISOString();
+      const others = Array.from({ length: count - 1 }, (_, i) => ({
+        ...running,
+        id: `more-${i}`,
+        assignmentId: work.id,
+        state: i % 2 ? "planned" : "done",
+        start: time(i % 2 ? i + 2 : -i - 2),
+        end: time(i % 2 ? i + 3 : -i - 1),
+      }));
+      app.runner = Object.assign(Object.create(Object.getPrototypeOf(app.runner)), app.runner, {
+        flight: { ...flight, blocks: [running, ...others] },
+      });
+    }, count);
+    const rows = page.locator(".flight-scene .schedule li");
+    await expect(rows).toHaveCount(count);
+    const plan = page.locator(".flight-scene .plan");
+    await expect(plan).toHaveCSS("overflow-x", "visible");
+    await expect(plan).toHaveCSS("overflow-y", "visible");
+    const column = (await page.locator(".flight-scene .after").boundingBox())!;
+    const dock = (await page.locator(".flight-scene .dock-primary").boundingBox())!;
+    expect(column.y + column.height).toBeLessThanOrEqual(dock.y);
+    // Whatever is still to come stays on the list.
+    for (const row of await page.locator('.schedule li:not([data-state="done"])').all())
+      await expect(row).toBeVisible();
+    if (process.env.SHOTS)
+      await page.screenshot({ path: `${process.env.SHOTS}/fit-${width}-${count}.png` });
+  });

@@ -4,6 +4,7 @@ import type { Block } from "../../core/records/index.ts";
 import { kindOfAssignment } from "../../core/estimates/kinds.ts";
 import { NIGHT_COLORS, courseColor, courseOrder } from "../calendar/index.ts";
 import { googleLink } from "../../core/calendar-file/index.ts";
+import { wide } from "../hawk/looks.ts";
 import { onApple } from "../install.ts";
 import { clock } from "../time.ts";
 import { title } from "./shared.ts";
@@ -29,6 +30,24 @@ const STATE: Record<Block["state"], { label: string; icon?: TemplateResult<2> }>
   },
 };
 
+/**
+ * Sets the schedule beside the timer as tightly as the window needs, so it never has to scroll.
+ * One line per title comes first. Then blocks already finished make way for the ones still to come.
+ */
+export function fitSchedule(root: ParentNode) {
+  const plan = root.querySelector<HTMLElement>(".flight-scene .plan");
+  const column = plan?.closest(".after");
+  if (!plan || !column) return;
+  delete plan.dataset.fit;
+  if (!wide()) return;
+  const dock = root.querySelector(".flight-scene .dock-primary");
+  const floor = (dock?.getBoundingClientRect().top ?? innerHeight) - 8;
+  for (const fit of ["lines", "left"]) {
+    if (column.getBoundingClientRect().bottom + scrollY <= floor) return;
+    plan.dataset.fit = fit;
+  }
+}
+
 /** Tonight's blocks in time order. Each has its class color and an icon for the kind of work. */
 export function scheduleView(app: TalonApp): TemplateResult {
   const { assignments } = app.state;
@@ -47,7 +66,9 @@ export function scheduleView(app: TalonApp): TemplateResult {
           style=${`background:${work ? courseColor(work.course, order, NIGHT_COLORS) : NIGHT_COLORS[4]}`}
           >${icon(WORK[kind] ?? pencil)}</span
         >
-        <span class="what">${title(b, assignments)}<span class="sr-only">,</span></span>
+        <span class="what" title=${title(b, assignments)}
+          >${title(b, assignments)}<span class="sr-only">,</span></span
+        >
         <span class="when">${clock(b.start)} – ${clock(b.end)}</span>
         ${
           app.live && !onApple() && b.state === "planned"

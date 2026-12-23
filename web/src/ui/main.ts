@@ -89,6 +89,7 @@ import { SettableClock, realClock } from "../core/clock/index.ts";
 import { zone, iso, parts, localInstant, localValue, nextTime } from "./time.ts";
 import { title } from "./views/shared.ts";
 import { controlsView } from "./views/controls.ts";
+import { fitSchedule } from "./views/schedule.ts";
 import { band, bottomNav, cardFor, isNight } from "./views/shell.ts";
 import {
   askDates,
@@ -993,6 +994,7 @@ export class TalonApp extends LitElement {
     this.timer = setInterval(() => this.tick(), 1000);
     window.addEventListener("storage", this.onStorage);
     window.addEventListener("pagehide", this.onLeave);
+    window.addEventListener("resize", this.fit);
     wideScreen.addEventListener("change", this.onWidth);
     window.addEventListener("message", this.onExtensionMessage);
     this.addEventListener("click", this.keepTap, true);
@@ -1004,6 +1006,7 @@ export class TalonApp extends LitElement {
     super.disconnectedCallback();
     window.removeEventListener("storage", this.onStorage);
     window.removeEventListener("pagehide", this.onLeave);
+    window.removeEventListener("resize", this.fit);
     wideScreen.removeEventListener("change", this.onWidth);
     window.removeEventListener("message", this.onExtensionMessage);
     this.removeEventListener("click", this.keepTap, true);
@@ -1085,7 +1088,9 @@ export class TalonApp extends LitElement {
     if (!calm())
       main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
   }
+  private readonly fit = () => fitSchedule(this.renderRoot);
   protected updated(changed: Map<PropertyKey, unknown>) {
+    this.fit();
     const turned = changed.get("screen") !== undefined || changed.get("panel") !== undefined;
     if (turned && !this.unveiling && (cardFor(this) || (this.panel === "connect" && wide())))
       this.turnPage();
