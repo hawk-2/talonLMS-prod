@@ -33,19 +33,35 @@ function palette(look: Look): Float32Array {
 /** The parts that carry the feathers: tail, body, head, the right wing from its root, the left, the legs. */
 const BONES = 25;
 const LEG = BONES - 2;
+const WING = 3;
 
 const PLACE = `#version 300 es
 precision highp float;
 uniform mat3 camera; uniform vec3 target; uniform float away; uniform mat3 tilt; uniform vec3 middle;
 uniform vec4 lens; uniform vec4 bones[${BONES * 3}];
 out vec3 facing; out vec3 toward;
-// A point and a direction, carried by the two parts it's between.
-void carry(float bone, inout vec3 p, inout vec3 n) {
+float ease(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+// How far a part has moved, between two neighbors.
+mat3x4 moved(float bone) {
   int i = int(bone) * 3, j = min(i + 3, ${BONES * 3 - 3});
   float t = fract(bone);
-  vec4 a = mix(bones[i], bones[j], t), b = mix(bones[i + 1], bones[j + 1], t), c = mix(bones[i + 2], bones[j + 2], t);
-  p = vec3(dot(a, vec4(p, 1.0)), dot(b, vec4(p, 1.0)), dot(c, vec4(p, 1.0)));
-  n = vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n));
+  return mat3x4(mix(bones[i], bones[j], t), mix(bones[i + 1], bones[j + 1], t), mix(bones[i + 2], bones[j + 2], t));
+}
+// A point and a direction, carried by the parts around them. Across the shoulder the body hands over to the
+// wing by place alone, so feathers that lie on each other move together and never cut through.
+void carry(float bone, inout vec3 p, inout vec3 n) {
+  mat3x4 m = moved(bone);
+  if (bone < ${LEG}.0) {
+    float out_ = abs(p.x), wing = ease(0.03, 0.21, out_) * ease(0.35, 0.43, p.z + max(0.0, out_ - 0.12));
+    if (bone > 2.0) {
+      if (wing < 1.0) m = moved(p.y < 0.3 ? 1.0 - ease(0.0, -0.2, p.y) : 1.0) * (1.0 - wing) + m * wing;
+    } else {
+      wing *= clamp(min(bone * 6.0, 2.0 - bone), 0.0, 1.0);
+      if (wing > 0.0) m = m * (1.0 - wing) + moved((p.x > 0.0 ? ${WING}.0 : ${WING + 10}.0) + max(0.0, out_ - 0.13) / 0.13) * wing;
+    }
+  }
+  p = vec4(p, 1.0) * m;
+  n = vec4(n, 0.0) * m;
 }
 void show(vec3 p, vec3 n) {
   vec3 world = tilt * (p - middle) + middle;
