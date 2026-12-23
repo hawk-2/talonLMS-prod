@@ -624,10 +624,9 @@ test("the sample evening's report counts the time already worked", async ({ page
   // A passing message floats, so the buttons stay under the student's thumb.
   await holdToFinish(page);
   const change = page.getByRole("button", { name: "Change time" });
-  const before = await change.boundingBox();
-  await expect(page.getByText("Plan updated.")).toBeVisible();
-  await expect(page.getByText("Plan updated.")).toHaveCount(0, { timeout: 8000 });
-  expect(await change.boundingBox()).toEqual(before);
+  await expect(change).toBeVisible();
+  // The check mark in the schedule says it, so no note covers the next title.
+  await expect(page.getByText("Plan updated.")).toHaveCount(0);
   await page.getByRole("button", { name: "Report", exact: true }).click();
   await expect(page.locator(".report-rows li").first()).toContainText("44 of 45 min");
 });

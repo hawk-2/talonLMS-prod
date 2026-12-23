@@ -62,6 +62,15 @@ describe("Flight", () => {
     expect(minutesWorked(later, "a")).toBe(10);
     expect(() => act(later, { type: "start", blockId: "b" }, clock(20))).toThrow("Finish");
   });
+  test("a device whose clock runs behind can still change the Flight", () => {
+    const f = flight([block("a", 30, 50)]);
+    const phone = confirm(createFlightState(f, [], [], [], clock(10)), clock(10)).state;
+    const { state } = act(phone, { type: "start", blockId: "a" }, clock(9));
+    expect(state.flight.blocks[0]).toMatchObject({ start: at(10), end: at(30), state: "running" });
+    expect(state.accountedAt).toBe(at(10));
+    const late = act(state, { type: "done", blockId: "a" }, clock(20)).state;
+    expect(minutesWorked(late, "a")).toBe(10);
+  });
   test("work started early pauses for the next fixed event", () => {
     const practice = [{ id: "fixed", title: "Practice", start: at(20), end: at(40) }];
     const f = flight([block("a", 50, 80)]);

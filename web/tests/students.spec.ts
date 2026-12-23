@@ -37,6 +37,8 @@ test.afterEach(async () => {
   await gone;
 });
 
+const FACT = "An acid gives away a proton when it reacts with a base.";
+const TEXT = `Read this page and take notes on it. ${FACT} ${"The class will go over each example together on the board after everyone has read it. ".repeat(12)}`;
 const work = (id: string, title: string) => ({
   id: `corvus:${id}`,
   title,
@@ -48,15 +50,55 @@ const work = (id: string, title: string) => ({
 const account = (session: string) =>
   JSON.stringify({ teamCode: "", blackbaud: { session, renewal: `r-${session}`, instance: "s" } });
 
+/** The assignment pages and model answers a whole evening needs. */
+async function answers(context: BrowserContext) {
+  await context.route("**/ai/healthz", (r) => r.fulfill({ json: { ok: true } }));
+  await context.route("**/estimate", (r) =>
+    r.fulfill({
+      json: {
+        ok: true,
+        rating: { complexity: 5, volume: 4, reason: "One page with a few examples." },
+      },
+    }),
+  );
+  await context.route("**/test-dates", (r) => r.fulfill({ json: { ok: true, candidates: [] } }));
+  await context.route("**/quiz", (r) => {
+    const { source } = r.request().postDataJSON() as { source: { id: string } };
+    return r.fulfill({
+      json: {
+        questions: [
+          {
+            id: "q1",
+            topic: "acids",
+            sourceId: source.id,
+            sourceSentence: FACT,
+            question: "What leaves an acid in this kind of reaction?",
+            choices: ["A proton", "A neutron", "A crystal", "A magnet"],
+            rightChoice: 0,
+            explanation: "The acid is the proton donor.",
+          },
+        ],
+      },
+    });
+  });
+  await context.route("**/api/blackbaud/assignment", (r) =>
+    r.fulfill({ json: { instructions: TEXT, files: [] } }),
+  );
+}
 /** A browser of its own, already linked. `down` cuts it off from the student service. */
 async function device(
   browser: Browser,
   session: string,
   log = '{"recording":"off"}',
   empty = true,
+  evening?: { width: number; height: number },
 ) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({
+    viewport: evening ?? { width: 390, height: 844 },
+    ...(evening ? { timezoneId: "America/New_York" } : {}),
+  });
   open.push(context);
+  if (evening) await answers(context);
   const link = { down: false };
   await context.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
   await context.route("**/signin/config.json", (r) =>
@@ -448,4 +490,151 @@ test("notifications reach the server, with an alert for each block", async ({ br
   await expect
     .poll(async () => (await table("alert")).map((a: { text: string }) => a.text))
     .toContain("Acids reading ended. Choose what to do next.");
+});
+
+const PHONE = { width: 390, height: 844 };
+const LAPTOP = { width: 1440, height: 900 };
+test("a whole evening moves between a phone and a laptop", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const phone = await device(browser, "alice.phone", undefined, true, PHONE);
+  const problems: string[] = [];
+  const watch = (page: Page, name: string) => {
+    page.on("pageerror", (e) => problems.push(`${name}: ${e.message}`));
+    page.on("console", (m) => {
+      if (m.type() === "error" && !/Failed to load|WebSocket|ERR_/.test(m.text()))
+        problems.push(`${name} console: ${m.text()}`);
+    });
+  };
+  watch(phone.page, "phone");
+  const a = phone.page;
+  let step = 0;
+  const look = async (page: Page, name: string) => {
+    const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    if (wide[0]! > wide[1]!) problems.push(`${name}: ${wide[0]} wide in ${wide[1]}`);
+    if (process.env.S) {
+      const w = page.viewportSize()!.width;
+      await page.screenshot({
+        path: `${process.env.S}/${String(++step).padStart(2, "0")}-${name}-${w}.png`,
+      });
+    }
+  };
+  await look(a, "homework");
+  await box(a, "Acids reading").check();
+  await box(a, "Bases worksheet").check();
+  await a.getByRole("button", { name: "Plan 2 assignments" }).click();
+  await expect(a.getByRole("button", { name: /Acids reading.*unplaced/ })).toBeEnabled();
+  await phone.context.clock.runFor(1500);
+  await look(a, "plan");
+  const place = async (title: string, steps: number) => {
+    await a.getByRole("button", { name: new RegExp(`${title}.*unplaced`) }).press("Enter");
+    for (let i = 0; i < steps; i++) await a.keyboard.press("ArrowDown");
+    await a.keyboard.press("Enter");
+  };
+  await place("Acids reading", 3);
+  await place("Bases worksheet", 16);
+  await look(a, "placed");
+  await a.getByRole("button", { name: "Confirm Flight" }).click();
+  await expect(a.getByRole("button", { name: "Start now" })).toBeVisible();
+  await look(a, "waiting");
+  await expect.poll(() => saved(a)).toMatchObject({ dirty: false });
+
+  const laptop = await device(browser, "alice.laptop", undefined, false, LAPTOP);
+  watch(laptop.page, "laptop");
+  const b = laptop.page;
+  const pass = (ms: number) => Promise.all([phone, laptop].map((d) => d.context.clock.runFor(ms)));
+  await expect(b.getByRole("button", { name: "Start now" })).toBeVisible();
+  await look(b, "waiting");
+  await b.getByRole("button", { name: "Start now" }).click();
+  await look(b, "clicked");
+  await pass(3000);
+  await expect.poll(() => saved(b)).toMatchObject({ dirty: false });
+  await pass(6000);
+  await expect(a.getByRole("button", { name: "Hold to finish" })).toBeVisible();
+  await look(a, "flying");
+  await look(b, "flying");
+
+  // A break and more time, both on the phone.
+  // Jumping five minutes at once would send every check in one go.
+  await Promise.all([phone, laptop].map((d) => d.context.clock.fastForward("05:00")));
+  await a.getByRole("button", { name: "Take a break" }).click();
+  await pass(500);
+  await look(a, "break");
+  const stop = a.getByRole("button", { name: /End break|Resume|Back to work|Cancel/ }).first();
+  await stop.click();
+  await pass(500);
+  await a.getByRole("button", { name: "More time" }).click();
+  await look(a, "more-time");
+  await a.getByRole("button", { name: /^10/ }).click();
+  await a.getByRole("button", { name: "Update plan" }).click();
+  await expect(a.getByText("Plan updated.")).toBeVisible();
+  await pass(8000);
+  await expect.poll(() => saved(a)).toMatchObject({ dirty: false });
+  const time = (p: Page) =>
+    p.evaluate(() =>
+      document
+        .querySelector("talon-app")!
+        .shadowRoot!.querySelector(".digits")
+        ?.textContent?.replace(/\s/g, ""),
+    );
+  await pass(6000);
+  const [left, right] = [await time(a), await time(b)];
+  const secs = (t?: string) => (t ?? "0:0").split(":").reduce((x, y) => x * 60 + Number(y), 0);
+  if (Math.abs(secs(left) - secs(right)) > 5) problems.push(`timers differ: ${left} and ${right}`);
+
+  const hold = async (page: Page) => {
+    await page.getByRole("button", { name: "Hold to finish" }).hover();
+    await page.mouse.down();
+    await pass(1300);
+    await page.mouse.up();
+  };
+  await hold(b);
+  await expect(b.getByRole("button", { name: "Hold to finish" })).toHaveCount(0);
+  await pass(3000);
+  await look(b, "between");
+  await pass(6000);
+  await expect(a.getByRole("button", { name: "Hold to finish" })).toHaveCount(0);
+  await look(a, "between");
+  await a.getByRole("button", { name: "Start now" }).click();
+  await pass(9000);
+  await hold(a);
+  await pass(4000);
+  await expect(a.getByText("Plan updated.")).toHaveCount(0);
+  // Finished blocks show when they were worked on.
+  await expect(a.locator(".schedule .when")).toHaveText(["6:00 PM – 6:05 PM", "6:06 PM – 6:06 PM"]);
+  await look(a, "all-done");
+  await a.getByRole("button", { name: "End Flight" }).first().click();
+  await expect(a.getByRole("heading", { name: "Next-day report" })).toBeVisible();
+  const offer = a.getByRole("dialog", { name: "Want a quick quiz?" });
+  await expect(offer).toBeVisible();
+  await look(a, "offer");
+  await offer.getByRole("button", { name: "Take the quiz" }).click();
+  await expect(a.getByText("What leaves an acid")).toBeVisible();
+  await look(a, "quiz");
+  await a.getByRole("button", { name: "A neutron" }).click();
+  await expect(a.getByRole("heading", { name: "Quiz review" })).toBeVisible();
+  await look(a, "quiz-review");
+  await a.getByRole("button", { name: "See report" }).click();
+  await expect(a.getByText(/^\s*Combined rating:\s*\d+\s*$/)).toBeVisible();
+  await pass(2000);
+  await look(a, "report");
+  await expect.poll(() => saved(a)).toMatchObject({ dirty: false });
+  await pass(35_000);
+  await expect(b.getByRole("heading", { name: "Next-day report" })).toBeVisible();
+  await expect(b.getByRole("dialog", { name: "Want a quick quiz?" })).toHaveCount(0);
+  await look(b, "report");
+  for (const p of [a, b])
+    for (const tab of ["Topics", "Flock"]) {
+      await p.getByRole("button", { name: tab, exact: true }).click();
+      await pass(500);
+      await look(p, tab.toLowerCase());
+    }
+
+  // The next afternoon starts a new evening on both.
+  await Promise.all([phone, laptop].map((d) => d.context.clock.fastForward("21:00:00")));
+  await a.getByRole("button", { name: "Report", exact: true }).click();
+  await look(a, "next-afternoon");
+  await a.getByRole("button", { name: "Plan tonight's homework" }).click();
+  await expect(box(a, "Acids reading")).toHaveCount(0);
+  await look(a, "second-evening");
+  expect(problems).toEqual([]);
 });

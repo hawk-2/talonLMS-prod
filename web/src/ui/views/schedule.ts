@@ -48,15 +48,22 @@ export function fitSchedule(root: ParentNode) {
   }
 }
 
+/** When a block runs. A finished one shows when it was worked on, so it can't overlap the next. */
+function hours(app: TalonApp, b: Block): { start: string; end: string } {
+  const worked =
+    b.state === "done" ? app.runner?.intervals.filter((i) => i.blockId === b.id) : undefined;
+  return worked?.length ? { start: worked[0]!.start, end: worked.at(-1)!.end } : b;
+}
+
 /** Tonight's blocks in time order. Each has its class color and an icon for the kind of work. */
 export function scheduleView(app: TalonApp): TemplateResult {
   const { assignments } = app.state;
   const order = courseOrder(assignments.map((a) => a.course));
-  const blocks = [...(app.runner?.flight.blocks ?? [])].sort(
-    (a, b) => Date.parse(a.start) - Date.parse(b.start),
-  );
+  const blocks = (app.runner?.flight.blocks ?? [])
+    .map((b) => ({ b, ...hours(app, b) }))
+    .sort((x, y) => Date.parse(x.start) - Date.parse(y.start));
   return html`<ul class="schedule">
-    ${blocks.map((b) => {
+    ${blocks.map(({ b, start, end }) => {
       const work = assignments.find((a) => a.id === b.assignmentId);
       const kind = b.kind === "review" || !work ? "review" : kindOfAssignment(work);
       const state = STATE[b.state];
@@ -69,7 +76,7 @@ export function scheduleView(app: TalonApp): TemplateResult {
         <span class="what" title=${title(b, assignments)}
           >${title(b, assignments)}<span class="sr-only">,</span></span
         >
-        <span class="when">${clock(b.start)} – ${clock(b.end)}</span>
+        <span class="when">${clock(start)} – ${clock(end)}</span>
         ${
           app.live && !onApple() && b.state === "planned"
             ? html`<a

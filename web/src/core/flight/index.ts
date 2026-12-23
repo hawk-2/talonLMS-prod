@@ -182,7 +182,6 @@ export function openBlocks(state: FlightState): Block[] {
 // Advance over scheduled boundaries, including a laptop waking after several blocks.
 function advance(state: FlightState, now: number, changes: Change[]) {
   const from = time(state.accountedAt);
-  if (now < from) throw new RangeError("Clock moved backwards");
   for (const record of state.flight.breaks) {
     const pause = state.breaks.find((item) => item.id === record.id);
     if (pause && !record.actualEnd && time(pause.end) <= now) record.actualEnd = pause.end;
@@ -384,7 +383,8 @@ export function act(input: FlightState, action: Action, clock: Clock): Result {
   const undo = structuredClone(input),
     state = structuredClone(input),
     changes: Change[] = [];
-  const now = clock.now().getTime();
+  // Another of the student's devices may have a clock that runs a little ahead of this one.
+  const now = Math.max(clock.now().getTime(), time(state.accountedAt));
   advance(state, now, changes);
   const find = (id: string) => {
     const block = state.flight.blocks.find((b) => b.id === id);

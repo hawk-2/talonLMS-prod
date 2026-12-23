@@ -1916,7 +1916,8 @@ export class TalonApp extends LitElement {
           };
       }
       if (r.state.deferred.length) this.message = "Some work no longer fits. Choose what to defer.";
-      else this.flash("Plan updated.");
+      // A finished block gets its check mark, and the next page's title would sit under the note.
+      else if (action.type !== "done") this.flash("Plan updated.");
       this.error = "";
       this.save();
     } catch (e) {
