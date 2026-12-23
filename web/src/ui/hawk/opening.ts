@@ -1,7 +1,7 @@
 import { skyGradient } from "../scene/backdrop.ts";
 import { veilFor } from "../scene/sky.ts";
 import { calm, type Look } from "./looks.ts";
-import { NEAR, Painter, turnBetween } from "./painter.ts";
+import { above, NEAR, Painter, turnBetween, type Shot } from "./painter.ts";
 import { SHAPE } from "./shape.ts";
 import { wings } from "./wings.ts";
 
@@ -31,6 +31,13 @@ const TURN_MS = 700;
 const SHRUNK_MS = 1250;
 /** The camera starts this close to the sole of the hawk's foot. */
 const CLOSE = 0.72;
+/** The top of the hawk's head on the model, and how near the top of the screen it may come: less as it climbs. */
+const CROWN = [0, 0.68, 0.42] as const;
+const ROOM = { from: 0.17, to: 0.08, ms: 760 };
+/** How gently it slows there, in pixels. */
+const SOFT = 24;
+/** By the end of this the hawk is low enough to need no help. */
+const HELD = { from: 1000, to: 1520 };
 const NIGHT = "#0b1428";
 
 /**
@@ -262,7 +269,7 @@ export async function playOpening(
         const sway = wings.sway();
         const size = (PHONE.hawk * zoom) / near;
         const shown = page ? 0 : during(t, { from: fadeFrom, to: fadeFrom + 600 });
-        hawk.draw({
+        const shot: Shot = {
           look,
           shape,
           x: w / 2 + (end.x - w / 2) * dash + sway.x * size * open,
@@ -283,7 +290,15 @@ export async function playOpening(
           gold: spread,
           card: card?.(),
           behind: card ? shown : 0,
-        });
+        };
+        // It climbs with its whole head in view, unless it's flying off the page.
+        if (end.y > 0) {
+          const room = ROOM.from + (ROOM.to - ROOM.from) * ease(part(t, ROOM.ms));
+          const over = (h * room - (shot.y - above(shot, CROWN))) / SOFT;
+          shot.y +=
+            SOFT * Math.log(1 + Math.exp(over)) * ease(part(t, 130)) * (1 - during(t, HELD));
+        }
+        hawk.draw(shot);
         logo?.remove();
         if (!page) {
           (back.firstElementChild as HTMLElement).style.opacity = String(

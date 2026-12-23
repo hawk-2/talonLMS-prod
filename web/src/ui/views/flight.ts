@@ -8,6 +8,7 @@ import { nightBackdrop } from "../scene/backdrop.ts";
 import "../scene/hold-button.ts";
 import { scheduleView } from "./schedule.ts";
 import { clock, localValue } from "../time.ts";
+import { ASK_LIMIT } from "../../core/ask/index.ts";
 import { title } from "./shared.ts";
 import { workDetails } from "./work-details.ts";
 
@@ -120,6 +121,42 @@ function minutesForm(app: TalonApp): TemplateResult | typeof nothing {
   </form>`;
 }
 
+/** One change to tonight, in the student's own words. */
+function askBox(app: TalonApp): TemplateResult | typeof nothing {
+  if (!app.canAsk) return nothing;
+  return html`<form
+    class="ask"
+    aria-busy=${app.asking ? "true" : "false"}
+    @submit=${(e: SubmitEvent) => {
+      e.preventDefault();
+      void app.askTalon(e.target as HTMLFormElement);
+    }}
+  >
+    <input
+      name="ask"
+      type="text"
+      aria-label="Ask Talon AI for a change"
+      placeholder="Ask Talon AI for a change"
+      maxlength=${ASK_LIMIT}
+      autocomplete="off"
+      enterkeyhint="send"
+      required
+    /><button
+      class="primary"
+      aria-label=${app.asking ? "Asking Talon AI" : "Ask"}
+      ?disabled=${app.asking}
+    >
+      ${
+        app.asking
+          ? html`<span class="spinner" aria-hidden="true"></span>`
+          : html`<svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 19V5M6 11l6-6 6 6" />
+            </svg>`
+      }
+    </button>
+  </form>`;
+}
+
 let file: { text: string; url: string } | undefined;
 /** Adds what's left of tonight to the student's own calendar, which can alert on a locked phone. */
 function calendarLink(app: TalonApp): TemplateResult | typeof nothing {
@@ -191,7 +228,7 @@ export function flightView(app: TalonApp): TemplateResult {
   return html`<section
     class=${
       running && !app.requestedAction && !open.length
-        ? `night-scene flight-scene tall ${app.live ? "one-screen" : ""}`
+        ? `night-scene flight-scene tall ${app.live ? "one-screen" : ""} ${app.canAsk ? "asks" : ""}`
         : "night-scene flight-scene"
     }
   >
@@ -273,6 +310,7 @@ export function flightView(app: TalonApp): TemplateResult {
                 @finish=${() => app.doAction({ type: "done", blockId: running.id })}
               ></hold-button>
             </div>
+            ${askBox(app)}
             <div class="dock-bar">
               <button
                 @click=${() => (app.requestedAction = { type: "break", blockId: running.id })}

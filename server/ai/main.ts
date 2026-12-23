@@ -1,5 +1,6 @@
 // Starts the model service. MODEL_KEY is the provider key; AI_ORIGINS lists the sites that use it.
 import { createGatewayServer } from "@hawk2/rook";
+import { createAsker } from "../ask/ask.ts";
 import { createRater, DEFAULT_ESTIMATE_MODEL } from "../estimates/rate.ts";
 import { createQuestionGenerator, DEFAULT_QUIZ_MODEL } from "../quiz/generate.ts";
 import { createProposer } from "../test-dates/propose.ts";
@@ -19,6 +20,7 @@ const server = createGatewayServer(
         model: process.env.QUIZ_MODEL ?? DEFAULT_QUIZ_MODEL,
       }),
       propose: createProposer({ apiKey, model: process.env.TEST_DATE_MODEL }),
+      ask: createAsker({ apiKey, model: process.env.ASK_MODEL }),
     },
     (process.env.AI_ORIGINS ?? "").split(",").filter(Boolean),
   ),

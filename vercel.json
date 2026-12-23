@@ -16,6 +16,10 @@
       "destination": "https://talon-ai.fly.dev/quiz"
     },
     {
+      "source": "/ask",
+      "destination": "https://talon-ai.fly.dev/ask"
+    },
+    {
       "source": "/test-dates",
       "destination": "https://talon-ai.fly.dev/test-dates"
     },

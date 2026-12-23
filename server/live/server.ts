@@ -17,6 +17,8 @@ import { feedAddress, readFeed } from "../../web/src/core/calendar-feed/address.
 import { estimateRoute } from "../estimates/server.ts";
 import type { Rater } from "../estimates/rating.ts";
 import { quizRoute } from "../quiz/server.ts";
+import type { Asker } from "../../web/src/core/ask/index.ts";
+import { askRoute } from "../ask/server.ts";
 import { testDatesRoute } from "../test-dates/server.ts";
 import type { GenerateQuestions } from "../../web/src/core/learning/index.ts";
 import type { Proposer } from "../../web/src/core/test-dates/index.ts";
@@ -80,7 +82,7 @@ export interface LiveOptions {
   classroom?: Classroom;
   fetchFn?: (input: string, init?: RequestInit) => Promise<Response>;
   /** Absent without a model key. The app then uses its fixed estimates and offers no quiz. */
-  ai?: { rater: Rater; generate: GenerateQuestions; propose: Proposer };
+  ai?: { rater: Rater; generate: GenerateQuestions; propose: Proposer; ask?: Asker };
   webRoot: string;
   signInTimeoutMs?: number;
 }
@@ -258,7 +260,9 @@ export function liveRoutes(options: LiveOptions): Route[] {
       ],
     }) satisfies LiveStatus;
   const starts = limiter({ max: 6, windowMs: 60_000 });
-  const fields = (body: string | undefined): { account?: unknown; username?: unknown; id?: unknown; url?: unknown } => {
+  const fields = (
+    body: string | undefined,
+  ): { account?: unknown; username?: unknown; id?: unknown; url?: unknown } => {
     try {
       return (JSON.parse(body ?? "") ?? {}) as object;
     } catch {
@@ -334,7 +338,10 @@ export function liveRoutes(options: LiveOptions): Route[] {
           return { status: 200, body: { text } };
         } catch (error) {
           const said = error instanceof Error && error.message.startsWith("That ");
-          return { status: 502, body: { error: said ? error.message : "Your calendar didn't load. Try again." } };
+          return {
+            status: 502,
+            body: { error: said ? error.message : "Your calendar didn't load. Try again." },
+          };
         }
       },
     },
@@ -345,7 +352,8 @@ export function liveRoutes(options: LiveOptions): Route[] {
       handler: async ({ body }) => {
         const { id } = fields(body);
         const blackbaud = await session.read();
-        if (!gateway || !blackbaud) return { status: 401, body: { error: "Link your school first." } };
+        if (!gateway || !blackbaud)
+          return { status: 401, body: { error: "Link your school first." } };
         if (typeof id !== "string" || !/^corvus:[\w.-]{1,100}$/.test(id))
           return { status: 400, body: { error: "Unknown assignment." } };
         try {
@@ -364,13 +372,17 @@ export function liveRoutes(options: LiveOptions): Route[] {
       handler: async ({ body }) => {
         const { id } = fields(body);
         const blackbaud = await session.read();
-        if (!gateway || !blackbaud) return { status: 401, body: { error: "Link your school first." } };
+        if (!gateway || !blackbaud)
+          return { status: 401, body: { error: "Link your school first." } };
         if (typeof id !== "string" || !/^[\w.:-]{1,100}$/.test(id))
           return { status: 400, body: { error: "Unknown file." } };
         try {
           const signal = AbortSignal.timeout(45_000);
           const bytes = await getFile(fetchFn, gateway, { teamCode, blackbaud }, id, signal);
-          return { status: 200, body: { data: bytes ? Buffer.from(bytes).toString("base64") : null } };
+          return {
+            status: 200,
+            body: { data: bytes ? Buffer.from(bytes).toString("base64") : null },
+          };
         } catch (error) {
           return { status: 502, body: { error: failure(error) } };
         }
@@ -381,6 +393,7 @@ export function liveRoutes(options: LiveOptions): Route[] {
           estimateRoute(options.ai.rater),
           quizRoute(options.ai.generate),
           testDatesRoute(options.ai.propose),
+          askRoute(options.ai.ask ?? (async () => null)),
         ]
       : []),
   ] as Route[];

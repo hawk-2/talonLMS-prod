@@ -105,4 +105,91 @@ test.describe("on a phone", () => {
     const finished = page.getByRole("listitem").filter({ hasText: "Cell respiration" });
     await expect(finished).toContainText(/6:00\sPM – 6:20\sPM/);
   });
+
+  test("a typed request changes the plan, and only the plan", async ({ page }) => {
+    await page.route("**/signin/config.json", (r) =>
+      r.fulfill({ json: { relay: "ws://127.0.0.1:1/" } }),
+    );
+    await page.route("**/ai/healthz", (r) => r.fulfill({ json: { ok: true } }));
+    await page.route("**/estimate", (r) =>
+      r.fulfill({
+        json: { ok: true, rating: { complexity: 3, volume: 3, reason: "One page of questions." } },
+      }),
+    );
+    let sent: { text: string; now: string; blocks: { id: string; title: string }[] } | undefined;
+    let answer = (): unknown => null;
+    await page.route("**/ask", (r) => {
+      sent = r.request().postDataJSON();
+      return r.fulfill({ json: { ask: answer() } });
+    });
+    await plan(page);
+    // The estimates come back before anything can be placed.
+    await expect(
+      page.getByRole("button", { name: /unplaced/ }).filter({ hasText: /\d\s*min/ }),
+    ).toHaveCount(2);
+    await place(page, "Cell respiration", 0);
+    await place(page, "Essay draft", 30);
+    await page.getByRole("button", { name: "Confirm Flight" }).click();
+    const later = page.getByRole("button", { name: "Not now" });
+    if (await later.isVisible()) await later.click();
+
+    const box = page.getByRole("textbox", { name: "Ask Talon AI for a change" });
+    await expect(box).toBeInViewport({ ratio: 1 });
+    answer = () => ({
+      change: "move",
+      blockId: sent!.blocks.find((b) => b.title === "Essay draft")!.id,
+      start: "21:30",
+    });
+    await box.fill("Move my essay to 9:30");
+    await box.press("Enter");
+    await expect(page.getByRole("status").filter({ hasText: "Essay draft" })).toHaveText(
+      /Essay draft now starts at 9:30\sPM\./,
+    );
+    await expect(box).toHaveValue("");
+    expect(sent).toMatchObject({ text: "Move my essay to 9:30", now: "18:00" });
+
+    // Anything that isn't a change to the plan leaves it alone, and the words stay to be fixed.
+    answer = () => ({ change: "essay", text: "Here is your essay" });
+    await box.fill("Write my essay for me");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Talon AI couldn't make that change. Ask for more time, a break or a new start time.",
+    );
+    await expect(box).toHaveValue("Write my essay for me");
+    await expect(page.getByText("Here is your essay")).toHaveCount(0);
+
+    await page.route("**/ask", (r) => r.abort(), { times: 1 });
+    await box.press("Enter");
+    await expect(page.getByRole("alert")).toHaveText(
+      "Talon AI didn't answer. Try again, or use the buttons below.",
+    );
+
+    answer = () => ({ change: "break", minutes: 10 });
+    await box.fill("I need ten minutes");
+    await box.press("Enter");
+    await expect(page.getByRole("heading", { name: "Break paused" })).toBeVisible();
+    for (const [width, height] of [
+      [320, 568],
+      [375, 667],
+      [414, 896],
+      [768, 1024],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(box).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      if (process.env.S) await page.screenshot({ path: `${process.env.S}/v/ask-${width}.png` });
+    }
+  });
+
+  test("without a model there's no box to ask in", async ({ page }) => {
+    await plan(page);
+    await place(page, "Cell respiration", 0);
+    await place(page, "Essay draft", 30);
+    await page.getByRole("button", { name: "Confirm Flight" }).click();
+    await expect(page.getByRole("button", { name: "Take a break" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: /Ask Talon/ })).toHaveCount(0);
+  });
 });

@@ -1,9 +1,11 @@
-// The model routes the hosted site uses: estimates, quizzes and test dates, behind one key.
+// The model routes the hosted site uses: estimates, quizzes, test dates and changes to a plan, behind one key.
 // The site reaches them through its own address, so a browser never talks to this server directly.
 import { randomUUID } from "node:crypto";
 import { createHandler, limiter, type GatewayHandler, type Route } from "@hawk2/rook";
 import type { GenerateQuestions } from "../../web/src/core/learning/index.ts";
 import type { Proposer } from "../../web/src/core/test-dates/index.ts";
+import type { Asker } from "../../web/src/core/ask/index.ts";
+import { askRoute } from "../ask/server.ts";
 import { estimateRoute } from "../estimates/server.ts";
 import type { Rater } from "../estimates/rating.ts";
 import { quizRoute } from "../quiz/server.ts";
@@ -13,18 +15,22 @@ export interface AiServices {
   rater: Rater;
   generate: GenerateQuestions;
   propose: Proposer;
+  ask: Asker;
 }
 
 /** Every route is open to anyone who can reach it, so all of them share one daily budget. */
 export function aiRoutes(ai: AiServices, perDay = 1500, now = Date.now): Route[] {
   const today = limiter({ max: perDay, windowMs: 86_400_000, now });
-  return [estimateRoute(ai.rater), quizRoute(ai.generate), testDatesRoute(ai.propose)].map(
-    (route) => ({
-      ...route,
-      public: true,
-      limiter: (context) => (route.limiter ? route.limiter(context) : true) && today(),
-    }),
-  );
+  return [
+    estimateRoute(ai.rater),
+    quizRoute(ai.generate),
+    testDatesRoute(ai.propose),
+    askRoute(ai.ask),
+  ].map((route) => ({
+    ...route,
+    public: true,
+    limiter: (context) => (route.limiter ? route.limiter(context) : true) && today(),
+  }));
 }
 
 export function aiHandler(ai: AiServices, webOrigins: readonly string[]): GatewayHandler {

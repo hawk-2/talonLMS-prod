@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRater, DEFAULT_ESTIMATE_MODEL } from "../estimates/rate.ts";
 import { createQuestionGenerator, DEFAULT_QUIZ_MODEL } from "../quiz/generate.ts";
+import { createAsker } from "../ask/ask.ts";
 import { createProposer } from "../test-dates/propose.ts";
 import { chromeSignIn } from "./chrome.ts";
 import { merlinClassroom } from "./google.ts";
@@ -42,6 +43,7 @@ const server = await startLiveServer({
             model: process.env.QUIZ_MODEL ?? DEFAULT_QUIZ_MODEL,
           }),
           propose: createProposer({ apiKey, model: process.env.TEST_DATE_MODEL }),
+          ask: createAsker({ apiKey, model: process.env.ASK_MODEL }),
         },
       }
     : process.env.TALON_AI

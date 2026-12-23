@@ -677,6 +677,105 @@ export const nightStyles = css`
     margin: 0;
     padding: 0 18px;
   }
+  /* Hallmark · component: text field with a send button · theme: Talon night
+   * states: default · hover · focus · active · disabled · loading · error · success */
+  .night-scene.asks {
+    --ask-h: 58px;
+    --dock-h: calc(
+      var(--hold-h) + 10px + var(--ask-h) + var(--action-bar-height) + var(--bottom-nav-height)
+    );
+  }
+  .night-scene .ask {
+    display: flex;
+    gap: 8px;
+    align-items: end;
+    justify-content: flex-end;
+    box-sizing: border-box;
+    height: var(--ask-h);
+    margin: 0;
+    padding-block: 10px 0;
+    padding-inline: max(var(--gutter), calc((100% - var(--content-width)) / 2));
+    background: var(--night-bg);
+    border-top: 1px solid var(--night-divider);
+  }
+  .night-scene .ask + .dock-bar {
+    border-top-color: transparent;
+  }
+  .night-scene .ask input {
+    flex: 0 1 404px;
+    min-width: 0;
+    height: 48px;
+    margin: 0;
+    padding: 0 14px;
+    box-sizing: border-box;
+    color: var(--night-text);
+    font: 500 16px/1.2 var(--font-body);
+    background: var(--night-raised);
+    border: 1px solid var(--night-outline);
+    border-radius: var(--radius);
+  }
+  .night-scene .ask input::placeholder {
+    color: var(--night-muted);
+    opacity: 1;
+  }
+  .night-scene .ask input:focus-visible {
+    outline: var(--focus-width) solid var(--gold);
+    outline-offset: 1px;
+  }
+  .night-scene .ask button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 48px;
+    min-width: 0;
+    height: 48px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .night-scene .ask button:active {
+    transform: translateY(1px);
+  }
+  .night-scene .ask svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .night-scene .ask .spinner {
+    width: 18px;
+    height: 18px;
+    border: 3px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: ask-turn 0.8s linear infinite;
+  }
+  @keyframes ask-turn {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @media (hover: hover) {
+    .night-scene .ask input:hover {
+      border-color: var(--night-muted);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .night-scene .ask .spinner {
+      animation-duration: 2.4s;
+    }
+  }
+  @media (max-width: 699.98px) {
+    .night-scene .ask input {
+      flex: 1;
+    }
+    .app:has(.one-screen.asks) main {
+      padding-bottom: calc(73px + 58px + var(--action-bar-height) + var(--bottom-nav-height));
+    }
+  }
   @media (max-width: 699.98px) {
     .night-scene {
       --hold-h: 77px;
@@ -688,6 +787,38 @@ export const nightStyles = css`
       flex: 1;
       min-width: 0;
       height: 49px;
+    }
+  }
+
+  /* A short phone gives up some of the hold button and the timer, so the box covers nothing. */
+  @media (max-width: 699.98px) and (max-height: 759.98px) {
+    .night-scene.asks {
+      --hold-h: 52px;
+      --timer-size: 56px;
+    }
+    .night-scene.asks .hawk-slot {
+      --hawk: 150px;
+    }
+    .night-scene.asks .hawk-slot talon-hawk {
+      margin-top: -34px;
+    }
+    .app:has(.one-screen.asks) main {
+      padding-bottom: calc(48px + 58px + var(--action-bar-height) + var(--bottom-nav-height));
+    }
+  }
+  /* The smallest have no room left for the hawk. */
+  @media (max-width: 699.98px) and (max-height: 639.98px) {
+    .night-scene.asks {
+      --timer-size: 46px;
+    }
+    .night-scene.asks .digits {
+      margin-top: 8px;
+    }
+    .night-scene.asks .planned {
+      margin-top: 4px;
+    }
+    .night-scene.asks .hawk-slot {
+      display: none;
     }
   }
 

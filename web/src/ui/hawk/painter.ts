@@ -484,6 +484,20 @@ const PERCH: Quat = [0.696239, 0.61733, 0.242997, 0.274058];
 /** Where its feet are held, in parts of its size right of and below the middle of its box. The tail needs the room. */
 const FEET = { x: 0.1, y: 0.21 };
 
+/** How far above the hawk's place on the canvas a point of its model shows, while it's in the air. */
+export function above(shot: Shot, [px, py, pz]: Vec): number {
+  const [tx, ty, tz] = shot.target ?? HOME;
+  const [, my, mz] = SHAPE.middle as unknown as Vec;
+  const [sin, cos] = [Math.sin(shot.pitch ?? 0), Math.cos(shot.pitch ?? 0)];
+  const [ry, rz] = [py - my, pz - mz];
+  const at = [px - tx, my + ry * cos - rz * sin - ty, mz + ry * sin + rz * cos - tz];
+  const [, up, back] = (shot.turn ?? turnBetween(SHAPE.behind, SHAPE.behind, 0)).map((row) =>
+    row.reduce((sum, v, i) => sum + v * at[i]!, 0),
+  );
+  const focal = (SHAPE.focal * shot.size * (shot.near ?? 1)) / 160;
+  return (up! * focal) / ((shot.far ?? SHAPE.far) - back!);
+}
+
 /** A grid of points along a feather: from 0 at its root to 1 where its tip starts to round, and 2 at the end. */
 function gridOf(across: number, straight: number, round: number) {
   const down = straight + round;

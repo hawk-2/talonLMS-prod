@@ -16,6 +16,7 @@ const fake = (calls: string[]): AiServices => ({
   rater: async () => (calls.push("rate"), rating),
   generate: async () => (calls.push("quiz"), []),
   propose: async () => (calls.push("dates"), []),
+  ask: async () => (calls.push("ask"), { change: "break", minutes: 10 }),
 });
 
 async function serve(ai: AiServices, origins: string[] = []) {

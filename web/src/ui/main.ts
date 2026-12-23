@@ -82,6 +82,7 @@ import {
   type DateSource,
   type ZonedTestDate,
 } from "../core/test-dates/index.ts";
+import { askAction, httpAsker, readAsk, type Ask, type AskBlock } from "../core/ask/index.ts";
 import {
   emptyState,
   readState,
@@ -94,7 +95,7 @@ import {
   type Topic,
 } from "../core/records/index.ts";
 import { SettableClock, realClock } from "../core/clock/index.ts";
-import { zone, iso, parts, localInstant, localValue, nextTime } from "./time.ts";
+import { clock, zone, iso, parts, localInstant, localValue, nextTime } from "./time.ts";
 import { title } from "./views/shared.ts";
 import { controlsView } from "./views/controls.ts";
 import { fitSchedule } from "./views/schedule.ts";
@@ -233,6 +234,7 @@ export class TalonApp extends LitElement {
     tonight: { state: true },
     busy: { state: true },
     adjusting: { state: true },
+    asking: { state: true },
     newClass: { state: true },
     extensionVisit: { state: true },
     extensionUndo: { state: true },
@@ -309,6 +311,8 @@ export class TalonApp extends LitElement {
   declare busy: string;
   /** The assignment whose slider is open on the time screen. */
   declare adjusting: string;
+  /** A change to the plan has been sent to the model and hasn't come back. */
+  declare asking: boolean;
   /** Adding work for a class that isn't in the list yet. */
   declare newClass: boolean;
   /** Homework already ticked or unticked tonight, so Talon doesn't tick it again. */
@@ -369,6 +373,7 @@ export class TalonApp extends LitElement {
     this.tonight = [];
     this.busy = "";
     this.adjusting = "";
+    this.asking = false;
     this.newClass = false;
     this.installing = "";
     this.extensionLinked = false;
@@ -1931,6 +1936,69 @@ export class TalonApp extends LitElement {
     } catch (e) {
       this.error = e instanceof Error ? e.message : "Could not update the plan.";
     }
+  }
+  get canAsk(): boolean {
+    return this.live && !!this.helper?.ai;
+  }
+  /** What's still ahead tonight, as the model sees it. */
+  private get askBlocks(): AskBlock[] {
+    return (this.runner?.flight.blocks ?? []).flatMap((b) => {
+      if ((b.state !== "planned" && b.state !== "running" && b.state !== "unconfirmed") || b.locked)
+        return [];
+      const work = this.state.assignments.find((a) => a.id === b.assignmentId);
+      return {
+        id: b.id,
+        title: title(b, this.state.assignments).slice(0, 300),
+        course: (work?.course ?? "").slice(0, 100),
+        state: b.state,
+        start: localValue(new Date(b.start)).slice(11),
+        minutes: Math.max(1, Math.round((Date.parse(b.end) - Date.parse(b.start)) / 60_000)),
+      };
+    });
+  }
+  async askTalon(form: HTMLFormElement) {
+    const input = form.elements.namedItem("ask") as HTMLInputElement;
+    const text = input.value.trim();
+    if (!text || this.asking || !this.runner) return;
+    this.asking = true;
+    this.error = "";
+    const flight = this.runner.flight.roundId;
+    const now = localValue(this.clock.now()).slice(11);
+    const ask = await httpAsker(
+      fetch.bind(globalThis),
+      "/ask",
+    )({
+      text,
+      now,
+      blocks: this.askBlocks,
+    });
+    this.asking = false;
+    // The Flight may have ended or moved on while the model was thinking.
+    if (this.runner?.flight.roundId !== flight) return;
+    const blocks = this.askBlocks;
+    const checked = readAsk(ask, blocks);
+    if (!checked) {
+      this.error =
+        ask === undefined
+          ? "Talon AI didn't answer. Try again, or use the buttons below."
+          : "Talon AI couldn't make that change. Ask for more time, a break or a new start time.";
+      return;
+    }
+    const at = this.clock.now();
+    this.doAction(askAction(checked, blocks, at, (time) => nextTime(time, at)));
+    if (this.error) return;
+    input.value = "";
+    input.blur();
+    if (!this.runner?.deferred.length) this.flash(this.changed(checked));
+  }
+  /** Says what the plan holds now, read back from the plan itself. */
+  private changed(ask: Ask): string {
+    if (ask.change === "break") return `Break started: ${ask.minutes} minutes.`;
+    const block = this.runner!.flight.blocks.find((b) => b.id === ask.blockId)!;
+    const name = title(block, this.state.assignments);
+    return ask.change === "more"
+      ? `${name} has ${ask.minutes} more minutes.`
+      : `${name} now starts at ${clock(block.start)}.`;
   }
   submitMinutes(e: SubmitEvent) {
     e.preventDefault();
