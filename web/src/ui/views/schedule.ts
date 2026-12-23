@@ -51,7 +51,9 @@ export function fitSchedule(root: ParentNode) {
 /** When a block runs. A finished one shows when it was worked on, so it can't overlap the next. */
 function hours(app: TalonApp, b: Block): { start: string; end: string } {
   const worked =
-    b.state === "done" ? app.runner?.intervals.filter((i) => i.blockId === b.id) : undefined;
+    app.live && b.state === "done"
+      ? app.runner?.intervals.filter((i) => i.blockId === b.id)
+      : undefined;
   return worked?.length ? { start: worked[0]!.start, end: worked.at(-1)!.end } : b;
 }
 
