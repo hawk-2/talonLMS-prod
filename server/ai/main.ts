@@ -13,7 +13,6 @@ const server = createGatewayServer(
       rater: createRater({
         apiKey,
         model: process.env.ESTIMATE_MODEL ?? DEFAULT_ESTIMATE_MODEL,
-        burst: 60,
       }),
       generate: createQuestionGenerator({
         apiKey,
