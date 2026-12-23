@@ -15,6 +15,7 @@ import {
   type AssignmentContent,
 } from "@hawk2/osprey";
 import { deviceLogin, forgetDevice } from "./device.ts";
+import { clearSchoolCookies } from "./school-cookies.ts";
 import type { SchoolHomework } from "../core/live/index.ts";
 import type { AccountStatus, HelperStatus } from "./live.ts";
 
@@ -23,6 +24,10 @@ const KEY = "talon-blackbaud";
 const AT_KEY = "talon-blackbaud-at";
 /** Blackbaud drops a login unused for 90 minutes, so an open Talon renews it well before. */
 const RENEW_AFTER = 40 * 60_000;
+/** The username from the last sign-in that worked. It never leaves this browser except to sign in. */
+const NAME_KEY = "talon-school-username";
+/** A sign-in that needs nobody takes a few seconds. One still going after this needs the student. */
+const QUIET_MS = 25_000;
 /** Blackbaud attempts run out after a while, and so does this wait. */
 const WAIT_MS = 10 * 60_000;
 
@@ -78,6 +83,22 @@ function forget() {
   }
 }
 
+function username(): string {
+  try {
+    return localStorage.getItem(NAME_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+function keepUsername(name: string) {
+  try {
+    if (name) localStorage.setItem(NAME_KEY, name);
+    else localStorage.removeItem(NAME_KEY);
+  } catch {
+    /* The student types it again next time. */
+  }
+}
+
 export const schoolSession = () => saved()?.blackbaud?.session;
 
 const request = (url: string, init: RequestInit = {}) => {
@@ -113,7 +134,14 @@ const current = (): HelperStatus => ({
   hosted: true,
   ai,
   accounts: [
-    { id: "blackbaud", name: "Blackbaud", ready: true, linked: Boolean(saved()), signIn },
+    {
+      id: "blackbaud",
+      name: "Blackbaud",
+      ready: true,
+      linked: Boolean(saved()),
+      username: username(),
+      signIn,
+    },
     {
       id: "google",
       name: "Google Classroom",
@@ -125,7 +153,7 @@ const current = (): HelperStatus => ({
 });
 
 /** Call this straight from the button press, or the browser blocks the new tab. */
-export async function link(username: string, manual = false): Promise<HelperStatus> {
+export async function link(name: string, manual = false): Promise<HelperStatus> {
   cancel?.();
   const mine = ++attemptNumber;
   const tab = manual ? null : openSignInPopup();
@@ -134,7 +162,9 @@ export async function link(username: string, manual = false): Promise<HelperStat
   signIn = { state: "waiting" };
   cancel = () => tab?.close();
   try {
-    const { url, attempt } = await startSignIn(request, "", "", username);
+    // Someone else's cookies must not sign this student in.
+    if (name !== username()) await clearSchoolCookies();
+    const { url, attempt } = await startSignIn(request, "", "", name);
     if (mine !== attemptNumber) return current();
     if (!tab) {
       signIn = { state: "waiting", url };
@@ -143,14 +173,14 @@ export async function link(username: string, manual = false): Promise<HelperStat
         cancel?.();
         signIn = { state: "failed", message: "Sign-in expired. Try again." };
       }, WAIT_MS);
-      manualAttempt = { mine, attempt };
+      manualAttempt = { mine, attempt, name };
       cancel = () => {
         clearTimeout(timer);
         manualAttempt = undefined;
       };
       return current();
     }
-    void finish(tab, mine, attempt);
+    void finish(tab, mine, attempt, name);
     tab.location.href = `/signin/#${new URLSearchParams({ url, attempt })}`;
   } catch (error) {
     if (mine === attemptNumber) {
@@ -161,7 +191,7 @@ export async function link(username: string, manual = false): Promise<HelperStat
   return current();
 }
 
-async function finish(tab: Window, mine: number, attempt: string) {
+async function finish(tab: Window, mine: number, attempt: string, name: string) {
   const callback = await new Promise<string | undefined>((resolve) => {
     const started = Date.now();
     const settle = (url?: string) => {
@@ -188,10 +218,10 @@ async function finish(tab: Window, mine: number, attempt: string) {
     signIn = { state: "failed", message: "The sign-in tab was closed before it finished." };
     return;
   }
-  await complete(mine, attempt, callback);
+  await complete(mine, attempt, callback, name);
 }
 
-let manualAttempt: { mine: number; attempt: string } | undefined;
+let manualAttempt: { mine: number; attempt: string; name: string } | undefined;
 
 export async function paste(callback: string) {
   if (!manualAttempt) throw new Error("Start sign-in again.");
@@ -201,13 +231,13 @@ export async function paste(callback: string) {
     !new URL(callback).searchParams.get("code")
   )
     throw new Error("Paste the full Blackbaud address from the error page.");
-  const { mine, attempt } = manualAttempt;
+  const { mine, attempt, name } = manualAttempt;
   cancel?.();
-  await complete(mine, attempt, callback);
+  await complete(mine, attempt, callback, name);
   return current();
 }
 
-async function complete(mine: number, attempt: string, callback: string) {
+async function complete(mine: number, attempt: string, callback: string, name: string) {
   signIn = { state: "finishing" };
   try {
     const blackbaud = await finishSignIn(request, "", "", attempt, callback);
@@ -215,17 +245,72 @@ async function complete(mine: number, attempt: string, callback: string) {
     // Whoever linked now may not be who used this device before.
     forgetDevice();
     save({ teamCode: "", blackbaud });
+    keepUsername(name);
     signIn = { state: "idle" };
   } catch (error) {
     if (mine === attemptNumber) signIn = { state: "failed", message: explain(error) };
   }
 }
 
-export async function unlink(): Promise<HelperStatus> {
+/** Stops a sign-in that's under way. Everything already on this device stays. */
+export function cancelLink(): HelperStatus {
   attemptNumber++;
   cancel?.();
   cancel = undefined;
   signIn = { state: "idle" };
+  return current();
+}
+
+/**
+ * Signs in again with the cookies the last sign-in left in this browser, in a frame nobody sees.
+ * Gives nothing when the school wants a person, such as for a password. Never throws.
+ */
+async function signInQuietly(): Promise<Account | undefined> {
+  const name = username();
+  if (!name || temporary || !available || ["waiting", "finishing"].includes(signIn.state))
+    return undefined;
+  const mine = attemptNumber;
+  const frame = document.createElement("iframe");
+  try {
+    const { url, attempt } = await startSignIn(request, "", "", name);
+    const callback = await new Promise<string | undefined>((resolve) => {
+      const settle = (address?: string) => {
+        clearTimeout(timer);
+        stop();
+        removeEventListener("message", onMessage);
+        resolve(address);
+      };
+      const onMessage = (event: MessageEvent) => {
+        if (event.source === frame.contentWindow && event.data?.type === "talon:needs-student")
+          settle();
+      };
+      const stop = waitForCallback(attempt, settle);
+      const timer = setTimeout(settle, QUIET_MS);
+      addEventListener("message", onMessage);
+      frame.inert = true;
+      frame.tabIndex = -1;
+      frame.setAttribute("aria-hidden", "true");
+      frame.style.cssText =
+        "position:fixed;top:0;left:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
+      frame.src = `/signin/#${new URLSearchParams({ url, attempt, quiet: "1" })}`;
+      document.body.append(frame);
+    });
+    // The student signed out or started a sign-in of their own meanwhile.
+    if (!callback || mine !== attemptNumber) return undefined;
+    const blackbaud = await finishSignIn(request, "", "", attempt, callback);
+    if (mine !== attemptNumber) return undefined;
+    const account = { teamCode: "", blackbaud };
+    save(account);
+    return account;
+  } catch {
+    return undefined;
+  } finally {
+    frame.remove();
+  }
+}
+
+export async function unlink(): Promise<HelperStatus> {
+  cancelLink();
   const device = deviceLogin();
   if (device)
     void fetch("/students/device", {
@@ -235,6 +320,8 @@ export async function unlink(): Promise<HelperStatus> {
     }).catch(() => {});
   forgetDevice();
   forget();
+  keepUsername("");
+  await clearSchoolCookies();
   return current();
 }
 
@@ -257,19 +344,28 @@ async function readNow(): Promise<SchoolHomework> {
   /** False once the student has signed out or linked again while this was running. */
   const still = () => saved()?.blackbaud?.renewal === latest.blackbaud?.renewal;
   try {
-    const snapshot = await loadSnapshot(
-      request,
-      "",
-      account,
-      (next) => {
-        if (!still()) return;
-        latest = next;
-        save(next);
-      },
-      undefined,
-      { onExpired: () => (expired = true) },
-    );
+    const load = () =>
+      loadSnapshot(
+        request,
+        "",
+        latest,
+        (next) => {
+          if (!still()) return;
+          latest = next;
+          save(next);
+        },
+        undefined,
+        { onExpired: () => (expired = true) },
+      );
+    const snapshot = await load();
     if (!expired) return snapshot;
+    const again = still() ? await signInQuietly() : undefined;
+    if (again) {
+      latest = again;
+      expired = false;
+      const second = await load();
+      if (!expired) return second;
+    }
     if (still()) forget();
     return failed("Your Blackbaud sign-in ran out. Link it again.");
   } catch (error) {
@@ -325,7 +421,15 @@ export async function withAccount<T>(ask: (account: Account) => Promise<T>): Pro
     if (latest.blackbaud.session !== account.blackbaud!.session) return latest;
     if (Date.now() - renewedAt < 60_000) throw new Error("Renewed a moment ago.");
     renewedAt = Date.now();
-    const blackbaud = await renewSignIn(request, "", "", latest.blackbaud.renewal);
+    let blackbaud;
+    try {
+      blackbaud = await renewSignIn(request, "", "", latest.blackbaud.renewal);
+    } catch (error) {
+      const again =
+        error instanceof AccountError && error.kind === "expired" && (await signInQuietly());
+      if (again) return again;
+      throw error;
+    }
     if (saved()?.blackbaud?.renewal !== latest.blackbaud.renewal) throw new Error("Signed out.");
     const next = { ...latest, blackbaud };
     save(next);

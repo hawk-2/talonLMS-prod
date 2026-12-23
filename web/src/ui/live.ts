@@ -12,6 +12,8 @@ export interface AccountStatus {
   /** False when this copy of Talon hasn't been set up for it. */
   ready: boolean;
   linked: boolean;
+  /** The school username that last worked in this browser. */
+  username?: string;
   signIn: { state: "idle" | "waiting" | "finishing" | "failed"; message?: string; url?: string };
 }
 /** What can be linked, from the helper on this computer or the hosted copy of Talon. */
@@ -129,6 +131,9 @@ export const signIn = (account: AccountId, username = "", manual = false) =>
   hosted
     ? hosted.link(username, manual)
     : change("/live/sign-in", { account, ...(username ? { username } : {}) });
+/** Stops a sign-in under way without signing out of anything. */
+export const cancelSignIn = async (account: AccountId): Promise<HelperStatus> =>
+  hosted ? hosted.cancelLink() : signOut(account);
 export const signOut = (account: AccountId) =>
   hosted ? hosted.unlink() : change("/live/sign-out", { account });
 

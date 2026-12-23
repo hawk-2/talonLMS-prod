@@ -89,7 +89,7 @@ export function pasteGuide(app: TalonApp, account: AccountStatus): TemplateResul
           type="button"
           class="link"
           aria-label="Cancel ${account.name} sign-in"
-          @click=${() => app.unlink(account.id)}
+          @click=${() => app.cancelLink(account.id)}
         >
           Cancel
         </button>

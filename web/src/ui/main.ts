@@ -110,6 +110,7 @@ import {
   pasteCallback,
   signIn,
   signOut,
+  cancelSignIn,
   type AccountId,
   type AccountStatus,
   type HelperStatus,
@@ -659,6 +660,10 @@ export class TalonApp extends LitElement {
       signIn(account, username, e.submitter?.getAttribute("value") === "manual"),
     );
     if (this.signingIn) this.watchSignIn();
+  }
+  async cancelLink(account: AccountId) {
+    await this.change(() => cancelSignIn(account));
+    if (!this.signingIn) clearTimeout(this.watching);
   }
   async unlink(account: AccountId) {
     await this.change(() => signOut(account));

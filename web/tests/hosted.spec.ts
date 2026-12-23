@@ -160,6 +160,111 @@ test.describe("on an iPhone", () => {
   });
 });
 
+/** Blackbaud drops the first login. Only a new sign-in, which gives s3, reads homework again. */
+async function dropped(page: Page, address: string) {
+  const finished = await gateway(page, CALLBACK);
+  await page.goto(HOME);
+  const opened = page.waitForEvent("popup");
+  await start(page);
+  await goOn(await opened);
+  await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toBeVisible();
+  const usernames: unknown[] = [];
+  const context = page.context();
+  await context.route("**/api/blackbaud/signin/renew", (r) =>
+    r.fulfill({ status: 401, json: { error: "The Blackbaud sign-in has expired." } }),
+  );
+  await context.route("**/api/blackbaud/signin/start", (r) => {
+    usernames.push(r.request().postDataJSON());
+    return r.fulfill({ json: { url: address, attempt: "a3" } });
+  });
+  await context.route("**/api/blackbaud/signin/finish", (r) =>
+    r.fulfill({ json: { session: "s3", renewal: "r3", instance: "school" } }),
+  );
+  await context.route("**/api/snapshot", (r) => {
+    if (r.request().headers()["x-talon-blackbaud-session"] === "s3")
+      return r.fulfill({ json: homework });
+    const sources = [{ id: "corvus", name: "Blackbaud", ok: false, reason: "permission" }];
+    return r.fulfill({ json: { ...homework, sources, assignments: [] } });
+  });
+  return { finished, usernames };
+}
+const login = (page: Page) => page.evaluate(() => localStorage.getItem("talon-blackbaud"));
+
+test("a login Blackbaud dropped is made again without the student", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+  const { usernames } = await dropped(page, CALLBACK);
+  let popups = 0;
+  page.on("popup", () => popups++);
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect.poll(() => login(page)).toContain("r3");
+  await expect(page.getByText(/Blackbaud read/)).toBeVisible();
+  expect(usernames).toEqual([{ username: "student" }]);
+  expect(popups).toBe(0);
+  await expect(page.locator("iframe")).toHaveCount(0);
+});
+
+test("when the school wants a password, the username is already filled in", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+  // Nothing answers here, as when the school's page waits for a person.
+  await dropped(page, "https://app.blackbaud.com/signin/");
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.locator("iframe")).toHaveCount(1);
+  await page.clock.runFor(30_000);
+  await expect.poll(() => login(page)).toBeNull();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await page.goto(HOME + "?mode=live");
+  if (!(await page.getByLabel("School username or email").isVisible()))
+    await page.getByRole("button", { name: /Link a school|Get new homework/ }).click();
+  await expect(page.getByLabel("School username or email")).toHaveValue("student");
+});
+
+test("cancelling a sign-in keeps this device's own login", async ({ page }) => {
+  await gateway(page, "https://app.blackbaud.com/signin/");
+  await page.addInitScript(() => localStorage.setItem("talon-device", "device-login"));
+  await page.goto(HOME);
+  await page.getByLabel("School username or email").fill("student");
+  const opened = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Link Blackbaud" }).click();
+  await opened;
+  await page.getByRole("button", { name: "Cancel Blackbaud sign-in" }).click();
+  await expect(page.getByRole("button", { name: "Link Blackbaud" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("talon-device"))).toBe("device-login");
+});
+
+test("signing out clears the school's cookies and the username", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+  await gateway(page, CALLBACK);
+  await page.goto(HOME);
+  const opened = page.waitForEvent("popup");
+  await start(page);
+  await goOn(await opened);
+  await expect(page.getByRole("checkbox", { name: /Acids reading/ })).toBeVisible();
+  const cookies = (put?: string) =>
+    page.evaluate(
+      (value) =>
+        new Promise<unknown>((done, fail) => {
+          const open = indexedDB.open("__scramjet_controller", 1);
+          open.onupgradeneeded = () => open.result.createObjectStore("state");
+          open.onerror = () => fail(open.error);
+          open.onsuccess = () => {
+            const store = open.result.transaction("state", "readwrite").objectStore("state");
+            if (value) store.put({ updatedAt: 1, cookies: value }, "cookies");
+            const got = store.get("cookies");
+            got.onsuccess = () => {
+              open.result.close();
+              done(got.result ?? null);
+            };
+          };
+        }),
+      put,
+    );
+  expect(await cookies("{}")).not.toBeNull();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Sign out of Blackbaud" }).click();
+  await expect.poll(() => cookies()).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("talon-school-username"))).toBeNull();
+});
+
 test("a closed sign-in tab says so", async ({ page }) => {
   await gateway(page, "https://app.blackbaud.com/signin/");
   await page.goto(HOME);

@@ -21,7 +21,7 @@ function account(app: TalonApp, a: AccountStatus): TemplateResult {
           ? html`<p role="status">
                 ${state === "waiting" ? SIGNING_IN[app.helper?.hosted ? "hosted" : a.id] : "Finishing sign-in. This takes a few seconds."}
               </p>
-              <button aria-label="Cancel ${a.name} sign-in" @click=${() => app.unlink(a.id)}>
+              <button aria-label="Cancel ${a.name} sign-in" @click=${() => app.cancelLink(a.id)}>
                 Cancel
               </button>`
           : !a.ready
@@ -36,6 +36,7 @@ function account(app: TalonApp, a: AccountStatus): TemplateResult {
                           >School username or email
                           <input
                             name="username"
+                            .value=${a.username ?? ""}
                             autocomplete="username"
                             autocapitalize="off"
                             spellcheck="false"

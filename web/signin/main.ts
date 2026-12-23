@@ -11,6 +11,15 @@ const page = document.querySelector<HTMLIFrameElement>("#page")!;
 const before = document.querySelector<HTMLElement>("#before")!;
 const say = (text: string) => (status.textContent = text);
 
+/** Talon opened this in a hidden frame to sign in again. Nobody is there to answer. */
+let quiet = false;
+/** Google's pages that wait for a person. */
+const asksPerson = ({ hostname, pathname }: URL) =>
+  hostname === "accounts.google.com" &&
+  /\/(identifier|challenge|accountchooser|selectaccount|rejected|consent)/i.test(pathname);
+const needsStudent = () =>
+  window.parent.postMessage({ type: "talon:needs-student" }, location.origin);
+
 /** Tells the student what to expect, and waits until they choose to go on. */
 async function explain() {
   // An iPad calls itself a Mac, but only the iPad has a touch screen.
@@ -61,6 +70,7 @@ async function open() {
   const target = blackbaudAddress(given.get("url"));
   const attempt = given.get("attempt") ?? "";
   // The address holds this attempt's details, so it doesn't stay in the tab's history.
+  quiet = given.get("quiet") === "1" && window.parent !== window;
   history.replaceState(null, "", location.pathname);
   if (!target || !attempt) return say("Go back to Talon and press Link Blackbaud again.");
   if (!("serviceWorker" in navigator))
@@ -68,7 +78,8 @@ async function open() {
 
   const { relay } = (await (await fetch("/signin/config.json")).json()) as { relay?: string };
   if (!relay) return say("Blackbaud can't be linked on this site yet.");
-  await explain();
+  if (quiet) page.hidden = false;
+  else await explain();
   await navigator.serviceWorker.register("/signin/sw.js", { scope: "/signin/" });
   const { active } = await navigator.serviceWorker.ready;
 
@@ -98,7 +109,8 @@ async function open() {
       props.response = ended("Signed in.");
       if (!finished) handOver(url, attempt);
       finished = true;
-    } else if (isGoogleBlock(url))
+    } else if (quiet && (asksPerson(parsed.url) || isGoogleBlock(url))) needsStudent();
+    else if (isGoogleBlock(url))
       say(
         "Google wouldn't sign in from this tab. Close it, then add your homework by hand in Talon.",
       );
@@ -107,4 +119,7 @@ async function open() {
   frame.go(target);
 }
 
-open().catch(() => say("The sign-in page didn't open. Close this tab and try again."));
+open().catch(() => {
+  say("The sign-in page didn't open. Close this tab and try again.");
+  if (quiet) needsStudent();
+});
