@@ -250,13 +250,30 @@ function numbersHold(plain: string, may: Allowed): boolean {
   return good && !/\b(?:half|twice|double|triple|dozen|an? (?:third|quarter))\b/i.test(rest);
 }
 
-/** Minutes in a sentence about one assignment have to be that assignment's, or a total. */
-function minutesFit(sentence: string, facts: ReportFacts, may: Allowed): Allowed {
+/** The assignments a sentence names. */
+function titlesIn(sentence: string, facts: ReportFacts): string[] {
   const named = [...new Set([...facts.work, ...facts.next].map((w) => w.title))]
     .toSorted((a, b) => b.length - a.length)
     .filter((title) => mentions(sentence, title).test(sentence));
   // A title inside a longer one that's also there isn't a second assignment.
-  const titles = named.filter((t) => !named.some((n) => n !== t && n.includes(t)));
+  return named.filter((t) => !named.some((n) => n !== t && n.includes(t)));
+}
+
+const TO_PLAN = /\b(?:to|on|as|within|matched|exactly) (?:the |its |your )?plan(?:ned)?\b/i;
+/** Work that ran over, wasn't finished or has no time can't be said to have gone to plan. */
+function falselyToPlan(sentence: string, facts: ReportFacts): boolean {
+  const plain = withoutNames(sentence, facts);
+  if (!TO_PLAN.test(plain) || /\bnot\b|n't\b/i.test(plain)) return false;
+  const titles = titlesIn(sentence, facts);
+  const about = facts.work.filter((w) => titles.includes(w.title));
+  return (
+    about.length > 0 && !about.some((w) => w.finished && w.worked !== null && w.worked <= w.planned)
+  );
+}
+
+/** Minutes in a sentence about one assignment have to be that assignment's, or a total. */
+function minutesFit(sentence: string, facts: ReportFacts, may: Allowed): Allowed {
+  const titles = titlesIn(sentence, facts);
   if (titles.length !== 1) return may;
   const all = totals(facts);
   return {
@@ -283,6 +300,8 @@ const DAY =
 function problem(text: string, facts: ReportFacts, may: Allowed): string | undefined {
   if (/[\n\r\t*_#`<>[\]{}|\\~!]|https?:|www\./i.test(text)) return "format";
   const plain = withoutNames(text, facts);
+  // A label copied from the data, such as onTask.
+  if (/\b[a-z]+[A-Z]\w*/.test(plain)) return "label";
   if (PRAISE.test(plain) || HEALTH.test(plain) || GUESS.test(plain)) return "wording";
   if (DAY.test(plain)) return "day";
   const due = new Set(facts.next.map((n) => weekday(n.due).toLowerCase()));
@@ -299,9 +318,11 @@ function problem(text: string, facts: ReportFacts, may: Allowed): string | undef
       if (said && `${rangeOf(said)}` !== `${rangeOf(hoursText(hours))}`) return "hours";
     }
   }
-  for (const sentence of text.split(/(?<=[.?])\s+(?=\p{Lu})/u))
+  for (const sentence of text.split(/(?<=[.?])\s+(?=\p{Lu})/u)) {
     if (!numbersHold(withoutNames(sentence, facts), minutesFit(sentence, facts, may)))
       return "numbers";
+    if (falselyToPlan(sentence, facts)) return "plan";
+  }
   return undefined;
 }
 

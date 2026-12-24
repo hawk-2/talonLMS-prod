@@ -129,6 +129,23 @@ test("the wrong shape, long text, formatting and unwanted claims are refused", (
   expect(step("Spend 35 minutes on it tomorrow.")).toBe("day");
 });
 
+test("work that ran over or isn't finished didn't go to plan", () => {
+  for (const worked of [
+    "Chapter 12 reading went to plan.",
+    "Setting essay stayed on plan.",
+    "Chapter 12 reading ran over, so Setting essay was the only work that stayed on plan.",
+  ])
+    expect([worked, refused({ worked })]).toEqual([worked, "plan"]);
+  expect(refused({ worked: "Chapter 12 reading didn't go to plan." })).toBeNull();
+  const [reading, essay] = facts.work;
+  const onTime = { ...facts, work: [{ ...reading!, worked: 30 }, essay!] };
+  expect(refused({ worked: "Chapter 12 reading went to plan." }, onTime)).not.toBe("plan");
+});
+
+test("names of fields in the data are refused", () => {
+  expect(step("Work from 7 to 9 PM, where onTask is 94%.")).toBe("label");
+});
+
 test("a dash becomes a comma, or a range between numbers", () => {
   const checked = checkWritten(
     { ...good, worked: "You finished 1 of 2 \u2014 in 7\u20139 PM." },
