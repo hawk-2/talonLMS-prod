@@ -53,6 +53,13 @@ test("rejects malformed visits and copies only recognized fields", () => {
   });
 });
 
+test("reads page titles, and leaves out anything that isn't one", () => {
+  const titles = { source: "talon-extension", type: "titles", id: "visit-1", titles: ["a", 1, ""] };
+  expect(read(titles)).toEqual({ type: "titles", id: "visit-1", titles: ["a"] });
+  expect(read({ ...titles, titles: "a" })).toBeNull();
+  expect(read({ ...titles, id: "" })).toBeNull();
+});
+
 test("checks the Flight, block bounds, and the app clock, with room for rounding", () => {
   const runner = flight();
   expect(visitStatus(visit, runner, now)).toBe("offer");

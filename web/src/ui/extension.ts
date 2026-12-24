@@ -8,7 +8,9 @@ export interface ExtensionVisit {
 }
 
 type ExtensionMessage =
-  { type: "hello"; version: string } | { type: "visit"; visit: ExtensionVisit };
+  | { type: "hello"; version: string }
+  | { type: "visit"; visit: ExtensionVisit }
+  | { type: "titles"; id: string; titles: string[] };
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -31,6 +33,8 @@ export function extensionMessage(
   )
     return null;
   if (data.type === "hello" && token(data.version)) return { type: "hello", version: data.version };
+  if (data.type === "titles" && token(data.id) && Array.isArray(data.titles))
+    return { type: "titles", id: data.id, titles: data.titles.filter(token) };
   if (data.type !== "visit" || !record(data.visit)) return null;
   const { id, blockId, start, minutes } = data.visit;
   if (
@@ -69,7 +73,8 @@ export function visitStatus(visit: ExtensionVisit, runner: FlightState | null, n
 
 type PageMessage =
   | { type: "block"; block: { id: string; title: string; end: number } | null }
-  | { type: "visit-seen"; id: string };
+  | { type: "visit-seen"; id: string }
+  | { type: "visit-titles"; id: string };
 
 export function postToExtension(message: PageMessage) {
   window.postMessage({ source: "talon-page", ...message }, location.origin);

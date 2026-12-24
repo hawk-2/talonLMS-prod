@@ -220,6 +220,31 @@ describe("Flight", () => {
     expect(minutesWorked(resumed, "a")).toBe(10);
     expect(resumed.flight.blocks[1]!.start).toBe(at(40));
   });
+  test("time spent on other work counts for that work, and no block moves", () => {
+    const initial = createFlightState(
+      flight([block("a", 0, 40), block("b", 40, 60)]),
+      [],
+      [],
+      [],
+      clock(0),
+    );
+    const before = act(initial, { type: "tick" }, clock(12)).state;
+    const credit = { type: "credit", from: "a", to: "b", start: at(5), minutes: 10 } as const;
+    const { state, changes } = act(before, credit, clock(20));
+    expect([minutesWorked(state, "a"), minutesWorked(state, "b")]).toEqual([10, 10]);
+    expect(changes).toContainEqual({ kind: "credited", blockId: "b", minutes: 10, detail: "a" });
+    expect(state.flight.blocks.map((b) => [b.start, b.end])).toEqual([
+      [at(0), at(40)],
+      [at(40), at(60)],
+    ]);
+    // The same visit can't be counted twice.
+    const again = act(state, credit, clock(20)).state;
+    expect(minutesWorked(again, "b")).toBe(10);
+    // Readjusting afterwards gives the first block its minutes back.
+    const longer = act(state, { type: "more", blockId: "a", minutes: 10 }, clock(20)).state;
+    expect(longer.flight.blocks[0]!.end).toBe(at(50));
+    expect(longer.flight.blocks[1]!.start).toBe(at(50));
+  });
   test("extensions continue after fixed events and locked blocks", () => {
     const state = createFlightState(
       flight([block("a", 0, 20), block("b", 20, 40), block("lock", 60, 80, true)]),

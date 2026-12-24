@@ -26,6 +26,8 @@ function enqueue(handle = () => {}, unfocused = false) {
         now,
         block: state.block,
         listed,
+        // Before a page has loaded, its title is only its address.
+        title: tab?.status === "complete" ? tab.title : undefined,
       });
       // Nobody will answer about a visit from an earlier evening.
       state.timing.visits = state.timing.visits.filter((visit) => now - visit.start < KEEP_MS);
@@ -45,7 +47,7 @@ async function send(tabId, message) {
 }
 
 async function deliver(state, tab) {
-  for (const visit of state.timing.visits) {
+  for (const { titles: _kept, ...visit } of state.timing.visits) {
     if (await send(tab.id, { type: "visit", visit })) {
       await chrome.notifications.clear(PREFIX + visit.id);
     } else if (tab.status === "complete" && !state.notified.includes(visit.id)) {
@@ -106,12 +108,18 @@ chrome.runtime.onMessage.addListener((message, sender) => {
       state.notified = state.notified.filter((id) => id !== message.id);
       await chrome.notifications.clear(PREFIX + message.id);
     });
+  } else if (message.type === "visit-titles" && token(message.id)) {
+    // Only sent once the student says the visit was for homework.
+    enqueue(async (state) => {
+      const visit = state.timing?.visits.find((entry) => entry.id === message.id);
+      if (visit) await send(tabId, { type: "titles", id: visit.id, titles: visit.titles ?? [] });
+    });
   }
 });
 
 chrome.tabs.onActivated.addListener(() => enqueue());
 chrome.tabs.onUpdated.addListener((_id, change, tab) => {
-  if (tab.active && (change.status || change.url)) enqueue();
+  if (tab.active && (change.status || change.url || change.title)) enqueue();
 });
 chrome.windows.onFocusChanged.addListener((id) =>
   enqueue(undefined, id === chrome.windows.WINDOW_ID_NONE),

@@ -61,6 +61,8 @@ export interface WorkInterval {
   blockId: string;
   start: string;
   end: string;
+  /** Spent on this work while another block ran. */
+  credited?: true;
 }
 export interface FlightBreak {
   id: string;
@@ -252,6 +254,7 @@ export type Action =
   | { type: "adjust"; blockId: string; start: string; minutes: number }
   | { type: "go-back"; blockId: string; minutes: number }
   | { type: "break"; id: string; start: string; minutes: number; kind: "planned" | "unplanned" }
+  | { type: "credit"; from: string; to: string; start: string; minutes: number }
   | { type: "planned-break-count"; count: number }
   | { type: "remove-review"; blockId: string }
   | { type: "resize-review"; blockId: string; minutes: number };
@@ -422,6 +425,32 @@ export function act(input: FlightState, action: Action, clock: Clock): Result {
         throw new Error("Block has not started");
       block.state = "done";
       changes.push({ kind: "done", blockId: block.id });
+      break;
+    }
+    case "credit": {
+      positive(action.minutes);
+      find(action.from);
+      find(action.to);
+      const start = time(action.start),
+        end = start + action.minutes * minute;
+      let moved = 0;
+      state.intervals = state.intervals.flatMap((i) => {
+        const from = Math.max(start, time(i.start)),
+          to = Math.min(end, time(i.end));
+        if (i.blockId !== action.from || to <= from) return [i];
+        moved += (to - from) / minute;
+        return [
+          ...(time(i.start) < from ? [{ ...i, end: iso(from) }] : []),
+          { blockId: action.to, start: iso(from), end: iso(to), credited: true as const },
+          ...(time(i.end) > to ? [{ ...i, start: iso(to) }] : []),
+        ];
+      });
+      changes.push({
+        kind: "credited",
+        blockId: action.to,
+        minutes: moved,
+        detail: action.from,
+      });
       break;
     }
     case "planned-break-count":

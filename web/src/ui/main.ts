@@ -155,6 +155,7 @@ import { goalView } from "./views/goal.ts";
 import { estimatesView } from "./views/estimate.ts";
 import { planningView, problemText } from "./views/planning.ts";
 import { flightView } from "./views/flight.ts";
+import { HomeworkVisit } from "./homework-visit.ts";
 import { extensionView } from "./views/extension.ts";
 import { getExtensionView } from "./views/get-extension.ts";
 import { askToRecord } from "./views/choices.ts";
@@ -370,6 +371,7 @@ export class TalonApp extends LitElement {
     breakAssignments: Record<string, string>;
   } | null;
   private lastBlock = "";
+  readonly homeworkVisit = new HomeworkVisit(this);
   private seenVisits = new Set<string>();
   constructor() {
     super();
@@ -632,7 +634,7 @@ export class TalonApp extends LitElement {
     scrollTo(0, 0);
   }
   /** Shows a message that needs no answer, then takes it away. */
-  private flash(text: string) {
+  flash(text: string) {
     this.message = text;
     setTimeout(() => {
       if (this.message === text) this.message = "";
@@ -1222,6 +1224,7 @@ export class TalonApp extends LitElement {
       this.extensionLinked = true;
       return this.publishExtensionBlock(true);
     }
+    if (message.type === "titles") return this.homeworkVisit.received(message.id, message.titles);
     const visit = { ...message.visit, start: message.visit.start + this.clockOffset() };
     if (this.hasSeenVisit(visit.id)) return this.markVisitSeen(visit.id);
     if (this.screen !== "flight") return;
@@ -1240,13 +1243,8 @@ export class TalonApp extends LitElement {
     const status = visitStatus(visit, runner, this.clock.now().getTime());
     if (status === "overlap") return this.dismissExtensionVisit();
     if (status !== "offer") return;
-    const previous = {
-      runner,
-      flights: this.state.flights,
-      breakAssignments: this.breakAssignments,
-    };
     const assignment = runner.flight.blocks.find((b) => b.id === visit.blockId)?.assignmentId;
-    this.doAction(
+    const readjusted = this.readjust(
       {
         type: "break",
         id: `extension-${visit.id}`,
@@ -1256,10 +1254,18 @@ export class TalonApp extends LitElement {
       },
       assignment,
     );
-    if (this.runner === runner) return;
+    if (readjusted) this.markVisitSeen(visit.id);
+  }
+  /** Changes the plan and offers Undo. False if the plan couldn't change. */
+  readjust(action: Action, breakAssignment?: string): boolean {
+    const { runner, breakAssignments } = this;
+    if (!runner) return false;
+    const previous = { runner, flights: this.state.flights, breakAssignments };
+    this.doAction(action, breakAssignment);
+    if (this.runner === runner) return false;
     this.extensionUndo = previous;
-    this.markVisitSeen(visit.id);
     if (this.message === "Plan updated.") this.message = "";
+    return true;
   }
   undoExtensionVisit() {
     const previous = this.extensionUndo;
