@@ -6,6 +6,7 @@ import { burnoutRisks, REST_MINUTES, type BurnoutRisk } from "../../core/burnout
 import { estimateView } from "../../core/estimates/index.ts";
 import { NO_INSTRUCTIONS } from "../../core/live/index.ts";
 import { clock, parts } from "../time.ts";
+import { calendarOffer } from "./calendar-link.ts";
 import type { BlockDetail, CalendarOverlap, TalonCalendar } from "../calendar/index.ts";
 
 const warnIcon = svg`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3.5 22 20H2z"></path><path d="M12 10v4.5M12 17.2v.1"></path></svg>`;
@@ -188,6 +189,7 @@ export function planningView(app: TalonApp): TemplateResult {
       !(p.kind === "underplanned" && waiting.has(p.assignmentId)),
   );
   return html`<section class="planning">
+    ${calendarOffer(app)}
     <talon-calendar
       .opening=${app.opening()}
       .stopTime=${app.draft.stopTime}
