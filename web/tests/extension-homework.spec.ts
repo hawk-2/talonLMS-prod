@@ -315,12 +315,17 @@ test("the extension hands over page titles only when it's asked", async () => {
     );
     const guide = await opened;
     await expect(guide.getByRole("heading", { name: "Set up Talon" })).toBeVisible();
-    await guide.evaluate(async (titles) => {
-      const { storage } = (globalThis as unknown as { chrome: any }).chrome;
-      const visit = { id: "v1", blockId: "b1", start: Date.now() - 180_000, minutes: 3, titles };
-      const timing = { active: null, visits: [visit], lastSeen: null };
-      await storage.local.set({ tracking: { block: null, talon: null, timing, notified: [] } });
-    }, pages);
+    // The extension saves its own state while it starts, which can replace this visit.
+    const keepVisit = () =>
+      guide.evaluate(async (titles) => {
+        const { storage } = (globalThis as unknown as { chrome: any }).chrome;
+        const saved = (await storage.local.get("tracking")).tracking;
+        if (saved?.timing?.visits.length) return true;
+        const visit = { id: "v1", blockId: "b1", start: Date.now() - 180_000, minutes: 3, titles };
+        const timing = { active: null, visits: [visit], lastSeen: null };
+        await storage.local.set({ tracking: { block: null, talon: null, timing, notified: [] } });
+        return false;
+      }, pages);
 
     const talon = await browser.newPage();
     await talon.goto(HOME);
@@ -329,7 +334,12 @@ test("the extension hands over page titles only when it's asked", async () => {
         (type) => (globalThis as any).eval("got").filter((m: { type: string }) => m.type === type),
         type,
       );
-    await expect.poll(async () => (await got("visit")).length).toBeGreaterThan(0);
+    await expect
+      .poll(async () => {
+        if (!(await keepVisit())) await talon.reload();
+        return (await got("visit")).length;
+      })
+      .toBeGreaterThan(0);
     expect((await got("visit"))[0].visit).not.toHaveProperty("titles");
     expect(await got("titles")).toEqual([]);
     await talon.evaluate(() =>
