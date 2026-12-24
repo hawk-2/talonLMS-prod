@@ -31,7 +31,7 @@ export function quizOfferView(app: TalonApp): TemplateResult | typeof nothing {
       ${work.map(({ work: a, source }) => html`<li><b>${a.title}</b><span>${from(source)}</span></li>`)}
     </ul>
     <p class="install-note" role="status">
-      ${app.busy || app.quizProblem || `Up to ${most} questions. It can raise or lower your rating.`}
+      ${app.busy || app.quizProblem || `Up to ${most} questions. It can raise your rating by up to 15% and never lowers it.`}
     </p>
     <button class="primary" ?disabled=${!!app.busy} @click=${app.quiz}>Take the quiz</button>
     <button class="link" ?disabled=${!!app.busy} @click=${app.notNow}>Not now</button>

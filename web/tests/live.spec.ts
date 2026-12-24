@@ -184,6 +184,11 @@ for (const width of [390, 1280]) {
           .first(),
       ).toBeVisible();
       await expect(page.getByText("Avery")).toHaveCount(0);
+      // The report Talon AI wrote came through the helper's own checks.
+      const written = page.getByRole("region", { name: "Written report" });
+      await expect(written).toContainText("Written by Talon AI");
+      await expect(written).toContainText("You finished Acids reading.");
+      await fits(page, width);
 
       // The second night: the first night's estimates must not block the plan.
       await page.clock.fastForward("24:00:00");

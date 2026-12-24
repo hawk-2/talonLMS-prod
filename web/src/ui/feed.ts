@@ -11,6 +11,7 @@ import {
   type LinkedCalendar,
 } from "../core/calendar-feed/links.ts";
 import type { FixedEvent } from "../core/records/index.ts";
+import { openRelay } from "./relay.ts";
 
 export const CALENDAR_KEY = "talon-calendar";
 const AHEAD_MS = 36 * 3_600_000;
@@ -41,36 +42,17 @@ export function openCalendars(current: FixedEvent[]): Calendars {
 export const forgetCalendar = (key: string) => save(withoutCalendar(savedCalendars(), key));
 export const leaveOut = (id: string) => save(withoutEvent(savedCalendars(), id));
 
-let starting: Promise<void> = Promise.resolve();
 /**
  * Google and Apple don't let a web page read these links. On the website the request goes through
- * the same relay as the sign-in, encrypted here, so the relay never sees the link or the events.
+ * the relay, encrypted here, so the relay never sees the link or the events.
  */
 async function throughRelay(url: string): Promise<string> {
-  const config = await fetch("/signin/config.json", { signal: AbortSignal.timeout(5000) });
-  const { relay } = (await config.json()) as { relay?: string };
-  if (!relay) throw new Error("This copy of Talon can't read calendars yet.");
-  const { default: Epoxy } = await import("@mercuryworkshop/epoxy-transport");
-  const transport = new Epoxy({ wisp: relay });
-  // Two first starts at once would each load the engine and break the other's, so they queue.
-  const start = starting.then(() => transport.init());
-  starting = start.catch(() => {});
-  await start;
-  return readFeed(url, async (address, signal) => {
-    const late = new Promise<never>((_, reject) =>
-      signal.addEventListener("abort", () => reject(new Error("Too slow")), { once: true }),
-    );
-    const reply = await Promise.race([
-      transport.request(new URL(address), "GET", null, [["accept", "text/calendar"]], signal),
-      late,
-    ]);
-    const headers = new Headers(reply.headers as [string, string][]);
-    return {
-      status: reply.status,
-      headers,
-      body: reply.body as ReadableStream<Uint8Array> | null,
-    } as Response;
-  });
+  const send = await openRelay("This copy of Talon can't read calendars yet.");
+  return readFeed(
+    url,
+    async (address, signal) =>
+      (await send(address, [["accept", "text/calendar"]], signal)) as Response,
+  );
 }
 async function throughHelper(url: string): Promise<string> {
   const reply = await fetch("/live/calendar", {

@@ -78,6 +78,17 @@ export interface Flight {
   confirmedPlan?: ConfirmedPlan;
   /** From the report. Kept so Flock still has it once the report is put away. */
   rating?: number;
+  /** What Talon AI wrote about it, kept so it's only asked once. */
+  written?: WrittenReport;
+}
+export interface WrittenReport {
+  /** Names the facts it was written from. It's out of date once they change. */
+  facts: string;
+  /** How many times it has been written for this Flight. */
+  times: number;
+  summary: string;
+  worked: string;
+  today: string[];
 }
 /** Classes the student finds hard. Both parts may be empty. */
 export interface Goal {
@@ -228,6 +239,13 @@ const breakCheck = object({
   plannedMinutes: minutes,
   actualEnd: optional(date),
 });
+const written = object({
+  facts: str,
+  times: (v) => Number.isInteger(v) && (v as number) >= 1,
+  summary: str,
+  worked: str,
+  today: (v) => Array.isArray(v) && v.length > 0 && v.every(str),
+});
 const question = object({
   id: str,
   topic: str,
@@ -282,6 +300,7 @@ const checks: Record<Exclude<keyof State, "goal">, Check> = {
     confirmedAt: optional(date),
     confirmedPlan: optional(object({ blocks: array(block), breaks: array(breakCheck) })),
     rating: optional((v) => typeof v === "number" && Number.isFinite(v)),
+    written: optional(written),
   }),
   fixedEvents: object({ id: str, title: str, start: date, end: date }),
   sources: object({
@@ -371,6 +390,7 @@ export function readState(input: unknown): State {
                 flight[field] = (flight[field] as unknown[]).filter(
                   field === "blocks" ? block : breakCheck,
                 );
+            if (!written(flight.written)) delete flight.written;
             const plan = flight.confirmedPlan;
             if (typeof plan === "object" && plan !== null && !Array.isArray(plan)) {
               const copy = { ...(plan as Record<string, unknown>) };

@@ -3,6 +3,7 @@ import { createGatewayServer } from "@hawk2/rook";
 import { createAsker } from "../ask/ask.ts";
 import { createRater, DEFAULT_ESTIMATE_MODEL } from "../estimates/rate.ts";
 import { createQuestionGenerator, DEFAULT_QUIZ_MODEL } from "../quiz/generate.ts";
+import { createReportWriter } from "../report/report.ts";
 import { createProposer } from "../test-dates/propose.ts";
 import { aiHandler } from "./service.ts";
 
@@ -21,6 +22,7 @@ const server = createGatewayServer(
       }),
       propose: createProposer({ apiKey, model: process.env.TEST_DATE_MODEL }),
       ask: createAsker({ apiKey, model: process.env.ASK_MODEL }),
+      report: createReportWriter({ apiKey, model: process.env.REPORT_MODEL }),
     },
     (process.env.AI_ORIGINS ?? "").split(",").filter(Boolean),
   ),

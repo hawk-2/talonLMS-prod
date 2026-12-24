@@ -16,16 +16,25 @@ export function night(at: number): string {
   return `${p.year}-${p.month}-${p.day}`;
 }
 
+/** The Flight running tonight, or the last one finished tonight. */
+export function tonightFlight(
+  flights: readonly Flight[],
+  running: Flight | undefined,
+  now: number,
+): Flight | undefined {
+  const today = night(now);
+  const tonight = (f?: Flight) => !!f?.confirmedAt && night(Date.parse(f.confirmedAt)) === today;
+  return tonight(running) ? running : flights.findLast(tonight);
+}
+
 export function tonightEntry(
   flights: readonly Flight[],
   running: Flight | undefined,
   now: number,
 ): TonightEntry {
-  const today = night(now);
-  const tonight = (f?: Flight) => !!f?.confirmedAt && night(Date.parse(f.confirmedAt)) === today;
-  const flying = tonight(running);
-  const flight = flying ? running : flights.findLast(tonight);
+  const flight = tonightFlight(flights, running, now);
   if (!flight) return { done: 0, planned: 0 };
+  const flying = flight === running;
   // A moved block carries on as a new one, so it isn't counted twice.
   const blocks = flight.blocks.filter((b) => b.state !== "moved");
   const done = blocks.filter((b) => b.state === "done").length;

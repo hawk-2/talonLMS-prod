@@ -113,6 +113,14 @@ const server = await startLiveServer({
   ai: {
     rater: async () => null,
     propose: async () => [],
+    report: async ({ work }) => ({
+      summary: `You planned ${work.reduce((n, w) => n + w.planned, 0)} minutes.`,
+      worked: `You finished ${work[0]!.title}.`,
+      today: [
+        `Leave ${work[0]!.worked} minutes for work like ${work[0]!.title}.`,
+        `Compare that with the ${work[0]!.planned} minutes you planned.`,
+      ],
+    }),
     generate: async ({ source }) => [
       {
         id: "q1",

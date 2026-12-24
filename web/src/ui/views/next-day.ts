@@ -6,6 +6,7 @@ import { SAMPLE_GROUP } from "../../sample/group.ts";
 import { NIGHT_COLORS, courseColor, courseOrder } from "../calendar/index.ts";
 import { parts } from "../time.ts";
 import { habitsView } from "./habits.ts";
+import { writtenReport } from "./written-report.ts";
 import { lead, scene, skyline, starRow, type Work } from "./sections.ts";
 
 /** A test date has no time of day, so it's read as noon to stay on its own day. */
@@ -175,8 +176,7 @@ export function nextDayView(app: TalonApp): TemplateResult {
           ${
             report
               ? html`<h4>Planned and worked</h4>
-                  ${skyline(work(app, report))}
-                  <p class="advice">${report.worked} ${report.tryTonight}</p>`
+                  ${skyline(work(app, report))} ${writtenReport(app, report, newDay(app))}`
               : nothing
           }
         </div>

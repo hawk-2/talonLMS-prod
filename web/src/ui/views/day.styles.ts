@@ -21,6 +21,9 @@ export const dayStyles = css`
     gap: 10px;
     margin: 16px 0 8px;
   }
+  .burnout-title {
+    margin: 0;
+  }
   .overlap-card {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -34,7 +37,7 @@ export const dayStyles = css`
   .overlap-icon {
     display: flex;
   }
-  .overlap-body h3 {
+  .overlap-body :is(h3, h4) {
     margin: 0;
     font: 700 calc(var(--heading-size) * 0.85) / 1.3 var(--font-body);
     color: var(--ink);

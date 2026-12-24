@@ -8,9 +8,12 @@ const PORT = 4197 + Number(process.env.TEST_PARALLEL_INDEX ?? 0);
 const SERVICE = `http://127.0.0.1:${PORT}`;
 let service: ChildProcess;
 let open: BrowserContext[] = [];
+/** How many times any device asked Talon AI for a report. */
+let reportsAsked = 0;
 test.describe.configure({ mode: "parallel" });
 
 test.beforeEach(async () => {
+  reportsAsked = 0;
   service = spawn("bun", ["web/tests/students-fixture.ts"], {
     cwd: path.resolve(import.meta.dirname, "../.."),
     env: { ...process.env, PORT: String(PORT) },
@@ -78,6 +81,22 @@ async function answers(context: BrowserContext) {
             explanation: "The acid is the proton donor.",
           },
         ],
+      },
+    });
+  });
+  await context.route("**/report", (r) => {
+    reportsAsked++;
+    const { work } = r.request().postDataJSON() as {
+      work: { title: string; planned: number; worked: number }[];
+    };
+    const { title, planned, worked } = work[0]!;
+    return r.fulfill({
+      json: {
+        report: {
+          summary: `You planned ${planned} minutes and worked ${worked}.`,
+          worked: `You finished ${title}.`,
+          today: [`Leave ${worked} minutes for work like it.`, `You planned ${planned} minutes.`],
+        },
       },
     });
   });
@@ -365,12 +384,43 @@ test("a block finished with the mouse on a computer ends on the phone too", asyn
   await expect(phone.page.getByRole("dialog", { name: "Which plan" })).toHaveCount(0);
 });
 
+test("a report Talon AI wrote on one device shows on another without asking again", async ({
+  browser,
+}) => {
+  const phone = await device(browser, "alice.phone", undefined, true, PHONE);
+  const { page } = phone;
+  await box(page, "Acids reading").check();
+  await page.getByRole("button", { name: "Plan 1 assignment" }).click();
+  const block = page.getByRole("button", { name: /Acids reading.*unplaced/ });
+  await expect(block).toBeEnabled();
+  await block.press("Enter");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Confirm Flight" }).click();
+  await phone.context.clock.fastForward("02:00:00");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "End Flight" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  const report = (on: Page) => on.getByRole("region", { name: "Written report" });
+  await expect(report(page)).toContainText("Written by Talon AI");
+  await phone.context.clock.runFor(5000);
+  await expect.poll(() => saved(page)).toMatchObject({ dirty: false });
+  expect(reportsAsked).toBe(1);
+
+  const laptop = await device(browser, "alice.laptop", undefined, false, LAPTOP);
+  await expect(report(laptop.page)).toContainText("You finished Acids reading.");
+  await laptop.context.clock.runFor(6000);
+  await laptop.page.waitForTimeout(300);
+  expect(reportsAsked).toBe(1);
+});
+
 test("the sample Flock is labeled and fits a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto(`${HOME}?mode=demo&scene=block-ending`);
   await page.getByRole("button", { name: "Flock" }).click();
   await expect(page.getByText("Sample data")).toBeVisible();
   await expect(page.getByRole("heading", { name: "4 flying, 2 landed" })).toBeVisible();
+  await expect(page.getByText("Matched tonight: mostly problem sets")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   if (process.env.S)
     for (const [w, h] of [
@@ -381,6 +431,70 @@ test("the sample Flock is labeled and fits a small phone", async ({ page }) => {
       await page.waitForTimeout(900);
       await page.screenshot({ path: `${process.env.S}/f-${w}.png`, fullPage: true });
     }
+});
+
+test("the Flock tab says what a flock has in common, or that few students are on", async ({
+  browser,
+}) => {
+  const { page } = await device(browser, "alice.phone");
+  /** Another student, straight to the service. */
+  const other = (who: string, work: object) =>
+    fetch(`${SERVICE}/students/flock`, {
+      method: "PUT",
+      headers: { "x-talon-blackbaud-session": `${who}.phone` },
+      body: JSON.stringify({
+        name: `Bird ${who}`,
+        shown: true,
+        state: "flying",
+        done: 1,
+        planned: 2,
+        work,
+      }),
+    });
+  const reopen = async () => {
+    await page.getByRole("button", { name: "Back to my Flight" }).click();
+    await page.getByRole("button", { name: "Flock" }).click();
+  };
+  await page.getByRole("button", { name: "Flock" }).click();
+  await expect(page.getByText("Talon uses the kinds of work in your Flight")).toBeVisible();
+  await page.getByLabel("Your Flock name").fill("Quiet Heron");
+  await page.getByRole("button", { name: "Join", exact: true }).click();
+  await expect(page.getByText("Talon picks your flock when your Flight starts.")).toBeVisible();
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await box(page, "Bases worksheet").check();
+  await page.getByRole("button", { name: "Plan 1 assignment" }).click();
+  const block = page.getByRole("button", { name: /Bases worksheet.*unplaced/ });
+  await expect(block).toBeEnabled();
+  await block.press("Enter");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Confirm Flight" }).click();
+  const placed = async () => (await (await fetch(`${SERVICE}/test/placement`)).json())[0];
+  await expect.poll(placed).toMatchObject({ student: "alice" });
+  // Nothing about the homework itself was sent.
+  const mine = JSON.parse((await placed()).work) as { difficulty: number };
+  expect(mine).toEqual({ mix: { "problem set": 1 }, difficulty: expect.any(Number) });
+
+  await other("bob", { mix: { writing: 1 }, difficulty: mine.difficulty });
+  await page.getByRole("button", { name: "Flock" }).click();
+  await expect(
+    page.getByText("Only a few students are on tonight, so you're all in one flock."),
+  ).toBeVisible();
+  await expect(page.getByText("Matched tonight")).toHaveCount(0);
+
+  for (const who of ["cat", "dan", "eve"]) await other(who, mine);
+  await other("fay", { mix: { project: 1 }, difficulty: 10 });
+  await reopen();
+  await expect(
+    page.getByText(
+      "Matched tonight: mostly problem sets, about as hard as yours. 1 more is flying tonight.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "5 flying" })).toBeVisible();
+  await expect(page.getByText("Bird fay")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  if (process.env.S)
+    await page.screenshot({ path: `${process.env.S}/f-matched.png`, fullPage: true });
 });
 
 /** Blackbaud ends the login and refuses to renew it. */
@@ -618,7 +732,11 @@ test("a whole evening moves between a phone and a laptop", async ({ browser }) =
   await pass(2000);
   await look(a, "report");
   await expect.poll(() => saved(a)).toMatchObject({ dirty: false });
-  await pass(35_000);
+  // All at once, the 20 seconds a request may take would run out before the service could answer.
+  for (let i = 0; i < 7; i++) {
+    await pass(5000);
+    await b.waitForTimeout(100);
+  }
   await expect(b.getByRole("heading", { name: "Next-day report" })).toBeVisible();
   await expect(b.getByRole("dialog", { name: "Want a quick quiz?" })).toHaveCount(0);
   await look(b, "report");

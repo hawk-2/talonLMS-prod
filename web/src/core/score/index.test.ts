@@ -320,17 +320,24 @@ describe("assignment score (6)", () => {
 });
 
 describe("quiz multiplier (9)", () => {
-  test("is max(0.85, 0.775 + 0.375 Q) from three counted questions", () => {
+  test("is max(1, 0.775 + 0.375 Q) from three counted questions", () => {
     const m = (correct: number, counted: number) => quizMultiplier({ correct, counted });
     expect(m(5, 5)).toBeCloseTo(1.15); // Q 1
     expect(m(4, 5)).toBeCloseTo(1.075); // Q 0.8
     expect(m(3, 5)).toBeCloseTo(1.0); // Q 0.6
-    expect(m(2, 5)).toBeCloseTo(0.925); // Q 0.4
-    expect(m(1, 5)).toBeCloseTo(0.85); // 0.775 + 0.075 = 0.85
-    expect(m(0, 5)).toBe(0.85); // 0.775, held to the 0.85 floor
-    expect(m(1, 3)).toBeCloseTo(0.9); // 0.775 + 0.125
+    expect(m(2, 5)).toBe(1); // Q 0.4 would give 0.925
+    expect(m(0, 5)).toBe(1);
+    expect(m(1, 3)).toBe(1);
     expect(m(3, 3)).toBeCloseTo(1.15);
     expect(m(8, 8)).toBeCloseTo(1.15);
+  });
+  test("never lowers a score, and never adds more than 15%", () => {
+    for (let counted = 0; counted <= 30; counted++)
+      for (let correct = 0; correct <= counted; correct++) {
+        const m = quizMultiplier({ correct, counted });
+        expect(m).toBeGreaterThanOrEqual(1);
+        expect(m).toBeLessThanOrEqual(1.15 + 1e-9);
+      }
   });
   test("is 1.0 with fewer than 3 counted questions or no quiz", () => {
     expect(quizMultiplier({ correct: 2, counted: 2 })).toBe(1);
@@ -407,8 +414,8 @@ describe("quiz results and which assignments they multiply", () => {
   test("a quiz with no course resolver cannot change a score", () => {
     expect(scoreFlight(chemWork(), { attempt: five }).rating).toBe(1250);
   });
-  test("a poor quiz scores below skipping it, as the spec is written", () => {
-    // Two right of five: Q 0.4, M_quiz 0.925. Skipping gives exactly 1.0.
+  test("a poor quiz scores the same as skipping it", () => {
+    // Two right of five: Q 0.4, held to 1.0. Skipping gives 1.0 too.
     const poor = attemptOf(five.questions, [0, 0, 1, 1, 1]);
     const taken = scoreFlight(chemWork(), { attempt: poor, courseOfQuestion: courseOf }).rating!;
     const skipped = scoreFlight(chemWork(), {
@@ -418,7 +425,7 @@ describe("quiz results and which assignments they multiply", () => {
       }),
       courseOfQuestion: courseOf,
     }).rating!;
-    expect(taken).toBeCloseTo(1250 * 0.925, 6);
+    expect(taken).toBe(1250);
     expect(skipped).toBe(1250);
   });
   test("a skipped, unfinished or empty attempt is unavailable", () => {
@@ -486,14 +493,16 @@ describe("quiz results and which assignments they multiply", () => {
       // One removed: 3 of 4, Q 0.75, M_quiz 0.775 + 0.28125 = 1.05625.
       expect(multiplier(dispute(threeOfFive, "4"))).toBeCloseTo(1.05625);
     });
-    test("disputing a right answer lowers Q", () => {
-      // Remove one correct: 2 of 4, Q 0.5, M_quiz 0.9625.
-      expect(multiplier(dispute(threeOfFive, "1"))).toBeCloseTo(0.9625);
+    test("disputing a right answer lowers Q but not below 1.0", () => {
+      // Four of five is 1.075. Without one of the right ones it's 3 of 4, 1.05625.
+      const four = attemptOf(five.questions, [0, 0, 0, 0, 1]);
+      expect(multiplier(four)).toBeCloseTo(1.075);
+      expect(multiplier(dispute(four, "1"))).toBeCloseTo(1.05625);
+      expect(multiplier(dispute(threeOfFive, "1"))).toBe(1);
     });
     test("disputing down to two counted questions makes the quiz unavailable", () => {
-      // Two right of five is 0.925. Removing the three wrong ones leaves 2 counted questions.
+      // Two right of two would be 1.15 if so short a quiz counted.
       const poor = attemptOf(five.questions, [1, 1, 1, 0, 0]);
-      expect(multiplier(poor)).toBeCloseTo(0.925);
       expect(multiplier(dispute(poor, "1", "2", "3"))).toBe(1);
     });
   });

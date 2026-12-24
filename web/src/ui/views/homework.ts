@@ -4,6 +4,7 @@ import { calendarLinkView } from "./calendar-link.ts";
 import type { Assignment } from "../../core/records/index.ts";
 import { EXTERNAL, openWork } from "../../core/live/index.ts";
 import { format, localValue } from "../time.ts";
+import { list } from "./shared.ts";
 
 const DAY = 86_400_000;
 /** The last choice in the class list, which asks for a name. */
@@ -11,24 +12,39 @@ const NEW = "+";
 
 function school(app: TalonApp): TemplateResult | typeof nothing {
   if (!app.helperChecked) return nothing;
-  if (app.account.lapsed)
-    return html`<div class="school-line">
-      <p role="status">Blackbaud signed you out. Your plan still saves.</p>
-      <button @click=${app.openConnect}>Get new homework</button>
-    </div>`;
-  const names = app.linkedAccounts.map((a) => a.name).join(" and ");
+  const again = [
+    ...(app.account.lapsed
+      ? [["Blackbaud signed you out. Your plan still saves.", "Get new homework"]]
+      : []),
+    ...(app.helper?.accounts ?? [])
+      .filter((a) => a.stopped)
+      .map((a) => [
+        `${a.name} needs linking again. Homework it already sent stays.`,
+        `Link ${a.name} again`,
+      ]),
+  ].map(
+    ([text, button]) =>
+      html`<div class="school-line">
+        <p role="status">${text}</p>
+        <button @click=${app.openConnect}>${button}</button>
+      </div>`,
+  );
+  const names = list(app.linkedAccounts.map((a) => a.name));
   if (!names)
-    return html`<div class="school-line">
-      <p>No school linked.</p>
-      <button @click=${app.openConnect}>Link a school</button>
-    </div>`;
+    return again.length
+      ? html`${again}`
+      : html`<div class="school-line">
+          <p>No school linked.</p>
+          <button @click=${app.openConnect}>Link a school</button>
+        </div>`;
   return html`<div class="school-line">
-    <p role="status">
-      ${app.syncing ? `Reading ${names}…` : app.syncedAt ? `${names} read ${format(app.syncedAt)}` : `${names} linked`}
-      ${app.undated ? html`<br />${app.undated} without a due date ${app.undated === 1 ? "isn't" : "aren't"} listed. Add ${app.undated === 1 ? "it" : "them"} below if you need ${app.undated === 1 ? "it" : "them"}.` : nothing}
-    </p>
-    <button ?disabled=${app.syncing} @click=${() => app.sync()}>Refresh</button>
-  </div>`;
+      <p role="status">
+        ${app.syncing ? `Reading ${names}…` : app.syncedAt ? `${names} read ${format(app.syncedAt)}` : `${names} linked`}
+        ${app.undated ? html`<br />${app.undated} without a due date ${app.undated === 1 ? "isn't" : "aren't"} listed. Add ${app.undated === 1 ? "it" : "them"} below if you need ${app.undated === 1 ? "it" : "them"}.` : nothing}
+      </p>
+      <button ?disabled=${app.syncing} @click=${() => app.sync()}>Refresh</button>
+    </div>
+    ${again}`;
 }
 
 const row = (app: TalonApp, a: Assignment, now: number) => {

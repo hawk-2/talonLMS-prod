@@ -11,6 +11,7 @@ import { workDetailsStyles } from "./views/work-details.styles.ts";
 import type { Source } from "../core/records/index.ts";
 import { quizOfferView } from "./views/quiz-offer.ts";
 import { flockView, otherPlanView } from "./views/flock.ts";
+import { WrittenReports } from "./written-report.ts";
 import { StudentAccount, type Flock, type OtherPlan } from "./account.ts";
 import { dayStyles } from "./views/day.styles.ts";
 import { homeworkStyles } from "./views/homework.styles.ts";
@@ -101,6 +102,7 @@ import { controlsView } from "./views/controls.ts";
 import { fitSchedule } from "./views/schedule.ts";
 import { band, bottomNav, cardFor, isNight } from "./views/shell.ts";
 import {
+  accountOf,
   askDates,
   askQuestions,
   helperStatus,
@@ -230,6 +232,7 @@ export class TalonApp extends LitElement {
     helperChecked: { state: true },
     panel: { state: true },
     linking: { state: true },
+    linkingCanvas: { state: true },
     syncing: { state: true },
     tonight: { state: true },
     busy: { state: true },
@@ -259,6 +262,7 @@ export class TalonApp extends LitElement {
     readingPage: { state: true },
   };
   readonly account = new StudentAccount(this);
+  readonly written = new WrittenReports(this);
   /** Null until it has loaded. */
   declare flock: Flock | null;
   /** Why the page couldn't load. */
@@ -304,6 +308,8 @@ export class TalonApp extends LitElement {
   declare panel: "" | "connect" | "settings" | "topics" | "flock" | "report";
   /** A sign-in or sign-out request is on its way to the helper. */
   declare linking: boolean;
+  /** The steps for linking Canvas are open in place of the list of accounts. */
+  declare linkingCanvas: boolean;
   declare syncing: boolean;
   /** Live only: the assignments picked for tonight, in the order they were picked. */
   declare tonight: string[];
@@ -396,6 +402,7 @@ export class TalonApp extends LitElement {
     this.extensionUndo = null;
     this.panel = "";
     this.linking = false;
+    this.linkingCanvas = false;
     const { mode, begun } = openMode(location.href, storage(), storage("sessionStorage"));
     this.mode = mode;
     this.unveiling = false;
@@ -565,6 +572,7 @@ export class TalonApp extends LitElement {
     await this.checkHelper();
     void this.rateWork();
     this.helperChecked = true;
+    void this.written.start();
     if (this.signingIn) this.watchSignIn();
     if (!this.linkedAccounts.length) {
       void this.account.start();
@@ -632,6 +640,7 @@ export class TalonApp extends LitElement {
   }
   openConnect() {
     this.error = "";
+    this.linkingCanvas = false;
     this.panel = "connect";
     scrollTo(0, 0);
   }
@@ -661,10 +670,15 @@ export class TalonApp extends LitElement {
   }
   async link(e: SubmitEvent, account: AccountId) {
     e.preventDefault();
-    const username = String(new FormData(e.target as HTMLFormElement).get("username") ?? "").trim();
-    await this.change(() =>
-      signIn(account, username, e.submitter?.getAttribute("value") === "manual"),
-    );
+    const data = new FormData(e.target as HTMLFormElement);
+    const field = (name: string) => String(data.get(name) ?? "").trim();
+    const form = {
+      username: field("username"),
+      manual: e.submitter?.getAttribute("value") === "manual",
+      address: field("address"),
+      token: field("token"),
+    };
+    await this.change(() => signIn(account, form));
     if (this.signingIn) this.watchSignIn();
   }
   async cancelLink(account: AccountId) {
@@ -735,12 +749,12 @@ export class TalonApp extends LitElement {
       const failed = school.sources.filter((s) => !s.ok);
       if (failed.length) {
         this.unread = true;
-        this.error = failed
-          .map((s) => s.message ?? `${s.name} couldn't be read. Try Refresh.`)
-          .join(" ");
+        const told = (list: typeof failed) =>
+          list.map((s) => s.message ?? `${s.name} couldn't be read. Try Refresh.`).join(" ");
+        this.error = told(failed);
         await this.checkHelper();
         // The homework page says so itself, with a button to link again.
-        if (this.account.lapsed) this.error = "";
+        this.error = told(failed.filter((s) => !this.needsLinking(accountOf(s.id)?.id)));
       }
       this.save();
       if (complete) this.account.homeworkRead();
@@ -754,6 +768,11 @@ export class TalonApp extends LitElement {
       this.syncing = false;
     }
   }
+  /** An account that was linked and stopped working, which the homework page has a line for. */
+  private needsLinking = (id?: AccountId) =>
+    id === "blackbaud"
+      ? this.account.lapsed
+      : !!this.helper?.accounts.some((a) => a.id === id && a.stopped);
   /** Reads again when the student comes back, since they may have marked work done at school. */
   refreshIfOld() {
     if (!this.live || this.runner || this.signingIn || !this.linkedAccounts.length) return;
@@ -1671,11 +1690,10 @@ export class TalonApp extends LitElement {
       this.practice = { ...this.practice, index: this.practice.index + 1, answer: null };
   }
   private lacksPage = (a: Assignment) =>
-    this.live &&
-    a.id.startsWith("corvus:") &&
-    filesWaiting(a) &&
-    this.linkedAccounts.some((x) => x.id === "blackbaud") &&
-    !this.detailed.has(a.id);
+    this.live && filesWaiting(a) && this.hasPages(accountOf(a.id)?.id) && !this.detailed.has(a.id);
+  /** The helper on this computer only reads pages from Blackbaud. */
+  private hasPages = (id?: AccountId) =>
+    (id === "blackbaud" || !!this.helper?.hosted) && this.linkedAccounts.some((x) => x.id === id);
   /** Works out Talon's number for any of tonight's work that doesn't have one, a few at a time. */
   async rateWork() {
     if (this.screen !== (this.live ? "planning" : "estimate")) return;
@@ -2132,7 +2150,8 @@ export class TalonApp extends LitElement {
     if (this.live && !this.openBlocks.length) return this.nextDay();
     this.save();
   }
-  async loadReport() {
+  /** `opened` is true when the student just asked for it here. */
+  async loadReport(opened = false) {
     const flight =
       this.completedRunner ??
       (this.state.flights[0]
@@ -2160,7 +2179,10 @@ export class TalonApp extends LitElement {
         if (block?.assignmentId) breakAssignments[pause.id] = block.assignmentId;
       }
       this.report = await makeReport({ state: this.state, flight, breakAssignments });
-      if (flight === this.completedRunner) this.keepRating(flight.flight, this.report);
+      if (flight === this.completedRunner) {
+        this.keepRating(flight.flight, this.report);
+        this.written.show({ report: this.report, flight, breakAssignments }, opened);
+      }
     } catch {
       this.report = null;
     }
@@ -2192,7 +2214,7 @@ export class TalonApp extends LitElement {
   nextDay() {
     if (this.live) {
       this.screen = "next-day";
-      void this.loadReport();
+      void this.loadReport(true);
       this.save();
       scrollTo(0, 0);
       return;

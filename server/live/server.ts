@@ -18,7 +18,9 @@ import { estimateRoute } from "../estimates/server.ts";
 import type { Rater } from "../estimates/rating.ts";
 import { quizRoute } from "../quiz/server.ts";
 import type { Asker } from "../../web/src/core/ask/index.ts";
+import type { ReportAsker } from "../../web/src/core/written-report/index.ts";
 import { askRoute } from "../ask/server.ts";
+import { reportRoute } from "../report/server.ts";
 import { testDatesRoute } from "../test-dates/server.ts";
 import type { GenerateQuestions } from "../../web/src/core/learning/index.ts";
 import type { Proposer } from "../../web/src/core/test-dates/index.ts";
@@ -82,7 +84,13 @@ export interface LiveOptions {
   classroom?: Classroom;
   fetchFn?: (input: string, init?: RequestInit) => Promise<Response>;
   /** Absent without a model key. The app then uses its fixed estimates and offers no quiz. */
-  ai?: { rater: Rater; generate: GenerateQuestions; propose: Proposer; ask?: Asker };
+  ai?: {
+    rater: Rater;
+    generate: GenerateQuestions;
+    propose: Proposer;
+    ask?: Asker;
+    report?: ReportAsker;
+  };
   webRoot: string;
   signInTimeoutMs?: number;
 }
@@ -394,6 +402,7 @@ export function liveRoutes(options: LiveOptions): Route[] {
           quizRoute(options.ai.generate),
           testDatesRoute(options.ai.propose),
           askRoute(options.ai.ask ?? (async () => null)),
+          reportRoute(options.ai.report ?? (async () => null)),
         ]
       : []),
   ] as Route[];

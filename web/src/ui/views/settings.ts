@@ -1,16 +1,48 @@
 import { html, nothing, type TemplateResult } from "lit";
+import type { AccountId } from "../live.ts";
 import type { TalonApp } from "../main.ts";
 import { choiceLogView } from "./choices.ts";
 import { canInstall, installed } from "../install.ts";
 import { bugReportUrl } from "../report.ts";
 import { extensionSettings } from "./get-extension.ts";
 import { flockSettings, hawkPicker } from "./flock.ts";
+import { list } from "./shared.ts";
 
-const list = (names: string[]) => names.join(" and ");
+const row = (app: TalonApp, id: AccountId, name: string, state: unknown, from = name) =>
+  html`<li class="account account-row">
+    <div>
+      <h3>${name}</h3>
+      <p class="account-state">${state}</p>
+    </div>
+    <button
+      aria-label="Sign out of ${from}"
+      ?disabled=${app.linking}
+      @click=${() => app.unlink(id)}
+    >
+      Sign out
+    </button>
+  </li>`;
 
 /** The only place to sign out, and the only way to mock data once a school is linked. */
 export function settingsView(app: TalonApp): TemplateResult {
   const linked = app.linkedAccounts;
+  const rows = [
+    ...linked.map((a) => row(app, a.id, a.name, html`<b>Linked</b>`)),
+    ...(app.account.lapsed
+      ? [
+          row(
+            app,
+            "blackbaud",
+            "Blackbaud",
+            "Signed out by Blackbaud. Your plan still saves.",
+            "Talon",
+          ),
+        ]
+      : []),
+    ...(app.helper?.accounts ?? [])
+      .filter((a) => a.stopped)
+      .map((a) => row(app, a.id, a.name, a.stopped)),
+  ];
   return html`<section class="settings">
     <a
       class="report-bug"
@@ -29,46 +61,13 @@ export function settingsView(app: TalonApp): TemplateResult {
       app.live
         ? html`<h2>School accounts</h2>
             ${
-              linked.length
+              rows.length
                 ? html`<ul class="accounts">
-                    ${linked.map(
-                      (a) =>
-                        html`<li class="account account-row">
-                          <div>
-                            <h3>${a.name}</h3>
-                            <p class="account-state"><b>Linked</b></p>
-                          </div>
-                          <button
-                            aria-label="Sign out of ${a.name}"
-                            ?disabled=${app.linking}
-                            @click=${() => app.unlink(a.id)}
-                          >
-                            Sign out
-                          </button>
-                        </li>`,
-                    )}
+                    ${rows}
                   </ul>`
-                : app.account.lapsed
-                  ? html`<ul class="accounts">
-                      <li class="account account-row">
-                        <div>
-                          <h3>Blackbaud</h3>
-                          <p class="account-state">
-                            Signed out by Blackbaud. Your plan still saves.
-                          </p>
-                        </div>
-                        <button
-                          aria-label="Sign out of Talon"
-                          ?disabled=${app.linking}
-                          @click=${() => app.unlink("blackbaud")}
-                        >
-                          Sign out
-                        </button>
-                      </li>
-                    </ul>`
-                  : html`<p class="note">
-                      ${app.helperChecked ? "No school is linked." : "Checking your accounts…"}
-                    </p>`
+                : html`<p class="note">
+                    ${app.helperChecked ? "No school is linked." : "Checking your accounts…"}
+                  </p>`
             }
             ${
               app.helper?.accounts.some((a) => a.ready && !a.linked) || !linked.length

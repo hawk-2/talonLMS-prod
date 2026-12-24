@@ -7,6 +7,7 @@ import {
   type Reply,
   type RequestContext,
 } from "@hawk2/rook";
+import { isWorkProfile } from "../../web/src/core/flock/index.ts";
 import { pushAddress } from "./alerts.ts";
 import type { FlockEntry, LogRow, Store } from "./store.ts";
 
@@ -73,7 +74,8 @@ function flockEntry(v: unknown): FlockEntry | string {
     !count(e.planned, 100) ||
     (e.state !== undefined && e.state !== "flying" && e.state !== "landed") ||
     (e.rating !== undefined && !count(e.rating, 10_000)) ||
-    (e.look !== undefined && !(typeof e.look === "string" && /^[a-z]{3,12}$/.test(e.look)))
+    (e.look !== undefined && !(typeof e.look === "string" && /^[a-z]{3,12}$/.test(e.look))) ||
+    (e.work !== undefined && !isWorkProfile(e.work))
   )
     return "Talon sent something Flock couldn't read.";
   return {
@@ -84,6 +86,7 @@ function flockEntry(v: unknown): FlockEntry | string {
     planned: e.planned,
     rating: e.rating as number | undefined,
     look: e.look as string | undefined,
+    work: e.work,
   };
 }
 

@@ -21,6 +21,8 @@ export interface AssignmentReport {
   title: string;
   plannedMinutes: NumberWithSources;
   actualMinutes: NumberWithSources;
+  /** What each part of the rating multiplied this work's score by. Finished work only. */
+  parts?: { focus: number; pace: number; quiz: number };
 }
 export interface Report {
   flightId: string;
@@ -160,6 +162,10 @@ export async function makeReport(input: {
     courseOfQuestion,
     settings: input.settings ?? DEFAULT_SCORE_SETTINGS,
   });
+  for (const { assignmentId, focus, pace, quiz } of score.assignments) {
+    const item = assignments.find((a) => a.assignmentId === assignmentId);
+    if (item) item.parts = { focus, pace, quiz };
+  }
   const traced = (value: number | null | undefined): NumberWithSources | null =>
     value == null ? null : { value, sources: [...new Set(ratingSources)] };
   const holding: Report["holding"] = [],

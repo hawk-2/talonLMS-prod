@@ -1,7 +1,10 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createGatewayServer } from "@hawk2/rook";
+import { mkdtempSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pushAddress, sendDue } from "./alerts.ts";
 import { schoolIdentity, studentsHandler } from "./service.ts";
 import { createStore, nightOf } from "./store.ts";
@@ -388,4 +391,214 @@ test("the school is asked once, and only a scrambled id comes back", async () =>
   expect(await identify("session-3")).toBeNull();
   answer.status = 503;
   expect(identify("session-4")).rejects.toThrow();
+});
+
+describe("flocks by homework", () => {
+  const math = { mix: { "problem set": 1 }, difficulty: 5 };
+  const essay = { mix: { writing: 1 }, difficulty: 5 };
+  const fly = (who: string, work?: unknown, more = {}) =>
+    call(who, "PUT", "flock", { ...flying, name: `Bird ${who}`, work, ...more });
+  const look = async (who = "") => (await call(who, "GET", "flock")).body;
+  const names = async (who = "") =>
+    (await look(who)).birds.map((b: any) => b.name.replace("Bird ", "")).sort();
+  /** Two groups of three. The fourth to arrive starts the second flock. */
+  const twoGroups = async () => {
+    for (const who of ["a", "b", "c"]) await fly(who, math);
+    for (const who of ["x", "y", "z"]) await fly(who, essay);
+  };
+
+  test("each student sees their own flock, what it shares, and how many fly elsewhere", async () => {
+    await twoGroups();
+    expect(await names("a")).toEqual(["a", "b", "c"]);
+    expect(await names("z")).toEqual(["x", "y", "z"]);
+    expect(await look("a")).toMatchObject({
+      group: "matched",
+      common: { kind: "problem set", asHard: true },
+      others: 3,
+    });
+    // Someone who only looks sees everyone.
+    expect(await names()).toHaveLength(6);
+    expect((await look()).group).toBeUndefined();
+  });
+  test("nobody's mix or difficulty is in the reply, and two birds aren't described", async () => {
+    await fly("a", { mix: { "lab report": 0.63, reading: 0.37 }, difficulty: 7.3 });
+    await fly("b", { mix: { "lab report": 0.63, reading: 0.37 }, difficulty: 7.3 });
+    const two = await look("a");
+    expect(two.group).toBe("few");
+    expect(Object.keys(two).sort()).toEqual(["birds", "group", "you"]);
+    await fly("c", { mix: { "lab report": 1 }, difficulty: 7.3 });
+    const three = await look("a");
+    expect(three.common).toEqual({ kind: "lab report", asHard: true });
+    expect(JSON.stringify(three)).not.toMatch(/0\.63|0\.37|7\.3|student-|mix|difficulty/);
+    for (const bird of three.birds)
+      expect(Object.keys(bird).sort()).toEqual(["height", "name", "state", "you"]);
+  });
+  test("a few different students share a flock, and are told why", async () => {
+    await fly("a", math);
+    expect((await look("a")).group).toBe("alone");
+    await fly("b", essay);
+    await fly("c", { ...math, difficulty: 10 });
+    expect(await names("b")).toEqual(["a", "b", "c"]);
+    expect(await look("b")).toMatchObject({ group: "few" });
+    expect((await look("b")).common).toBeUndefined();
+  });
+  test("the first bird of a new flock sees everyone until someone joins", async () => {
+    for (const who of ["a", "b", "c"]) await fly(who, math);
+    await fly("x", essay);
+    expect(await names("x")).toEqual(["a", "b", "c", "x"]);
+    expect((await look("x")).group).toBe("alone");
+    expect(await look("a")).toMatchObject({ others: 1 });
+    await fly("y", essay);
+    expect(await names("x")).toEqual(["x", "y"]);
+    expect((await look("x")).group).toBe("small");
+  });
+  test("a flock lasts all night, whatever changes, and the next night starts over", async () => {
+    await twoGroups();
+    await fly("a", essay, { done: 3 });
+    await fly("a", math, { state: "landed", done: 4 });
+    const { state: _, ...idle } = { ...flying, name: "Bird a", done: 0, planned: 0 };
+    await call("a", "PUT", "flock", idle);
+    expect(await names("a")).toEqual(["a", "b", "c"]);
+    now += 24 * 3_600_000;
+    await fly("a", essay);
+    await fly("x", essay);
+    expect(await names("a")).toEqual(["a", "x"]);
+    expect(db.query("SELECT DISTINCT night FROM placement").all()).toEqual([
+      { night: "2026-12-23" },
+    ]);
+  });
+  test("hidden students aren't placed, listed or counted", async () => {
+    await twoGroups();
+    await fly("b", math, { shown: false });
+    await fly("h", math, { shown: false });
+    expect(await names("a")).toEqual(["a", "c"]);
+    expect((await look("x")).others).toBe(2);
+    expect(await look("h")).not.toHaveProperty("group");
+    expect(db.query("SELECT 1 FROM placement WHERE student = 'student-h'").get()).toBeNull();
+    // Showing up again goes back to the same flock.
+    await fly("b", math);
+    expect(await names("a")).toEqual(["a", "b", "c"]);
+  });
+  test("before a Flight, a student sees everyone", async () => {
+    await twoGroups();
+    const { state: _, ...idle } = { ...flying, name: "Bird r", done: 0, planned: 0 };
+    await call("r", "PUT", "flock", idle);
+    expect(await names("r")).toHaveLength(7);
+    expect((await look("r")).group).toBe("waiting");
+    // They're getting ready in everyone's list.
+    expect(await names("a")).toEqual(["a", "b", "c", "r"]);
+  });
+  test("an older Talon sends no homework, and is matched from its saved plan", async () => {
+    await twoGroups();
+    const old = await fly("o");
+    expect(old.status).toBe(200);
+    expect(old.body.you).toEqual({ name: "Bird o", shown: true });
+    expect(old.body.birds).toHaveLength(7);
+    expect(old.body.group).toBe("unmatched");
+    const save = (blocks: unknown) =>
+      call("o", "PUT", "plan", {
+        base: 0,
+        owner: "student-o",
+        data: {
+          state: {
+            assignments: [{ id: "1", type: "essay", title: "Private title" }],
+            estimates: [{ assignmentId: "1", complexity: 5, volume: 5 }],
+          },
+          runner: { flight: { confirmedAt: "2026-12-22T20:00:00-05:00", blocks } },
+        },
+      });
+    const block = {
+      kind: "homework",
+      assignmentId: "1",
+      state: "planned",
+      start: "2026-12-22T20:00:00-05:00",
+      end: "2026-12-22T21:00:00-05:00",
+    };
+    expect((await save([block])).status).toBe(200);
+    expect(await names("o")).toEqual(["o", "x", "y", "z"]);
+    const kept = db.query("SELECT work FROM placement WHERE student = 'student-o'").get();
+    expect(kept).toEqual({ work: JSON.stringify(essay) });
+  });
+  test("a saved plan that makes no sense places nobody and still saves", async () => {
+    await fly("a");
+    const data = {
+      state: { assignments: 4, estimates: [null] },
+      runner: { flight: { confirmedAt: "2026-12-22T20:00:00-05:00", blocks: [{}, 3] } },
+    };
+    const saved = await call("a", "PUT", "plan", { base: 0, owner: "student-a", data });
+    expect(saved.status).toBe(200);
+    expect((await look("a")).group).toBe("unmatched");
+  });
+  test("anything but a plain profile is refused", async () => {
+    for (const work of [
+      null,
+      "math",
+      [],
+      {},
+      { mix: {}, difficulty: 5 },
+      { mix: [1], difficulty: 5 },
+      { mix: { homework: 1 }, difficulty: 5 },
+      { mix: { __proto__: null, constructor: 1 }, difficulty: 5 },
+      { mix: { reading: 2 }, difficulty: 5 },
+      { mix: { reading: 1.5, writing: -0.5 }, difficulty: 5 },
+      { mix: { reading: 0.4 }, difficulty: 5 },
+      { mix: { reading: "1" }, difficulty: 5 },
+      { mix: { reading: 1 }, difficulty: 0 },
+      { mix: { reading: 1 }, difficulty: 11 },
+      { mix: { reading: 1 } },
+      { ...math, title: "Acids reading" },
+    ])
+      expect((await fly("a", work)).status).toBe(400);
+    expect((await fly("a", math)).status).toBe(200);
+  });
+  test("arriving at the same moment, everyone still fits the limit", async () => {
+    await Promise.all(Array.from({ length: 20 }, (_, i) => fly(`s${i}`, math)));
+    const sizes = db.query("SELECT count(*) AS n FROM placement GROUP BY flock ORDER BY flock");
+    expect(sizes.all()).toEqual([{ n: 8 }, { n: 8 }, { n: 4 }]);
+  });
+});
+
+test("a database from before flocks opens with its students, and two services share it", () => {
+  const folder = mkdtempSync(join(tmpdir(), "talon-flock-"));
+  const file = join(folder, "students.db");
+  try {
+    const before = new Database(file);
+    before.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE plan (
+        student TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL, saved INTEGER NOT NULL
+      );
+      CREATE TABLE flock (
+        student TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, shown INTEGER NOT NULL,
+        state TEXT, done INTEGER NOT NULL, planned INTEGER NOT NULL, rating INTEGER,
+        night TEXT NOT NULL, landed INTEGER, saved INTEGER NOT NULL, look TEXT
+      );
+      INSERT INTO plan VALUES ('a', 3, '{"state":{}}', ${now});
+      INSERT INTO flock VALUES ('a', 'Zed', 1, 'flying', 1, 4, NULL, '2026-12-22', NULL, ${now}, 'rose');
+      INSERT INTO flock VALUES ('b', 'Abe', 0, NULL, 0, 0, NULL, '2026-12-20', NULL, ${now}, NULL);
+    `);
+    before.close();
+    const one = createStore(new Database(file), () => now);
+    const two = createStore(new Database(file), () => now);
+    expect(one.readPlan("a")?.revision).toBe(3);
+    expect(one.readFlock("a")).toEqual({
+      you: { name: "Zed", shown: true, look: "rose" },
+      birds: [{ name: "Zed", state: "flying", height: 0.25, look: "rose", you: true }],
+      group: "unmatched",
+    });
+    expect(two.readFlock("b").you).toEqual({ name: "Abe", shown: false });
+    const work = { mix: { reading: 1 }, difficulty: 3 };
+    const entry = { shown: true, state: "flying", done: 1, planned: 4, work } as const;
+    one.setFlock("a", { ...entry, name: "Zed" });
+    two.setFlock("b", { ...entry, name: "Abe" });
+    expect(one.readFlock("a").birds.map((b) => b.name)).toEqual(["Abe", "Zed"]);
+    // The service from before can still write here if this one is rolled back.
+    const back = new Database(file);
+    back
+      .query("INSERT OR REPLACE INTO flock VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+      .run(...["a", "Zed", 1, "flying", 2, 4, null, "2026-12-22", null, now, null]);
+    expect(one.readFlock("a").birds).toHaveLength(2);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

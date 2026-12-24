@@ -2,6 +2,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import { UNREAD, cutShort, sizeOf } from "../../core/files/index.ts";
 import { NO_INSTRUCTIONS } from "../../core/live/index.ts";
 import type { Assignment, AttachedFile } from "../../core/records/index.ts";
+import { accountOf } from "../live.ts";
 import type { TalonApp } from "../main.ts";
 import { format } from "../time.ts";
 
@@ -22,12 +23,12 @@ const dialogOf = (e: Event) =>
 const jump = (e: Event, place: number) =>
   dialogOf(e)?.querySelectorAll(".part")[place]?.scrollIntoView({ block: "start" });
 
-const filePart = (file: AttachedFile) =>
+const filePart = (file: AttachedFile, from: string) =>
   html`<section class="part">
     <h3>${file.name}</h3>
     ${sizeOf(file) ? html`<p class="about">${sizeOf(file)}</p>` : nothing}
     ${file.text ? html`<p>${linked(file.text)}</p>` : html`<p class="about">${UNREAD}</p>`}
-    ${cutShort(file) ? html`<p class="about">The rest of this file is in Blackbaud.</p>` : nothing}
+    ${cutShort(file) ? html`<p class="about">The rest of this file is in ${from}.</p>` : nothing}
   </section>`;
 
 /** A button that opens everything Talon knows about an assignment. */
@@ -41,6 +42,7 @@ export function detailsButton(
   const files = a.files ?? [];
   const page = app.pageState(a);
   const parts = [...(own ? ["Instructions"] : []), ...files.map((f) => f.name)];
+  const from = accountOf(a.id)?.name ?? "Blackbaud";
   const id = `details-${a.id}`;
   return html`<div class="work-details">
     <button
@@ -77,10 +79,10 @@ export function detailsButton(
         </header>
         <div class="reading" tabindex="0" role="region" aria-label="Instructions">
           ${own ? html`<section class="part"><p>${linked(own)}</p></section>` : nothing}
-          ${files.map(filePart)}
+          ${files.map((f) => filePart(f, from))}
           ${
             page === "reading"
-              ? html`<p class="about" role="status">Reading this one from Blackbaud…</p>`
+              ? html`<p class="about" role="status">Reading this one from ${from}…</p>`
               : page === "missing"
                 ? html`<p class="about" role="status">
                       ${parts.length ? "Some of this didn't load." : "This one didn't load."}

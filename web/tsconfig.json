@@ -6,6 +6,7 @@
   "include": [
     "src",
     "signin",
+    "google",
     "vite.config.ts",
     "extension-zip.ts",
     "tests",

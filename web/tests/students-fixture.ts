@@ -15,7 +15,7 @@ const handler = studentsHandler({
   origins: [],
 });
 createGatewayServer((request, response) => {
-  const table = /^\/test\/(log|alert|push|flock)$/.exec(request.url ?? "")?.[1];
+  const table = /^\/test\/(log|alert|push|flock|placement)$/.exec(request.url ?? "")?.[1];
   if (!table) return handler(request, response);
   response.writeHead(200, { "content-type": "application/json" });
   response.end(

@@ -40,7 +40,7 @@ Settings come from the environment, and all of them are optional:
 - `TALON_GATEWAY` connects Blackbaud. `TALON_TEAM_CODE` is only for a school service that asks for one.
 - `MERLIN_BIN` is the folder with the built `merlin` and `merlin-login`, which read Google Classroom.
 - `GOOGLE_CLIENT_FILE` is the desktop app file from Google Cloud that `merlin-login` signs in with. It's `~/.merlin/client.json` if you don't set it.
-- `MODEL_KEY` turns on quizzes, rated estimates and test dates read by a model. If the local helper has no key, set `TALON_AI` to a trusted model service URL. With neither setting, estimates use fixed numbers and there's no quiz.
+- `MODEL_KEY` turns on quizzes, rated estimates, written reports and test dates read by a model. If the local helper has no key, set `TALON_AI` to a trusted model service URL. With neither setting, estimates use fixed numbers and there's no quiz.
 
 For Blackbaud, Talon opens the school's own sign-in page in a separate Chrome window and waits for the address it ends on. For Google, it opens Google's page in your browser. It doesn't read either page or your password. Both logins are saved in `~/.talon`, readable by your user only, and never reach the web page. **Sign out** in Settings deletes that account's login; delete `~/.talon/chrome` to clear the Blackbaud window's own cookies too. Plans stay in the browser you made them in.
 
@@ -64,7 +64,25 @@ It needs three things:
 2. A build that knows the relay's address: `TALON_RELAY=wss://your-relay.example/ bun run build`.
 3. A host that forwards `/api/` to the school service, so the browser only talks to one site.
 
-The student only needs their school account. The school login is kept in that browser until they sign out in Settings. Google Classroom can't be linked from a website yet.
+The student only needs their school account. The school login is kept in that browser until they sign out in Settings.
+
+### Canvas on a website
+
+Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both stay in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off. Saving the plan on the server and joining Flock still need Blackbaud.
+
+### Google Classroom on a website
+
+Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because opening them would need access to the student's Drive.
+
+To turn it on, use the [Google Cloud console](https://console.cloud.google.com/):
+
+1. Create or pick a project and enable the Google Classroom API.
+2. Set up the OAuth consent screen with an External audience. Leave it in testing and add each student's Google address as a test user.
+3. Add these scopes: `classroom.courses.readonly`, `classroom.coursework.me.readonly` and `classroom.announcements.readonly`.
+4. Create an OAuth client of type Web application, with `https://<site>/google/` as an authorized redirect URI. Include the last slash. Each address the site is served from needs its own entry.
+5. Build with the client's ID: `TALON_GOOGLE_CLIENT=<id>.apps.googleusercontent.com bun run build`. The ID is public. Talon doesn't use the client secret, so don't put it in the build.
+
+Google limits an app it hasn't verified to 100 users, and in testing each one has to be on the test user list. A school can also block apps for its accounts. A student there sees Google's own message, and only the school's Google administrator can allow Talon.
 
 Scramjet, its controller and Epoxy are licensed under AGPL-3.0. Their source is at the links above.
 
@@ -76,7 +94,7 @@ Keep `MODEL_KEY` in the service secrets and list trusted web origins in `AI_ORIG
 
 ## Student service
 
-`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A school session proves who the student is once. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session.
+`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A school session proves who the student is once. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session. Each night it puts students in Flock into groups of up to 8 by the kinds of work in their Flight and how hard they are. The app sends only those shares and an average difficulty, and no student's are shown to another.
 
 It also sends an alert when each block starts and ends, so a locked phone hears about it. Set `ALERT_PUBLIC_KEY`, `ALERT_PRIVATE_KEY` (a VAPID key pair) and `ALERT_SITE` to turn alerts on. The machine has to stay on, because alerts go out while nobody has Talon open. On an iPhone, alerts work only after Talon is added to the Home Screen.
 

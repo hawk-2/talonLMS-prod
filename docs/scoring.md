@@ -42,7 +42,7 @@ Score = T̂ · (1 + 0.25 · D / D_avg) · scale_focus · clamp[0.5, 1.5](2 − T
 - **D_avg (7)** = (3 · 5.0 + ΣD) / (3 + n): three imaginary average assignments keep a new student's average near 5 instead of jumping to whatever their first assignment was. It covers every finished assignment up to and including tonight's. Earlier assignments count only if they have complexity and volume ratings.
 - **scale_focus (8)** = max(0.4, 1 − 0.1 · #unlocks). The fourth unplanned break costs as much as the first, until the floor at six.
 - **Pace** = clamp(2 − T_leaderboard / T̂) between 0.5 and 1.5. On time gives 1.0. Finishing in half the predicted time gives the cap, 1.5. Taking 1.5× as long or more gives the floor, 0.5.
-- **M_quiz (9)** = max(0.85, 0.775 + 0.375 · Q) when a quiz was taken, 1.0 when skipped or unavailable.
+- **M_quiz (9)** = max(1, 0.775 + 0.375 · Q) when a quiz was taken, 1.0 when skipped or unavailable. It runs from 1.0 to 1.15, so a quiz is extra credit and never lowers a score.
 
 Edge cases:
 
@@ -52,7 +52,7 @@ Edge cases:
 - **Unfinished work.** Only finished assignments earn a score and count toward the rating. A skipped assignment drops out of both sums, so skipping hard work doesn't lower the rating. This matches the spec; the team may want a penalty. One setting, "skipped work counts zero" (off by default), keeps a skipped assignment in the rating as a zero. It is the only scoring setting.
 - **Which assignments the quiz multiplies.** Talon gives one quiz per evening, not one per assignment, and its questions come from the assignments finished that night (up to three each). Each question belongs to the course of the assignment it was written from. Q is worked out per course from that course's questions, and M_quiz multiplies the scores of tonight's assignments in that course. A course with no questions gets 1.0. When every question is in one course, this is the spec's single multiplier.
 - **Quiz length.** The spec assumes 5 questions. Talon's quizzes can have more or fewer, so Q = correct / counted questions. Questions the student disputes are removed from both counts. A course with fewer than 3 counted questions is treated as unavailable (1.0), since one lucky guess would otherwise swing the multiplier by 30%.
-- **Skipping beats a weak quiz.** M_quiz is below 1.0 when Q is under 60% (2 of 5 gives 0.925), while skipping gives exactly 1.0. A student who expects to miss three questions gains by skipping. That's how the spec is written; it's worth a decision before the pitch (one fix is to floor M_quiz at 1.0, so quizzes only add).
+- **A weak quiz costs nothing.** Q of 60% or less gives exactly 1.0, the same as skipping, so there's never a reason to avoid the quiz. The spec's floor was 0.85, which made skipping the better choice for a student who expected to miss three questions of five.
 
 Ratings in the score tests, for an evening of three assignments at difficulty 5 with predicted times of 45, 45 and 60 minutes: on time 1250; one assignment 15 minutes over 1125; all three 15 minutes over 875; one 10-minute unplanned break 1123; two 5-minute unplanned breaks on one assignment 1082 (focus 0.8, pace 0.69 on that assignment); finishing in half the predicted time 1875, the pace cap. The floor cases follow from the clamps above.
 

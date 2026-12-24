@@ -49,13 +49,52 @@ const sample = (you: number, look: string): Flock => ({
     { name: "Swift", look: "golden", state: "landed", height: 1, rating: 1375, you: false },
     { name: "Juniper", look: "rose", state: "landed", height: 1, rating: 1280, you: false },
   ],
+  group: "matched",
+  common: { kind: "problem set", asHard: true },
 });
+
+const KIND_NAMES = {
+  reading: "reading",
+  "problem set": "problem sets",
+  writing: "writing",
+  "lab report": "lab reports",
+  project: "projects",
+};
+/** Why the student sees these birds. Says nothing when there's nobody else to explain. */
+export function flockReason(flock: Flock): string {
+  const { group, common, others = 0 } = flock;
+  const company = flock.birds.some((b) => !b.you && b.state !== "ready");
+  const why = (): string => {
+    switch (group) {
+      case "matched": {
+        const work = common?.kind ? `mostly ${KIND_NAMES[common.kind]}` : "similar work";
+        return `Matched tonight: ${work}${common?.asHard ? ", about as hard as yours" : ""}.`;
+      }
+      case "few":
+        return "Only a few students are on tonight, so you're all in one flock.";
+      case "mixed":
+        return "Your flock has a mix of homework tonight.";
+      case "small":
+        return "Your flock has two students so far.";
+      case "alone":
+        return company ? "Nobody else is in your flock yet, so you see everyone." : "";
+      case "unmatched":
+        return company ? "Talon couldn't match your Flight, so you see everyone." : "";
+      case "waiting":
+        return `Talon picks your flock when your Flight starts.${company ? " Until then, you see everyone." : ""}`;
+      default:
+        return "";
+    }
+  };
+  const more = others ? `${others} more ${others === 1 ? "is" : "are"} flying tonight.` : "";
+  return [why(), more].filter(Boolean).join(" ");
+}
 
 const percent = (b: Bird) => `${Math.round(b.height * 100)}% of the plan done`;
 
 function join(app: TalonApp, flock: Flock): TemplateResult {
   if (!app.account.usable)
-    return html`<p class="join-note">Link your school in Settings to join.</p>`;
+    return html`<p class="join-note">Link Blackbaud in Settings to join.</p>`;
   return html`<form
     class="join"
     @submit=${async (e: SubmitEvent) => {
@@ -77,7 +116,8 @@ function join(app: TalonApp, flock: Flock): TemplateResult {
     />
     <p id="flock-sees" class="join-note">
       Others see this name, your hawk, your progress and your rating. Never your real name, school
-      or homework.
+      or homework. Talon uses the kinds of work in your Flight and how hard they are to pick your
+      flock.
     </p>
     ${app.flockProblem ? html`<p role="alert" class="join-problem">${app.flockProblem}</p>` : nothing}
     <button class="primary">Join</button>
@@ -97,6 +137,7 @@ export function flockView(app: TalonApp): TemplateResult {
   const flying = birds.filter((b) => b.state === "flying");
   const landed = birds.filter((b) => b.state === "landed");
   const ready = birds.filter((b) => b.state === "ready");
+  const reason = flock ? flockReason(flock) : "";
   const { sky, spots } = wide()
     ? formation(
         flying.map((b) => b.height),
@@ -125,6 +166,7 @@ export function flockView(app: TalonApp): TemplateResult {
       <div class="tab-lead">
         ${app.live ? nothing : html`<p class="lead-label">Sample data</p>`}
         <h3 aria-live="polite">${heading}</h3>
+        ${reason ? html`<p class="lead-note">${reason}</p>` : nothing}
         ${app.flockError ? html`<p class="lead-note">${app.flockError}</p>` : nothing}
       </div>
       <div class="flock-sky">

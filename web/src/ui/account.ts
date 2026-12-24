@@ -6,7 +6,8 @@ import { deviceLogin } from "./device.ts";
 import { connectAlerts, disconnectAlerts } from "./notifications.ts";
 import { keepSignedIn } from "./hosted.ts";
 import { students } from "./students.ts";
-import { tonightEntry } from "./tonight.ts";
+import { tonightEntry, tonightFlight } from "./tonight.ts";
+import { workProfile, type Common } from "../core/flock/index.ts";
 import { isLook, saveLook } from "./hawk/looks.ts";
 
 const META = "talon-plan-sync";
@@ -42,6 +43,12 @@ export interface Bird {
 export interface Flock {
   you: { name: string; shown: boolean; look?: string } | null;
   birds: Bird[];
+  /** How the student came to see these birds. Missing until they join, or from an older service. */
+  group?: "matched" | "few" | "mixed" | "small" | "alone" | "unmatched" | "waiting";
+  /** Only with "matched". */
+  common?: Common;
+  /** How many more are flying tonight, out of this student's sight. */
+  others?: number;
 }
 
 const readMeta = (): Meta | null => {
@@ -211,6 +218,11 @@ export class StudentAccount {
       void this.push(false, true);
   }
 
+  /** Shares what Talon AI wrote, so another device doesn't ask for it again. */
+  reportWritten() {
+    if (this.ready && readMeta()?.revision) void this.push(false, true);
+  }
+
   /** The app saved its plan in this browser. */
   saved() {
     if (!this.app.live) return;
@@ -285,7 +297,14 @@ export class StudentAccount {
   /** Tonight's Flight as others would see it. */
   private get tonight() {
     const { app } = this;
-    return tonightEntry(app.state.flights, app.runner?.flight, app.clock.now().getTime());
+    const { flights } = app.state;
+    const now = app.clock.now().getTime();
+    const flight = tonightFlight(flights, app.runner?.flight, now);
+    return {
+      ...tonightEntry(flights, app.runner?.flight, now),
+      // Only the kinds of work and how hard they are, to pick tonight's flock.
+      work: flight && workProfile(flight, app.state),
+    };
   }
   async loadFlock() {
     const { app } = this;

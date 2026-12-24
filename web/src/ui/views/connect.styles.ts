@@ -95,6 +95,9 @@ export const connectStyles = css`
     align-items: center;
     gap: 16px;
   }
+  .account-row form {
+    flex: none;
+  }
   .account-row > div {
     flex: 1;
     min-width: 0;
@@ -327,6 +330,9 @@ export const connectStyles = css`
     .app[data-front] .account {
       padding: 14px 0;
     }
+    .app[data-front] .account-row {
+      padding: 8px 0;
+    }
     .app[data-front] .account:first-child {
       padding-top: 0;
       border-top: 0;
@@ -348,6 +354,9 @@ export const connectStyles = css`
     }
     .app[data-front] .install-steps svg {
       height: clamp(64px, 12.5vh, 118px);
+    }
+    .app[data-front] .canvas-guide .install-steps svg {
+      height: clamp(56px, 9vh, 100px);
     }
     .app[data-front] .paste-guide .note,
     .app[data-front] .paste-guide form,

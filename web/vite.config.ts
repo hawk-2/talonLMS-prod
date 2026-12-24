@@ -18,8 +18,14 @@ function signInFiles(): Plugin {
       ...["controller.api.js", "controller.inject.js", "controller.sw.js"].map(
         (name) => [`signin/proxy/${name}`, readFileSync(join(controller, name))] as const,
       ),
-      // Empty means this copy can't link Blackbaud from a hosted page.
-      ["signin/config.json", JSON.stringify({ relay: process.env.TALON_RELAY ?? "" })],
+      // Empty means this copy can't link that service from a hosted page. Both values are public.
+      [
+        "signin/config.json",
+        JSON.stringify({
+          relay: process.env.TALON_RELAY ?? "",
+          google: process.env.TALON_GOOGLE_CLIENT ?? "",
+        }),
+      ],
     ]);
   const type = (name: string) =>
     name.endsWith(".js")
@@ -85,6 +91,7 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, "index.html"),
         signin: resolve(import.meta.dirname, "signin/index.html"),
+        google: resolve(import.meta.dirname, "google/index.html"),
       },
     },
   },

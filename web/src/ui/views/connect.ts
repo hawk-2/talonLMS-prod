@@ -1,17 +1,45 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import type { AccountStatus } from "../live.ts";
+import { canvasGuide } from "./canvas-guide.ts";
 import { pasteGuide } from "./paste-guide.ts";
 
+/** While the student signs in somewhere else, and then while Talon checks what came back. */
+const waiting = (app: TalonApp, id: AccountStatus["id"]) =>
+  !app.helper?.hosted
+    ? SIGNING_IN[id]
+    : id === "google"
+      ? "Use the window that opened to sign in. Leave every permission ticked."
+      : SIGNING_IN.hosted;
+const FINISHING = "Finishing sign-in. This takes a few seconds.";
 const SIGNING_IN = {
   blackbaud: "Use the Chrome window that opened to sign in.",
   hosted: "Use the tab that opened to sign in. Keep this one open too.",
   google: "Use the browser tab that opened to sign in. Leave every permission ticked.",
+  canvas: "Checking your token with Canvas. This takes a few seconds.",
 } as const;
 
 function account(app: TalonApp, a: AccountStatus): TemplateResult {
-  const { state, message } = a.signIn;
+  const { state } = a.signIn;
+  const message = a.signIn.message ?? a.stopped;
   const busy = state === "waiting" || state === "finishing";
+  // Nothing to type here, so the name and its button share a line and all three accounts fit.
+  if (app.helper?.hosted && a.id !== "blackbaud" && a.ready && !a.linked && !busy)
+    return html`<li class="account account-row">
+      <div>
+        <h3>${a.name}</h3>
+        ${message ? html`<p role="alert" class="warning">${message}</p>` : nothing}
+      </div>
+      ${
+        a.id === "canvas"
+          ? html`<button ?disabled=${app.linking} @click=${() => (app.linkingCanvas = true)}>
+              Link Canvas
+            </button>`
+          : html`<form @submit=${(e: SubmitEvent) => app.link(e, a.id)}>
+              <button ?disabled=${app.linking}>Link ${a.name}</button>
+            </form>`
+      }
+    </li>`;
   return html`<li class="account">
     <h3>${a.name}</h3>
     ${
@@ -19,7 +47,7 @@ function account(app: TalonApp, a: AccountStatus): TemplateResult {
         ? html`<p class="account-state" role="status"><b>Linked</b></p>`
         : busy
           ? html`<p role="status">
-                ${state === "waiting" ? SIGNING_IN[app.helper?.hosted ? "hosted" : a.id] : "Finishing sign-in. This takes a few seconds."}
+                ${state === "waiting" ? waiting(app, a.id) : a.id === "canvas" ? SIGNING_IN.canvas : FINISHING}
               </p>
               <button aria-label="Cancel ${a.name} sign-in" @click=${() => app.cancelLink(a.id)}>
                 Cancel
@@ -57,6 +85,18 @@ function account(app: TalonApp, a: AccountStatus): TemplateResult {
   </li>`;
 }
 
+/** What happens to each account's login, for the accounts that can be linked here. */
+const privacy = (accounts: AccountStatus[]) =>
+  [
+    "Blackbaud's sign-in opens in a new tab. Talon's servers can't read your password.",
+    ...(accounts.some((a) => a.id === "google" && a.ready)
+      ? ["You sign in to Google on its own page."]
+      : []),
+    ...(accounts.some((a) => a.id === "canvas")
+      ? ["Your Canvas token stays in this browser, and Talon's servers can't read it."]
+      : []),
+  ].join(" ");
+
 /** The first screen: link a school, or look around with mock data. */
 export function connectView(app: TalonApp): TemplateResult {
   const accounts = app.helper?.accounts ?? [];
@@ -64,6 +104,9 @@ export function connectView(app: TalonApp): TemplateResult {
   const canLink = accounts.some((a) => a.ready);
   const pasting = accounts.find((a) => a.signIn.url && a.signIn.state === "waiting");
   if (pasting) return html`<section class="connect">${pasteGuide(app, pasting)}</section>`;
+  const canvas = accounts.find((a) => a.id === "canvas");
+  if (app.linkingCanvas && canvas && !canvas.linked && canvas.signIn.state !== "finishing")
+    return html`<section class="connect">${canvasGuide(app, canvas)}</section>`;
   return html`<section class="connect">
     <div class="connect-main">
       <h2 class="front-title">Link your school</h2>
@@ -75,7 +118,7 @@ export function connectView(app: TalonApp): TemplateResult {
                   ${accounts.map((a) => account(app, a))}
                 </ul>
                 <p class="note">
-                  ${app.helper?.hosted ? "Blackbaud's sign-in opens in a new tab. Talon's servers can't read your password." : "You sign in on Blackbaud's or Google's own page. Talon never sees your password."}
+                  ${app.helper?.hosted ? privacy(accounts) : "You sign in on Blackbaud's or Google's own page. Talon never sees your password."}
                 </p>`
             : html`<ul class="accounts">
                   ${["Blackbaud", "Google Classroom"].map(

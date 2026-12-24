@@ -5,7 +5,22 @@ import type { SchoolHomework } from "../core/live/index.ts";
 import type { GenerateQuestions } from "../core/learning/index.ts";
 import type { Candidate, Proposer } from "../core/test-dates/index.ts";
 
-export type AccountId = "blackbaud" | "google";
+/** Canvas is only offered on the website. */
+export type AccountId = "blackbaud" | "google" | "canvas";
+/** What the student typed to link an account. Each account uses its own part. */
+export interface LinkForm {
+  username: string;
+  manual: boolean;
+  address: string;
+  token: string;
+}
+const ACCOUNTS: Record<string, { id: AccountId; name: string }> = {
+  corvus: { id: "blackbaud", name: "Blackbaud" },
+  merlin: { id: "google", name: "Google Classroom" },
+  canvas: { id: "canvas", name: "Canvas" },
+};
+/** The account some homework came from. Every id starts with its source. */
+export const accountOf = (id: string) => ACCOUNTS[id.split(":")[0]!];
 export interface AccountStatus {
   id: AccountId;
   name: string;
@@ -14,6 +29,10 @@ export interface AccountStatus {
   linked: boolean;
   /** The school username that last worked in this browser. */
   username?: string;
+  /** The school's own address, for an account that needs one. */
+  address?: string;
+  /** Why an account that was linked needs linking again. */
+  stopped?: string;
   signIn: { state: "idle" | "waiting" | "finishing" | "failed"; message?: string; url?: string };
 }
 /** What can be linked, from the helper on this computer or the hosted copy of Talon. */
@@ -127,15 +146,18 @@ async function change(path: string, body: object): Promise<HelperStatus> {
   );
 }
 export const pasteCallback = (url: string) => hosted!.paste(url);
-export const signIn = (account: AccountId, username = "", manual = false) =>
+export const signIn = (account: AccountId, form: LinkForm) =>
   hosted
-    ? hosted.link(username, manual)
-    : change("/live/sign-in", { account, ...(username ? { username } : {}) });
+    ? hosted.link(account, form)
+    : change("/live/sign-in", {
+        account,
+        ...(form.username ? { username: form.username } : {}),
+      });
 /** Stops a sign-in under way without signing out of anything. */
 export const cancelSignIn = async (account: AccountId): Promise<HelperStatus> =>
-  hosted ? hosted.cancelLink() : signOut(account);
+  hosted ? hosted.cancelLink(account) : signOut(account);
 export const signOut = (account: AccountId) =>
-  hosted ? hosted.unlink() : change("/live/sign-out", { account });
+  hosted ? hosted.unlink(account) : change("/live/sign-out", { account });
 
 export async function readHomework(): Promise<SchoolHomework> {
   if (hosted) return hosted.read();

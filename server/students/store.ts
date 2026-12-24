@@ -1,7 +1,16 @@
 // Each student's test log, plan and Flock entry. Students are known only by a scrambled id.
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { tonightEntry, type TonightEntry } from "../../web/src/ui/tonight.ts";
+import {
+  chooseFlock,
+  inCommon,
+  isWorkProfile,
+  workProfile,
+  type Common,
+  type OpenFlock,
+  type WorkProfile,
+} from "../../web/src/core/flock/index.ts";
+import { tonightEntry, tonightFlight, type TonightEntry } from "../../web/src/ui/tonight.ts";
 
 export interface LogRow {
   seq: number;
@@ -25,6 +34,8 @@ export interface FlockEntry {
   rating?: number;
   /** The hawk's coloring. */
   look?: string;
+  /** Tonight's homework by kind and difficulty. Missing from an older Talon or without a Flight. */
+  work?: WorkProfile;
 }
 export interface Bird {
   name: string;
@@ -39,7 +50,20 @@ export interface Bird {
 export interface Flock {
   you: { name: string; shown: boolean; look?: string } | null;
   birds: Bird[];
+  /**
+   * How a student who joined came to see these birds. An older Talon ignores this and what follows.
+   * In their own flock: "matched" is similar to them, "few" is everyone because few are on, "mixed"
+   * isn't similar, and "small" is two birds. Seeing everyone: "alone" is first in their flock,
+   * "unmatched" has a Flight with nothing to match, and "waiting" has no Flight yet.
+   */
+  group?: "matched" | "few" | "mixed" | "small" | "alone" | "unmatched" | "waiting";
+  /** Only with "matched". Never says anything about one other student. */
+  common?: Common;
+  /** How many more are flying tonight, out of this student's sight. */
+  others?: number;
 }
+/** Up to this many birds are "few". */
+const FEW_BIRDS = 5;
 
 const HOUR = 3_600_000;
 /** A flying bird with no news for this long is dropped. */
@@ -89,21 +113,34 @@ function alertsIn(data: unknown): Alert[] {
   });
 }
 
+interface FlownPlan {
+  state?: Parameters<typeof workProfile>[1] & { flights?: Parameters<typeof tonightEntry>[0] };
+  runner?: { flight?: Parameters<typeof tonightEntry>[1] } | null;
+}
 /** Tonight's Flight in a saved plan. A plan that doesn't read right has none. */
 function flownIn(data: unknown, at: number): TonightEntry {
-  const plan = data as {
-    state?: { flights?: Parameters<typeof tonightEntry>[0] };
-    runner?: { flight?: Parameters<typeof tonightEntry>[1] } | null;
-  } | null;
+  const plan = data as FlownPlan | null;
   try {
     return tonightEntry(plan?.state?.flights ?? [], plan?.runner?.flight, at);
   } catch {
     return { done: 0, planned: 0 };
   }
 }
+/** The homework in that Flight, for a student whose own Talon is too old to send it. */
+function workIn(data: unknown, at: number): WorkProfile | undefined {
+  const plan = data as FlownPlan | null;
+  try {
+    const flight = tonightFlight(plan?.state?.flights ?? [], plan?.runner?.flight, at);
+    const work = flight && plan?.state && workProfile(flight, plan.state);
+    return isWorkProfile(work) ? work : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function createStore(db: Database, now: () => number = Date.now) {
   db.exec(`
+    PRAGMA busy_timeout = 3000;
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS log (
       student TEXT NOT NULL, device TEXT NOT NULL, seq INTEGER NOT NULL,
@@ -128,6 +165,10 @@ export function createStore(db: Database, now: () => number = Date.now) {
       student TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS alert_at ON alert (at);
+    -- Which flock each student is in for one night. Apart from "flock", so older rows need no change.
+    CREATE TABLE IF NOT EXISTS placement (
+      student TEXT PRIMARY KEY, night TEXT NOT NULL, flock INTEGER NOT NULL, work TEXT NOT NULL
+    );
   `);
   const readPlan = (student: string): SavedPlan | null => {
     const row = db
@@ -137,6 +178,186 @@ export function createStore(db: Database, now: () => number = Date.now) {
       .get(student);
     return row && { revision: row.revision, data: JSON.parse(row.data) as unknown };
   };
+
+  /** Everyone others can see tonight: flying, then landed, then getting ready. */
+  const tonightBirds = () =>
+    db
+      .query<
+        {
+          student: string;
+          name: string;
+          state: FlockState | null;
+          done: number;
+          planned: number;
+          rating: number | null;
+          look: string | null;
+          night: string;
+          landed: number | null;
+          saved: number;
+        },
+        []
+      >(
+        `SELECT student, name, state, done, planned, rating, look, night, landed, saved
+         FROM flock WHERE shown = 1 ORDER BY saved DESC LIMIT 200`,
+      )
+      .all()
+      .flatMap((r) => {
+        const today = r.night === nightOf(now());
+        if (today && r.state) return [r];
+        // Its device sent no Flight for tonight, but the saved plan may have one. An older Talon
+        // forgets a finished Flight, and one that's closed can't send it.
+        const plan = db
+          .query<{ data: string; saved: number }, [string]>(
+            "SELECT data, saved FROM plan WHERE student = ?",
+          )
+          .get(r.student);
+        const own = plan && flownIn(JSON.parse(plan.data), now());
+        if (plan && own?.state)
+          return [
+            {
+              ...r,
+              ...own,
+              rating: own.rating ?? null,
+              landed: own.state === "landed" ? plan.saved : null,
+              saved: plan.saved,
+            },
+          ];
+        return today ? [{ ...r, landed: null }] : [];
+      })
+      .filter((r) => r.state === "landed" || r.saved > now() - QUIET_MS)
+      .sort(
+        (a, b) =>
+          Number(!a.state) - Number(!b.state) ||
+          (a.landed ?? 0) - (b.landed ?? 0) ||
+          a.name.localeCompare(b.name),
+      );
+  /** The flocks students were put in tonight. */
+  const placements = () =>
+    new Map(
+      db
+        .query<{ student: string; flock: number; work: string }, [string]>(
+          "SELECT student, flock, work FROM placement WHERE night = ?",
+        )
+        .all(nightOf(now()))
+        .map((p) => [p.student, { flock: p.flock, work: JSON.parse(p.work) as WorkProfile }]),
+    );
+  /**
+   * Puts a student in a flock the first time tonight's homework is known, and leaves them there
+   * until the next night. Only runs inside an immediate transaction, so two students arriving at
+   * once are placed one after the other and each counts the other.
+   */
+  const place = (student: string, sent?: WorkProfile) => {
+    const shown = db.query("SELECT 1 FROM flock WHERE student = ? AND shown = 1").get(student);
+    if (!shown) return;
+    const placed = placements();
+    const mine = placed.get(student);
+    if (mine && !sent) return;
+    let work = sent;
+    if (!work) {
+      const plan = readPlan(student);
+      work = plan ? workIn(plan.data, now()) : undefined;
+    }
+    if (!work) return;
+    let flock = mine?.flock;
+    if (flock === undefined) {
+      const flocks = new Map<
+        number,
+        OpenFlock & { birds: { work: WorkProfile; flying: boolean }[] }
+      >();
+      for (const bird of tonightBirds()) {
+        const p = placed.get(bird.student);
+        if (!p || !bird.state) continue;
+        const into = flocks.get(p.flock) ?? { id: p.flock, birds: [] };
+        into.birds.push({ work: p.work, flying: bird.state === "flying" });
+        flocks.set(p.flock, into);
+      }
+      flock =
+        chooseFlock(work, [...flocks.values()]) ??
+        Math.max(0, ...[...placed.values()].map((p) => p.flock)) + 1;
+    }
+    const night = nightOf(now());
+    db.query("DELETE FROM placement WHERE night <> ?").run(night);
+    db.query("INSERT OR REPLACE INTO placement VALUES (?, ?, ?, ?)").run(
+      student,
+      night,
+      flock,
+      JSON.stringify(work),
+    );
+  };
+
+  const savePlan = db.transaction(
+    (
+      student: string,
+      base: number,
+      data: unknown,
+    ): { saved: true; revision: number } | { saved: false; plan: SavedPlan } => {
+      const plan = readPlan(student);
+      if (plan && plan.revision !== base) return { saved: false, plan };
+      const revision = (plan?.revision ?? 0) + 1;
+      db.query("INSERT OR REPLACE INTO plan VALUES (?, ?, ?, ?)").run(
+        student,
+        revision,
+        JSON.stringify(data),
+        now(),
+      );
+      // Ones already due are about to be sent, so only later ones are replaced.
+      db.query("DELETE FROM alert WHERE student = ? AND at > ?").run(student, now());
+      for (const { at, text } of alertsIn(data))
+        if (at > now()) db.query("INSERT INTO alert VALUES (?, ?, ?)").run(student, at, text);
+      // An older Talon only sends its Flight here.
+      if (!placements().has(student)) place(student);
+      return { saved: true, revision };
+    },
+  );
+  const setFlock = db.transaction((student: string, e: FlockEntry) => {
+    const taken = db
+      .query("SELECT 1 FROM flock WHERE name = ? AND student <> ?")
+      .get(e.name, student);
+    if (taken) return false;
+    const night = nightOf(now());
+    const old = db
+      .query<
+        {
+          landed: number | null;
+          night: string;
+          state: FlockState | null;
+          done: number;
+          planned: number;
+          rating: number | null;
+          saved: number;
+        },
+        [string]
+      >("SELECT landed, night, state, done, planned, rating, saved FROM flock WHERE student = ?")
+      .get(student);
+    const tonight = old?.night === night ? old : undefined;
+    // A device with no Flight of its own can't take back the one this student flew tonight.
+    const flown = !e.state && tonight?.state ? tonight : undefined;
+    const state = flown?.state ?? e.state ?? null;
+    const landed =
+      state === "landed" ? (tonight?.state === "landed" && tonight.landed) || now() : null;
+    // A device that hasn't made the report can't take back the rating of the same Flight.
+    const same =
+      state === "landed" &&
+      tonight?.state === "landed" &&
+      tonight.done === e.done &&
+      tonight.planned === e.planned;
+    const rating = flown ? flown.rating : (e.rating ?? (same ? tonight.rating : null));
+    db.query("INSERT OR REPLACE INTO flock VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+      student,
+      e.name,
+      e.shown ? 1 : 0,
+      state,
+      flown?.done ?? e.done,
+      flown?.planned ?? e.planned,
+      rating ?? null,
+      night,
+      landed,
+      flown?.saved ?? now(),
+      e.look ?? null,
+    );
+    if (e.shown) place(student, e.state && e.work);
+    return true;
+  });
 
   return {
     /** Only a hash of each device's login is kept, so this table can't sign anyone in. */
@@ -204,77 +425,10 @@ export function createStore(db: Database, now: () => number = Date.now) {
     },
     readPlan,
     /** Saves over revision `base`. Returns the saved copy instead when another device got there first. */
-    savePlan: db.transaction(
-      (
-        student: string,
-        base: number,
-        data: unknown,
-      ): { saved: true; revision: number } | { saved: false; plan: SavedPlan } => {
-        const plan = readPlan(student);
-        if (plan && plan.revision !== base) return { saved: false, plan };
-        const revision = (plan?.revision ?? 0) + 1;
-        db.query("INSERT OR REPLACE INTO plan VALUES (?, ?, ?, ?)").run(
-          student,
-          revision,
-          JSON.stringify(data),
-          now(),
-        );
-        // Ones already due are about to be sent, so only later ones are replaced.
-        db.query("DELETE FROM alert WHERE student = ? AND at > ?").run(student, now());
-        for (const { at, text } of alertsIn(data))
-          if (at > now()) db.query("INSERT INTO alert VALUES (?, ?, ?)").run(student, at, text);
-        return { saved: true, revision };
-      },
-    ),
+    savePlan: (student: string, base: number, data: unknown) =>
+      savePlan.immediate(student, base, data),
     /** False when another student already has the name. */
-    setFlock: db.transaction((student: string, e: FlockEntry) => {
-      const taken = db
-        .query("SELECT 1 FROM flock WHERE name = ? AND student <> ?")
-        .get(e.name, student);
-      if (taken) return false;
-      const night = nightOf(now());
-      const old = db
-        .query<
-          {
-            landed: number | null;
-            night: string;
-            state: FlockState | null;
-            done: number;
-            planned: number;
-            rating: number | null;
-            saved: number;
-          },
-          [string]
-        >("SELECT landed, night, state, done, planned, rating, saved FROM flock WHERE student = ?")
-        .get(student);
-      const tonight = old?.night === night ? old : undefined;
-      // A device with no Flight of its own can't take back the one this student flew tonight.
-      const flown = !e.state && tonight?.state ? tonight : undefined;
-      const state = flown?.state ?? e.state ?? null;
-      const landed =
-        state === "landed" ? (tonight?.state === "landed" && tonight.landed) || now() : null;
-      // A device that hasn't made the report can't take back the rating of the same Flight.
-      const same =
-        state === "landed" &&
-        tonight?.state === "landed" &&
-        tonight.done === e.done &&
-        tonight.planned === e.planned;
-      const rating = flown ? flown.rating : (e.rating ?? (same ? tonight.rating : null));
-      db.query("INSERT OR REPLACE INTO flock VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
-        student,
-        e.name,
-        e.shown ? 1 : 0,
-        state,
-        flown?.done ?? e.done,
-        flown?.planned ?? e.planned,
-        rating ?? null,
-        night,
-        landed,
-        flown?.saved ?? now(),
-        e.look ?? null,
-      );
-      return true;
-    }),
+    setFlock: (student: string, entry: FlockEntry) => setFlock.immediate(student, entry),
     readFlock(student?: string): Flock {
       const you = student
         ? db
@@ -283,57 +437,42 @@ export function createStore(db: Database, now: () => number = Date.now) {
             )
             .get(student)
         : null;
-      const rows = db
-        .query<
-          {
-            student: string;
-            name: string;
-            state: FlockState | null;
-            done: number;
-            planned: number;
-            rating: number | null;
-            look: string | null;
-            night: string;
-            landed: number | null;
-            saved: number;
-          },
-          []
-        >(
-          `SELECT student, name, state, done, planned, rating, look, night, landed, saved
-           FROM flock WHERE shown = 1 ORDER BY saved DESC LIMIT 200`,
-        )
-        .all()
-        .flatMap((r) => {
-          const today = r.night === nightOf(now());
-          if (today && r.state) return [r];
-          // Its device sent no Flight for tonight, but the saved plan may have one. An older Talon
-          // forgets a finished Flight, and one that's closed can't send it.
-          const plan = db
-            .query<{ data: string; saved: number }, [string]>(
-              "SELECT data, saved FROM plan WHERE student = ?",
-            )
-            .get(r.student);
-          const own = plan && flownIn(JSON.parse(plan.data), now());
-          if (plan && own?.state)
-            return [
-              {
-                ...r,
-                ...own,
-                rating: own.rating ?? null,
-                landed: own.state === "landed" ? plan.saved : null,
-                saved: plan.saved,
-              },
-            ];
-          return today ? [{ ...r, landed: null }] : [];
-        })
-        .filter((r) => r.state === "landed" || r.saved > now() - QUIET_MS)
-        .sort(
-          (a, b) =>
-            Number(!a.state) - Number(!b.state) ||
-            (a.landed ?? 0) - (b.landed ?? 0) ||
-            a.name.localeCompare(b.name),
-        )
-        .slice(0, 60);
+      const everyone = tonightBirds();
+      const placed = placements();
+      const own = student && you?.shown ? placed.get(student) : undefined;
+      const flock = own
+        ? everyone.filter((r) => r.state && placed.get(r.student)?.flock === own.flock)
+        : [];
+      const mates = flock.filter((r) => r.student !== student);
+      // Someone who has company sees their own flock, and who's getting ready and could still join
+      // one. Everyone else sees everyone: before a Flight, with a Talon too old to be matched, first
+      // in a new flock, hidden, or only looking.
+      const seen = mates.length ? everyone.filter((r) => !r.state || flock.includes(r)) : everyone;
+      const rows = seen.slice(0, 60);
+      const others = everyone.filter((r) => r.state === "flying" && !rows.includes(r)).length;
+      const common =
+        own &&
+        inCommon(
+          own.work,
+          mates.map((r) => placed.get(r.student)!.work),
+        );
+      const elsewhere = everyone.some((r) => r.state && !flock.includes(r));
+      const flown = everyone.some((r) => r.student === student && r.state);
+      const group: Flock["group"] = !you?.shown
+        ? undefined
+        : !own
+          ? flown
+            ? "unmatched"
+            : "waiting"
+          : !mates.length
+            ? "alone"
+            : common
+              ? "matched"
+              : !elsewhere && flock.length <= FEW_BIRDS
+                ? "few"
+                : mates.length === 1
+                  ? "small"
+                  : "mixed";
       return {
         you: you
           ? { name: you.name, shown: you.shown === 1, ...(you.look ? { look: you.look } : {}) }
@@ -346,6 +485,9 @@ export function createStore(db: Database, now: () => number = Date.now) {
           ...(r.look ? { look: r.look } : {}),
           you: r.student === student,
         })),
+        ...(group ? { group } : {}),
+        ...(common ? { common } : {}),
+        ...(others ? { others } : {}),
       };
     },
   };

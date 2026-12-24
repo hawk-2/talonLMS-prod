@@ -17,6 +17,7 @@ const fake = (calls: string[]): AiServices => ({
   generate: async () => (calls.push("quiz"), []),
   propose: async () => (calls.push("dates"), []),
   ask: async () => (calls.push("ask"), { change: "break", minutes: 10 }),
+  report: async () => (calls.push("report"), null),
 });
 
 async function serve(ai: AiServices, origins: string[] = []) {
@@ -62,7 +63,17 @@ describe("model service", () => {
           "America/New_York",
         ),
       ).toEqual([]);
-      expect(calls).toEqual(["rate", "dates"]);
+      const empty = {
+        otherBreaks: { count: 0, minutes: 0 },
+        rating: null,
+        quiz: [],
+        tips: [],
+        next: [],
+      };
+      const work = { title: "Titration reading", course: "Chemistry", kind: "reading" as const };
+      const done = { planned: 30, worked: 30, finished: true, breaks: 0, breakMinutes: 0 };
+      expect(await remote.report({ ...empty, work: [{ ...work, ...done }] })).toBeNull();
+      expect(calls).toEqual(["rate", "dates", "report"]);
     } finally {
       await s.close();
     }

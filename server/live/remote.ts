@@ -2,6 +2,7 @@
 import type { AiServices } from "../ai/service.ts";
 import { httpRater } from "../../web/src/core/estimates/rater.ts";
 import { httpAsker } from "../../web/src/core/ask/index.ts";
+import { httpReportAsker } from "../../web/src/core/written-report/index.ts";
 import type { Candidate } from "../../web/src/core/test-dates/index.ts";
 
 export function remoteAi(base: string, send: typeof fetch = fetch): AiServices {
@@ -18,6 +19,7 @@ export function remoteAi(base: string, send: typeof fetch = fetch): AiServices {
   return {
     rater: httpRater(send, `${root}/estimate`),
     ask: async (input) => (await httpAsker(send, `${root}/ask`)(input)) ?? null,
+    report: httpReportAsker(send, `${root}/report`),
     generate: async (input) => {
       const reply = (await post("/quiz", input, 60_000).catch(() => undefined)) as
         { questions?: unknown } | undefined;

@@ -303,6 +303,33 @@ export const tabStyles = css`
     margin: 18px 0 0;
     color: var(--night-muted);
   }
+  /* The space is held while the report is written, so nothing below it moves when it arrives. */
+  .written.held {
+    min-height: 470px;
+  }
+  .written p {
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+  }
+  .written-by,
+  .written .written-by {
+    font-size: 14px;
+    color: var(--night-muted);
+  }
+  .written li {
+    padding: 13px 0;
+    border-top: 1px solid var(--night-divider);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .written h4 + ul {
+    margin-top: 10px;
+  }
+  @media (min-width: 700px) {
+    .written.held {
+      min-height: 380px;
+    }
+  }
   .tab-body .group-rows {
     margin: 0;
     padding: 0;

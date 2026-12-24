@@ -1,5 +1,6 @@
-// Links Blackbaud from a hosted copy of Talon, where no helper runs. The sign-in opens in its own
-// tab, and the school session is kept in this browser.
+// Links school accounts from a hosted copy of Talon, where no helper runs. Blackbaud is handled here:
+// its sign-in opens in its own tab, and the school session is kept in this browser. Google Classroom
+// and Canvas have readers of their own in school/.
 import {
   AccountError,
   finishSignIn,
@@ -17,7 +18,10 @@ import {
 import { deviceLogin, forgetDevice } from "./device.ts";
 import { clearSchoolCookies } from "./school-cookies.ts";
 import type { SchoolHomework } from "../core/live/index.ts";
-import type { AccountStatus, HelperStatus } from "./live.ts";
+import type { AccountId, AccountStatus, HelperStatus, LinkForm } from "./live.ts";
+import { CANVAS_STOPPED, canvasReader } from "./school/canvas.ts";
+import { RAN_OUT, googleReader } from "./school/google.ts";
+import { mergeHomework } from "./school/merge.ts";
 
 const KEY = "talon-blackbaud";
 /** When the login was last made or renewed. */
@@ -35,6 +39,22 @@ let signIn: AccountStatus["signIn"] = { state: "idle" };
 let cancel: (() => void) | undefined;
 let attemptNumber = 0;
 let available: boolean | undefined;
+
+type ReaderId = Exclude<AccountId, "blackbaud">;
+const READERS = { google: googleReader, canvas: canvasReader };
+const readers = Object.values(READERS);
+const readerOf = (id: string) => readers.find((r) => id.startsWith(`${r.source.id}:`));
+/** The link under way for each account that has a reader. `turn` tells an old one from the latest. */
+const jobs: Record<
+  ReaderId,
+  { signIn: AccountStatus["signIn"]; turn: number; cancelled?: boolean; stop?: AbortController }
+> = {
+  google: { signIn: { state: "idle" }, turn: 0 },
+  canvas: { signIn: { state: "idle" }, turn: 0 },
+};
+let googleReady = false;
+/** The Canvas address last typed, so a mistake in the token doesn't cost the student both. */
+let canvasTyped = "";
 /** Whether the site's model service answered, and when it was last asked. */
 let ai = false;
 let aiAsked = 0;
@@ -125,7 +145,7 @@ export async function status(): Promise<HelperStatus | null> {
     }
   }
   if (!available) return null;
-  await checkAi();
+  [googleReady] = await Promise.all([googleReader.ready().catch(() => false), checkAi()]);
   return current();
 }
 
@@ -145,15 +165,55 @@ const current = (): HelperStatus => ({
     {
       id: "google",
       name: "Google Classroom",
-      ready: false,
-      linked: false,
-      signIn: { state: "idle" },
+      ready: googleReady,
+      linked: googleReader.linked(),
+      ...(googleReader.stopped() ? { stopped: RAN_OUT } : {}),
+      signIn: jobs.google.signIn,
+    },
+    {
+      id: "canvas",
+      name: "Canvas",
+      ready: true,
+      linked: canvasReader.linked(),
+      ...(canvasReader.stopped() ? { stopped: CANVAS_STOPPED } : {}),
+      address: canvasTyped || canvasReader.address(),
+      signIn: jobs.canvas.signIn,
     },
   ],
 });
 
 /** Call this straight from the button press, or the browser blocks the new tab. */
-export async function link(name: string, manual = false): Promise<HelperStatus> {
+export async function link(account: AccountId, form: LinkForm): Promise<HelperStatus> {
+  if (account === "blackbaud") return linkBlackbaud(form.username, form.manual);
+  if (account === "google") return linkReader("google", (signal) => googleReader.link(signal));
+  canvasTyped = form.address;
+  return linkReader("canvas", (signal) => canvasReader.link(form.address, form.token, signal));
+}
+
+/** Starts linking and says so at once. The page asks for the status until it's settled. */
+function linkReader(id: ReaderId, start: (signal: AbortSignal) => Promise<void>): HelperStatus {
+  const job = jobs[id];
+  const turn = ++job.turn;
+  job.stop?.abort();
+  job.stop = new AbortController();
+  job.cancelled = false;
+  job.signIn = { state: id === "google" ? "waiting" : "finishing" };
+  start(job.stop.signal).then(
+    () => {
+      if (turn === job.turn) job.signIn = { state: "idle" };
+      // The student pressed Cancel and then finished in the other window anyway.
+      else if (job.cancelled) void READERS[id].unlink();
+    },
+    (error: unknown) => {
+      if (turn !== job.turn) return;
+      const message = error instanceof Error ? error.message : "That didn't go through. Try again.";
+      job.signIn = { state: "failed", message };
+    },
+  );
+  return current();
+}
+
+async function linkBlackbaud(name: string, manual: boolean): Promise<HelperStatus> {
   cancel?.();
   const mine = ++attemptNumber;
   const tab = manual ? null : openSignInPopup();
@@ -253,7 +313,15 @@ async function complete(mine: number, attempt: string, callback: string, name: s
 }
 
 /** Stops a sign-in that's under way. Everything already on this device stays. */
-export function cancelLink(): HelperStatus {
+export function cancelLink(account: AccountId): HelperStatus {
+  if (account !== "blackbaud") {
+    const job = jobs[account];
+    job.turn++;
+    job.cancelled = true;
+    job.stop?.abort();
+    job.signIn = { state: "idle" };
+    return current();
+  }
   attemptNumber++;
   cancel?.();
   cancel = undefined;
@@ -309,8 +377,14 @@ async function signInQuietly(): Promise<Account | undefined> {
   }
 }
 
-export async function unlink(): Promise<HelperStatus> {
-  cancelLink();
+/** Signs out of one account. The others and the plan stay. */
+export async function unlink(account: AccountId): Promise<HelperStatus> {
+  cancelLink(account);
+  if (account !== "blackbaud") {
+    if (account === "canvas") canvasTyped = "";
+    await READERS[account].unlink();
+    return current();
+  }
   const device = deviceLogin();
   if (device)
     void fetch("/students/device", {
@@ -325,14 +399,30 @@ export async function unlink(): Promise<HelperStatus> {
   return current();
 }
 
-const failed = (message: string): SchoolHomework => ({
-  sources: [{ id: "corvus", name: "Blackbaud", ok: false, message }],
+const failed = (message: string, source = { id: "corvus", name: "Blackbaud" }): SchoolHomework => ({
+  sources: [{ ...source, ok: false, message }],
   assignments: [],
   announcements: [],
 });
 
-/** Renewals work once, so two tabs never read at the same time. */
+/** Every linked account at once. One that can't be read says so and leaves the others alone. */
 export async function read(): Promise<SchoolHomework> {
+  const linked = readers.filter((r) => r.linked());
+  // Google's login can run out while Talon is open. Its reader says so.
+  if (!linked.length && !saved() && googleReader.stopped()) return googleReader.read();
+  if (!linked.length) return readBlackbaud();
+  const unread = (source?: { id: string; name: string }) => () =>
+    failed(`${source?.name ?? "Blackbaud"} couldn't be read. Try Refresh.`, source);
+  return mergeHomework(
+    await Promise.all([
+      ...(saved() ? [readBlackbaud().catch(unread())] : []),
+      ...linked.map((r) => r.read().catch(unread(r.source))),
+    ]),
+  );
+}
+
+/** Renewals work once, so two tabs never read at the same time. */
+async function readBlackbaud(): Promise<SchoolHomework> {
   return !temporary && navigator.locks ? await navigator.locks.request(KEY, readNow) : readNow();
 }
 
@@ -399,10 +489,12 @@ export async function keepSignedIn(): Promise<void> {
 let renewedAt = 0;
 /** One assignment's full page. */
 export const assignment = (id: string): Promise<AssignmentContent> =>
+  readerOf(id)?.assignment(id) ??
   withAccount((account) => getAssignment(request, "", account, id, AbortSignal.timeout(20_000)));
 
 /** One attached file's bytes, or nothing if it can't be sent. */
 export const file = (id: string): Promise<Uint8Array | undefined> =>
+  readerOf(id)?.file(id) ??
   withAccount((account) => getFile(request, "", account, id, AbortSignal.timeout(45_000)));
 
 /** Asks with the school session. One that ran out since the last read is renewed once. */

@@ -28,8 +28,9 @@ export const PACE_RANGE = Object.freeze({ low: 0.5, high: 1.5 });
 export const DIFFICULTY_BONUS = 0.25;
 /** Shortest quiz that counts. One lucky guess would move M_quiz by 30% otherwise. */
 export const MIN_QUIZ_QUESTIONS = 3;
-export const QUIZ_FLOOR = 0.85;
-/** M_quiz = max(0.85, 0.775 + 0.375 Q): 1.0 at Q = 0.6, 1.15 at Q = 1. */
+/** A quiz is extra credit only, so a weak one counts the same as skipping it. */
+export const QUIZ_FLOOR = 1;
+/** M_quiz = max(1, 0.775 + 0.375 Q): 1.0 up to Q = 0.6, then rising to 1.15 at Q = 1. */
 export const QUIZ_LINE = Object.freeze({ intercept: 0.775, slope: 0.375 });
 
 export interface HistoryPoint {
@@ -137,7 +138,7 @@ export function quizResults(
   }
   return [...byCourse.values()];
 }
-/** (9) M_quiz = max(0.85, 0.775 + 0.375 Q); 1.0 when there are fewer than 3 counted questions. */
+/** (9) M_quiz = max(1, 0.775 + 0.375 Q); 1.0 when there are fewer than 3 counted questions. */
 export function quizMultiplier(result?: { correct: number; counted: number }): number {
   if (!result || !Number.isInteger(result.counted) || result.counted < MIN_QUIZ_QUESTIONS) return 1;
   if (!Number.isInteger(result.correct) || result.correct < 0 || result.correct > result.counted)
