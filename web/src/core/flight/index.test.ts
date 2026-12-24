@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import type { Block, Flight } from "../records/index.ts";
-import { act, checkPlan, confirm, createFlightState, minutesWorked, settle } from "./index.ts";
+import {
+  act,
+  checkPlan,
+  confirm,
+  createFlightState,
+  currentBreak,
+  minutesWorked,
+  settle,
+  timeLeft,
+} from "./index.ts";
 import type { Action, FlightState, Result } from "./index.ts";
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 11, 20, 16, minutes)).toISOString();
@@ -284,6 +293,79 @@ describe("Flight", () => {
       ),
     ).toEqual([]);
   });
+  describe("ending a break early", () => {
+    const rest = (minutes: number): Action => ({
+      type: "break",
+      id: "rest",
+      start: at(10),
+      minutes,
+      kind: "unplanned",
+    });
+    const evening = () =>
+      act(
+        createFlightState(
+          flight([block("a", 0, 30), block("b", 30, 60), block("late", 100, 130)]),
+          [{ id: "dinner", title: "Dinner", start: at(70), end: at(80) }],
+          [],
+          [],
+          clock(0),
+        ),
+        { type: "tick" },
+        clock(10),
+      ).state;
+    test("gives the same evening as a break that was always that short", () => {
+      for (const [planned, used] of [
+        [30, 5],
+        [90, 5],
+        [200, 12],
+      ] as const) {
+        const start = evening();
+        let paused = act(start, rest(planned), clock(10)).state;
+        for (let now = 11; now < 10 + used; now += 3)
+          paused = act(paused, { type: "tick" }, clock(now)).state;
+        const back = act(paused, { type: "end-break" }, clock(10 + used)).state;
+        const short = act(start, rest(used), clock(10)).state;
+        expect(back).toEqual(act(short, { type: "tick" }, clock(10 + used)).state);
+        expect(timeLeft(back, "a", clock(10 + used))).toBe(20);
+        expect(back.flight.breaks[0]!.actualEnd).toBe(at(10 + used));
+        expect(back.beforeBreak).toBeUndefined();
+      }
+    });
+    test("never puts a later block before the time the student gave it", () => {
+      const paused = act(evening(), rest(90), clock(10)).state;
+      const back = act(paused, { type: "end-break" }, clock(15)).state;
+      const starts = Object.fromEntries(back.flight.blocks.map((b) => [b.id, b.start]));
+      expect(starts).toMatchObject({ b: at(35), late: at(100) });
+      expect(checkPlan(back.flight, [], [], back.fixedEvents)).toEqual([]);
+    });
+    test("leaves later blocks alone when the plan changed during the break", () => {
+      let state = act(evening(), rest(30), clock(10)).state;
+      state = act(state, { type: "move", blockId: "late", start: at(120) }, clock(12)).state;
+      const planned = state.flight.blocks.filter((b) => b.state === "planned");
+      state = act(state, { type: "end-break" }, clock(15)).state;
+      expect(state.flight.blocks.filter((b) => b.state === "planned")).toEqual(planned);
+      expect(timeLeft(state, "a", clock(15))).toBe(20);
+      expect(state.breaks[0]!.end).toBe(at(15));
+      expect(state.flight.breaks[0]!.actualEnd).toBe(at(15));
+    });
+    test("a break ended the moment it began never happened", () => {
+      const start = evening();
+      const paused = act(start, rest(30), clock(10)).state;
+      expect(act(paused, { type: "end-break" }, clock(10)).state).toEqual(start);
+    });
+    test("lets the next block start when the interrupted one is already done", () => {
+      let state = act(evening(), rest(30), clock(10)).state;
+      state = act(state, { type: "done", blockId: "a" }, clock(12)).state;
+      const start = { type: "start", blockId: "b" } as const;
+      expect(() => act(state, start, clock(15))).toThrow("break isn't over");
+      state = act(state, { type: "end-break" }, clock(15)).state;
+      state = act(state, start, clock(15)).state;
+      expect(state.flight.blocks.find((b) => b.id === "b")!.state).toBe("running");
+    });
+    test("needs a break to end", () => {
+      expect(() => act(evening(), { type: "end-break" }, clock(12))).toThrow("not on a break");
+    });
+  });
   test("a past break removes work from every crossed block and preserves the remainder", () => {
     const state = createFlightState(
       flight([block("a", 0, 30), block("b", 30, 60), block("c", 60, 90)]),
@@ -411,6 +493,9 @@ describe("Flight", () => {
               start: at(now + next(160)),
             };
             coverage.add(kind === 4 ? "move" : "typed move");
+          } else if (kind === 5 && currentBreak(state, Date.parse(at(now)))) {
+            action = { type: "end-break" };
+            coverage.add("end break");
           } else if (kind === 5) {
             action = { type: "tick" };
             coverage.add("no answer");
@@ -451,7 +536,7 @@ describe("Flight", () => {
               after = total(result.state);
             if (after < before - 1e-8) {
               const reported = result.changes
-                .filter((c) => c.kind === "resumed" || c.kind === "removed" || c.kind === "resized")
+                .filter((c) => ["resumed", "removed", "resized", "break-ended"].includes(c.kind))
                 .reduce((sum, c) => sum + (c.minutes ?? 0), 0);
               if (reported + 1e-8 < before - after)
                 throw new Error(
@@ -491,6 +576,7 @@ describe("Flight", () => {
         "break",
         "confirm",
         "done",
+        "end break",
         "go back",
         "more",
         "move",

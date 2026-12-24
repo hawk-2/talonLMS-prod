@@ -82,6 +82,15 @@ export interface FlightState {
   plannedBreaksPerDay: number;
   deferred: Deferred[];
   accountedAt: string;
+  /** The plan just before the current break, kept until the break ends or the plan changes. */
+  beforeBreak?: BeforeBreak;
+}
+interface BeforeBreak {
+  id: string;
+  at: string;
+  blocks: Block[];
+  intervals: WorkInterval[];
+  deferred: Deferred[];
 }
 export interface Change {
   kind: string;
@@ -249,6 +258,7 @@ export type Action =
   | { type: "more"; blockId: string; minutes: number }
   | { type: "move"; blockId: string; start: string }
   | { type: "start"; blockId: string }
+  | { type: "end-break" }
   | { type: "adjust"; blockId: string; start: string; minutes: number }
   | { type: "go-back"; blockId: string; minutes: number }
   | { type: "break"; id: string; start: string; minutes: number; kind: "planned" | "unplanned" }
@@ -395,13 +405,56 @@ function fitActive(state: FlightState, block: Block, now: number, changes: Chang
   }
 }
 
+/** The break going on at a moment, if there is one. */
+export function currentBreak(state: FlightState, now: number): FlightBreak | undefined {
+  return state.breaks.find((b) => time(b.start) <= now && now < time(b.end));
+}
+
+/** Plans the evening again as if the break had only ever been this long. */
+function shortenBreak(
+  state: FlightState,
+  before: BeforeBreak,
+  pause: FlightBreak,
+  now: number,
+  changes: Change[],
+): FlightState {
+  const { beforeBreak: _, ...rest } = state;
+  const earlier: FlightState = {
+    ...rest,
+    flight: {
+      ...state.flight,
+      blocks: before.blocks,
+      breaks: state.flight.breaks.filter((b) => b.id !== pause.id),
+    },
+    breaks: state.breaks.filter((b) => b.id !== pause.id),
+    intervals: before.intervals,
+    deferred: before.deferred,
+    accountedAt: before.at,
+  };
+  const minutes = (now - time(pause.start)) / minute;
+  let next = earlier;
+  // A break ended the moment it began never happened.
+  if (minutes > 0) {
+    const { id, start, kind } = pause;
+    const action: Action = { type: "break", id, start, minutes, kind };
+    const result = act(earlier, action, { now: () => new Date(before.at) });
+    next = result.state;
+    changes.push(...result.changes);
+  }
+  delete next.beforeBreak;
+  advance(next, now, changes);
+  return next;
+}
+
 export function act(input: FlightState, action: Action, clock: Clock): Result {
   const undo = structuredClone(input),
-    state = structuredClone(input),
     changes: Change[] = [];
+  let state = structuredClone(input);
   // Another of the student's devices may have a clock that runs a little ahead of this one.
   const now = Math.max(clock.now().getTime(), time(state.accountedAt));
   advance(state, now, changes);
+  const before = state.beforeBreak;
+  if (action.type !== "tick" || !currentBreak(state, now)) delete state.beforeBreak;
   const find = (id: string) => {
     const block = state.flight.blocks.find((b) => b.id === id);
     if (!block) throw new Error("Block not found");
@@ -453,8 +506,7 @@ export function act(input: FlightState, action: Action, clock: Clock): Result {
       if (block.locked || block.state !== "planned") throw new Error("Block cannot be started");
       if (state.flight.blocks.some((b) => b.state === "running"))
         throw new Error("Finish the running block first.");
-      if (state.breaks.some((b) => time(b.start) <= now && now < time(b.end)))
-        throw new Error("Your break isn't over yet.");
+      if (currentBreak(state, now)) throw new Error("Your break isn't over yet.");
       // Starting work means whatever was going on has ended.
       for (const event of state.fixedEvents)
         if (time(event.start) <= now && now < time(event.end)) event.end = iso(now);
@@ -465,6 +517,22 @@ export function act(input: FlightState, action: Action, clock: Clock): Result {
       changes.push({ kind: "started", blockId: block.id });
       fitActive(state, block, now, changes);
       rearrange(now, block);
+      break;
+    }
+    case "end-break": {
+      const pause = currentBreak(state, now);
+      if (!pause) throw new Error("You're not on a break.");
+      const unused = time(pause.end) - now;
+      if (before?.id === pause.id) state = shortenBreak(state, before, pause, now, changes);
+      else {
+        // The plan changed during the break, so only the block that waited gets shorter.
+        const block = state.flight.blocks.find((b) => b.state === "running" && !b.locked);
+        if (block) block.end = iso(Math.max(now, time(block.end) - unused));
+        pause.end = iso(now);
+        const record = state.flight.breaks.find((b) => b.id === pause.id);
+        if (record) record.actualEnd = pause.end;
+      }
+      changes.push({ kind: "break-ended", minutes: unused / minute });
       break;
     }
     case "adjust": {
@@ -585,6 +653,14 @@ export function act(input: FlightState, action: Action, clock: Clock): Result {
         state.flight.blocks.find((b) => b.state === "running" && !b.locked) ??
         [...affected].reverse().find((b) => !b.locked && b.state !== "done");
       if (!block && !affected.length) throw new Error("No block to readjust");
+      if (end > now)
+        state.beforeBreak = structuredClone({
+          id: action.id,
+          at: iso(now),
+          blocks: state.flight.blocks,
+          intervals: state.intervals,
+          deferred: state.deferred,
+        });
       const previousBreaks = state.breaks;
       state.breaks = [
         ...previousBreaks,

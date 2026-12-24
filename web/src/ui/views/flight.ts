@@ -1,6 +1,6 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
-import { timeLeft } from "../../core/flight/index.ts";
+import { currentBreak, timeLeft } from "../../core/flight/index.ts";
 import type { Block } from "../../core/records/index.ts";
 import { calendarFile } from "../../core/calendar-file/index.ts";
 import { onApple } from "../install.ts";
@@ -68,13 +68,19 @@ function upNext(app: TalonApp, next: Block | undefined, onBreak: boolean): Templ
       app.requestedAction
         ? nothing
         : html`<div class="next-actions">
-            <button
-              class="primary"
-              ?disabled=${onBreak || next.locked}
-              @click=${() => app.doAction({ type: "start", blockId: next.id })}
-            >
-              Start now</button
-            ><button
+            ${
+              onBreak
+                ? html`<button class="primary" @click=${() => app.doAction({ type: "end-break" })}>
+                    End break
+                  </button>`
+                : html`<button
+                    class="primary"
+                    ?disabled=${next.locked}
+                    @click=${() => app.doAction({ type: "start", blockId: next.id })}
+                  >
+                    Start now
+                  </button>`
+            }<button
               ?disabled=${next.locked}
               @click=${() => (app.requestedAction = { type: "adjust", blockId: next.id })}
             >
@@ -199,9 +205,7 @@ export function flightView(app: TalonApp): TemplateResult {
   const now = app.clock.now();
   const running = app.runner?.flight.blocks.find((b) => b.state === "running");
   const open = app.runner?.flight.blocks.filter((b) => b.state === "unconfirmed") ?? [];
-  const pause = app.runner?.breaks.find(
-    (p) => Date.parse(p.start) <= now.getTime() && now.getTime() < Date.parse(p.end),
-  );
+  const pause = app.runner ? currentBreak(app.runner, now.getTime()) : undefined;
   const left = running ? wholeSeconds(timeLeft(app.runner!, running.id, app.clock)) : 0;
   const pauseLeft = pause ? wholeSeconds((Date.parse(pause.end) - now.getTime()) / 60000) : 0;
   const shown = pause ? pauseLeft : left;
@@ -312,11 +316,17 @@ export function flightView(app: TalonApp): TemplateResult {
             </div>
             ${askBox(app)}
             <div class="dock-bar">
-              <button
-                @click=${() => (app.requestedAction = { type: "break", blockId: running.id })}
-              >
-                Take a break</button
-              ><button
+              ${
+                pause
+                  ? html`<button @click=${() => app.doAction({ type: "end-break" })}>
+                      Resume
+                    </button>`
+                  : html`<button
+                      @click=${() => (app.requestedAction = { type: "break", blockId: running.id })}
+                    >
+                      Take a break
+                    </button>`
+              }<button
                 @click=${() => (app.requestedAction = { type: "more", blockId: running.id })}
               >
                 More time
