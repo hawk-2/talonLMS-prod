@@ -292,6 +292,8 @@ test.describe("with a finger", () => {
     await expect(bars).toHaveAttribute("aria-valuenow", "20");
     await touch("touchMove", row.x + step * 7.5, row.y + 40);
     await expect(bars).toHaveAttribute("aria-valuenow", "40");
+    // Lifted in the middle of a jump this long, it's a fling, and Chrome ignores the next tap.
+    await page.waitForTimeout(150);
     await touch("touchEnd");
     await dialog.getByRole("button", { name: "Lengthen by 5 minutes" }).tap();
     await dialog.getByRole("button", { name: "Done" }).tap();
