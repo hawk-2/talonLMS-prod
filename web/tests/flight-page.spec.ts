@@ -50,6 +50,31 @@ test.describe("on a phone", () => {
     await expect(problem).toBeInViewport({ ratio: 1 });
   });
 
+  test("a new minute leaves a block the student is still changing alone", async ({ page }) => {
+    await plan(page);
+    // The first number Talon gives each block has to be in before the minute changes.
+    await expect(
+      page.getByRole("button", { name: /unplaced/ }).filter({ hasText: /\d\s*min/ }),
+    ).toHaveCount(2);
+    await page.getByRole("button", { name: /Essay draft.*unplaced/ }).focus();
+    for (const key of ["Enter", "ArrowDown", "ArrowDown"]) await page.keyboard.press(key);
+    const block = page.getByRole("button", { name: /^Essay draft, editable, 6:05 PM/ });
+    await expect(block).toBeFocused();
+    await page.clock.fastForward("01:00");
+    await expect(page.getByRole("img", { name: "Current time 6:01 PM" })).toBeAttached();
+    await expect(block).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    // The same goes for a length that's been picked but not saved yet.
+    await page.getByRole("button", { name: /Cell respiration.*unplaced/ }).click();
+    const minutes = page.getByRole("slider", { name: /^Minutes for Cell/ });
+    const before = Number(await minutes.getAttribute("aria-valuenow"));
+    await page.getByRole("button", { name: "Lengthen by 5 minutes" }).click();
+    await page.clock.fastForward("01:00");
+    await expect(page.getByRole("img", { name: "Current time 6:02 PM" })).toBeAttached();
+    await expect(minutes).toHaveAttribute("aria-valuenow", String(before + 5));
+  });
+
   test("a message never covers the assignment, and a break form closes with its block", async ({
     page,
   }) => {
