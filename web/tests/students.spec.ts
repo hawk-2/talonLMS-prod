@@ -668,8 +668,11 @@ test("a whole evening moves between a phone and a laptop", async ({ browser }) =
   await look(b, "flying");
 
   // A break and more time, both on the phone.
-  // Jumping five minutes at once would send every check in one go.
-  await Promise.all([phone, laptop].map((d) => d.context.clock.fastForward("05:00")));
+  // Jumping there at once would send every check in one go. This block ends about 6:05:30 and the
+  // next one runs about 6:06:30, so a slow computer doesn't push either into another minute.
+  const jump = (time: string) =>
+    Promise.all([phone, laptop].map((d) => d.context.clock.fastForward(time)));
+  await jump("04:35");
   await a.getByRole("button", { name: "Take a break" }).click();
   await pass(500);
   await look(a, "break");
@@ -708,6 +711,7 @@ test("a whole evening moves between a phone and a laptop", async ({ browser }) =
   await pass(6000);
   await expect(a.getByRole("button", { name: "Hold to finish" })).toHaveCount(0);
   await look(a, "between");
+  await jump("00:45");
   await a.getByRole("button", { name: "Start now" }).click();
   await pass(9000);
   await hold(a);
@@ -748,7 +752,7 @@ test("a whole evening moves between a phone and a laptop", async ({ browser }) =
     }
 
   // The next afternoon starts a new evening on both.
-  await Promise.all([phone, laptop].map((d) => d.context.clock.fastForward("21:00:00")));
+  await jump("21:00:00");
   await a.getByRole("button", { name: "Report", exact: true }).click();
   await look(a, "next-afternoon");
   await a.getByRole("button", { name: "Plan tonight's homework" }).click();

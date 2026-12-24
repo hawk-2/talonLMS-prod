@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { finishOpening, paint, startOpening, unpainted } from "./hawk-frames.ts";
 
 test.use({
   viewport: { width: 390, height: 844 },
   timezoneId: "America/New_York",
   contextOptions: { reducedMotion: "no-preference" },
 });
+test.beforeEach(({ page }) => unpainted(page));
 
 const hawk = (page: Page) => page.locator(".band talon-hawk");
 const picture = (page: Page) => hawk(page).screenshot();
@@ -50,10 +52,12 @@ async function open(page: Page) {
 }
 
 test("with no Flight on, the hawk flies in, lands and keeps breathing", async ({ page }) => {
+  test.slow(); // Each picture of the hawk can take seconds without a graphics card.
   await watchWings(page);
   await open(page);
-  expect(await flew(page)).toBe(true);
+  await expect.poll(() => flew(page)).toBe(true);
   await expect.poll(() => fold(page)).toBe(1);
+  await paint(page);
   let last = await picture(page);
   for (let k = 0; k < 4; k++) {
     await page.waitForTimeout(700);
@@ -65,9 +69,10 @@ test("with no Flight on, the hawk flies in, lands and keeps breathing", async ({
 
 test("the opening ends with the hawk on its rooftop", async ({ page }) => {
   await watchWings(page);
-  await page.goto("/");
-  await expect(page.locator("#opening")).toHaveCount(0, { timeout: 5000 });
-  await expect.poll(() => fold(page), { timeout: 2500 }).toBe(1);
+  await startOpening(page, "/");
+  await finishOpening(page);
+  await page.clock.runFor(2500);
+  expect(await fold(page)).toBe(1);
 });
 
 test("the hawk lands on each page that has it, and flies during a Flight", async ({ page }) => {
@@ -118,7 +123,7 @@ test("the hawk flies in again when Talon comes back", async ({ page }) => {
   await see(page, "hidden");
   await see(page, "visible");
   expect(await flights(page)).toBe(1);
-  await expect.poll(() => flights(page), { timeout: 3000 }).toBe(0);
+  await expect.poll(() => flights(page), { timeout: 15_000 }).toBe(0);
   const end = (await hawk(page).boundingBox())!;
   expect(Math.abs(end.x - home.x)).toBeLessThan(1);
   expect(Math.abs(end.y - home.y)).toBeLessThan(1);
@@ -126,6 +131,7 @@ test("the hawk flies in again when Talon comes back", async ({ page }) => {
 
 test("with reduced motion the hawk stays still and in sight", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await paint(page);
   await open(page);
   const first = await picture(page);
   await see(page, "hidden");
@@ -155,9 +161,9 @@ test("one wingbeat runs from the opening into the page, easing off slowly", asyn
       return send.apply(this, args);
     } as any;
   });
-  await page.goto("/?scene=block-ending");
-  await expect(page.locator("#opening")).toHaveCount(0, { timeout: 5000 });
-  await page.waitForTimeout(6000);
+  await startOpening(page, "/?scene=block-ending");
+  await finishOpening(page);
+  await page.clock.runFor(6000);
   const beats: [number, number][] = await page.evaluate(() => (window as any).beats);
   // No frame moves the wingtip far, so nothing snaps when the page takes over.
   const fastest = beats
@@ -232,9 +238,10 @@ for (const [name, width, height] of [
         return one.call(this, spot, value);
       };
     });
-    await page.goto("/");
-    await expect(page.locator("#opening")).toHaveCount(0, { timeout: 5000 });
-    await expect.poll(() => fold(page), { timeout: 2500 }).toBe(1);
+    await startOpening(page, "/");
+    await finishOpening(page);
+    await page.clock.runFor(2500);
+    expect(await fold(page)).toBe(1);
     const sizes: number[] = await page.evaluate(() => (window as any).sizes);
     expect(sizes.length).toBeGreaterThan(20);
     expect(sizes[0]).toBeGreaterThan(sizes.at(-1)! * 2);
