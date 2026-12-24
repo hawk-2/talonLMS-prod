@@ -99,7 +99,7 @@ function perched(ms: number): { stopped: number; pose: number[] } {
       0.25 * shrug,
       -0.25 * brake * (1 - down) + settled * (0.05 + 0.02 * breath) + 0.12 * shrug,
       0.03 * settled * Math.sin(rest * 0.0007),
-      0.5 * brake * (1 - down) - 0.42 * down + 0.1 * shrug,
+      0.5 * brake * (1 - down) - 0.75 * down + 0.1 * shrug,
       stand - reach,
       0,
       0,

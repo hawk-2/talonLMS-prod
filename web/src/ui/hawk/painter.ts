@@ -1,3 +1,4 @@
+import { gripOf } from "./foot.ts";
 import type { Look } from "./looks.ts";
 import { SHAPE } from "./shape.ts";
 
@@ -40,10 +41,13 @@ const HEAD = 2;
 const NECK = [0, 0.45, 0.44] as const;
 const CHEST = [0, 0.2, 0.39] as const;
 
+/** How much further back a perched hawk's legs are. */
+const LEGS_BACK = 0.09;
+
 const PLACE = `#version 300 es
 precision highp float;
 uniform mat3 camera; uniform vec3 target; uniform float away; uniform mat3 tilt; uniform vec3 middle;
-uniform vec4 lens; uniform vec4 bones[${BONES * 3}]; uniform float fold;
+uniform vec4 lens; uniform vec4 bones[${BONES * 3}]; uniform float fold; uniform float grip;
 out vec3 facing; out vec3 toward;
 float ease(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // How far a part has moved, between two neighbors.
@@ -55,15 +59,21 @@ mat3x4 moved(float bone) {
 // A point and a direction, carried by the parts around them. Across the shoulder the body hands over to the
 // wing by place alone, so feathers that lie on each other move together and never cut through.
 void carry(float bone, inout vec3 p, inout vec3 n) {
-  mat3x4 m = moved(bone);
+  // A turn of the head is shared out along the whole neck, so its feathers don't bunch up or pull apart.
+  float neck = 1.0 + ease(0.33, 0.56, p.y);
+  mat3x4 m = moved(bone < 1.0 || bone > 2.0 ? bone : neck);
   if (bone < ${LEG}.0) {
     float out_ = abs(p.x), wing = ease(0.03, 0.21, out_) * ease(0.35, 0.43, p.z + max(0.0, out_ - 0.12)) * (1.0 - fold);
     if (bone > 2.0) {
-      if (wing < 1.0) m = moved(p.y < 0.3 ? 1.0 - ease(0.0, -0.2, p.y) : 1.0) * (1.0 - wing) + m * wing;
+      if (wing < 1.0) m = moved(p.y < 0.3 ? 1.0 - ease(0.0, -0.2, p.y) : neck) * (1.0 - wing) + m * wing;
     } else {
       wing *= clamp(min(bone * 6.0, 2.0 - bone), 0.0, 1.0);
       if (wing > 0.0) m = m * (1.0 - wing) + moved((p.x > 0.0 ? ${WING}.0 : ${WING + 10}.0) + max(0.0, out_ - 0.13) / 0.13) * wing;
     }
+  } else {
+    // The top of the thigh stays with the belly, and the rest swings with the leg.
+    float leg = ease(0.35, 0.24, p.z);
+    m = moved(1.0) * (1.0 - leg) + m * leg;
   }
   p = vec4(p, 1.0) * m;
   n = vec4(n, 0.0) * m;
@@ -78,18 +88,34 @@ void show(vec3 p, vec3 n) {
   toward = (target + vec3(camera[0].z, camera[1].z, camera[2].z) * away) - world;
 }`;
 
+/**
+ * The outside of the body's plumage, measured from hawk.mesh: how wide and how high it is and where its
+ * middle is, each as a cubic along y. Past the ends it stays the same, which lays the wingtips on the tail.
+ */
+export const PLUMAGE = {
+  from: -0.25,
+  to: 0.44,
+  wide: [0.1168, 0.2513, 0.1242, -1.4369],
+  high: [0.1117, 0.2775, -0.3189, -0.761],
+  middle: [0.3885, -0.0035, -0.0046, 0.4882],
+} as const;
+const cubic = (c: readonly number[]) => `dot(vec4(${c.map((v) => v.toFixed(4)).join(", ")}), y_)`;
+
 /** Where a wing's feathers go as it folds: along the side of the body, pointing at the tail. */
 const FOLD = `
 // How folded this part of the wing is. The arm closes first and the hand slides in under it.
 float folded(float out_) { return ease(0.0, 1.0, fold * 1.35 - 0.35 * ease(0.2, 1.1, out_)); }
-// A place on the folded wing: along the body, and around it from the back down.
+// A place on the folded wing: along the body, and around it from the back down. Its front edge goes under
+// the breast feathers and its top edge under the ones on the back.
 vec3 wrap(float y, float around, float lift, float sign_, out vec3 away_) {
-  float wide = 0.066 + 0.108 * ease(-0.42, 0.10, y) - 0.062 * ease(0.30, 0.50, y);
-  float high = 0.030 + 0.098 * ease(-0.42, 0.14, y) - 0.030 * ease(0.32, 0.50, y);
-  float mid = 0.392 - 0.030 * ease(0.0, -0.45, y);
+  float t = clamp(y, ${PLUMAGE.from}, ${PLUMAGE.to});
+  vec4 y_ = vec4(1.0, t, t * t, t * t * t);
+  float wide = ${cubic(PLUMAGE.wide)}, high = ${cubic(PLUMAGE.high)}, mid = ${cubic(PLUMAGE.middle)};
   vec2 d = vec2(sin(around), cos(around));
   away_ = normalize(vec3(sign_ * d.x / wide, 0.0, d.y / high));
-  return vec3(sign_ * d.x * wide, y, mid + d.y * high) + away_ * lift;
+  float front = 0.235 + 0.14 * clamp((around - 0.5) / 1.1, 0.0, 1.0) - 0.25 * pow(max(0.0, around - 1.1), 2.0);
+  float open = ease(front, front - 0.17, y) * max(ease(0.35, 0.75, around), ease(0.02, -0.08, y));
+  return vec3(sign_ * d.x * wide, y, mid + d.y * high - 0.022 * ease(-0.18, -0.42, y)) + away_ * mix(-0.016, lift, open);
 }`;
 
 /** The body under the feathers, the bill, the eyes and the feet. */
@@ -103,13 +129,13 @@ void main() {
     vec3 flat_ = p;
     carry(bone / 8.0, p, n);
     if (fold > 0.0 && bone > 23.5 && bone < ${LEG * 8}.0) {
-      // The arm tucks inside the body, under its folded feathers.
+      // The arm tucks inside the body ahead of its feathers, so it never shows between them.
       vec3 in_ = vec3(sign(flat_.x) * min(abs(flat_.x), 0.05), clamp(flat_.y, 0.0, 0.3), 0.39), none = n;
       in_ = vec4(in_, 1.0) * moved(1.0);
-      p = mix(p, in_, folded(abs(flat_.x)));
+      p = mix(p, in_, ease(0.0, 0.62, fold));
     }
   }
-  mark = at; shade = tint; bottom = sole; part = int(matter + 0.5);
+  mark = at; shade = matter > 4.5 ? tint * grip : tint; bottom = sole; part = int(matter + 0.5);
   show(p, n);
 }`;
 
@@ -145,38 +171,71 @@ void main() {
   float loose = look.z;
   if (int(held.w + 0.5) == 2) {
     // The tail spreads, sways and lifts from its root.
-    float t = v * v * (1.5 - 0.5 * v);
-    p.x += p.x * air.w * t + (p.y - a.y) * -sin(air.z * t);
+    float t = v * v * (1.5 - 0.5 * v), line = mix(mix(a.x, b.x, v), mix(b.x, c.x, v), v);
+    p.x = a.x + (line - a.x) * (1.0 + 1.3 * air.w) + s.x * u * w;
+    // Closed, its outer feathers reach nearly as far as the middle ones.
+    p.y += 1.5 * (abs(a.x) - 0.005) * min(0.0, air.w) * v;
+    // They all lie on one arch, each a little under the next one in, so they can't cut through each other.
+    float span = 0.052 + 0.2 * v, arch = (0.015 + 0.02 * v) / (span * span) - 1.2 * min(0.0, air.w) * v;
+    p.z = 0.392 - 0.016 * v - arch * p.x * p.x - 0.15 * abs(a.x) - (a.x > 0.0 ? 0.0007 : 0.0);
+    n = normalize(vec3(2.0 * arch * p.x + sign(s.x) * 0.22 * u, 0.0, 1.0));
+    p.x += (p.y - a.y) * -sin(air.z * t);
     p.z -= (p.y - a.y) * sin(air.y * t);
   } else {
     float push = air.x * loose * v * v;
     p += vec3(0.0, 0.0, 1.0) * push * reach * 0.75 - normalize(c - a) * push * push * reach * 0.3;
     n = normalize(n - normalize(c - a) * push * 1.2);
   }
+  stain = tint; trim = extra;
+  if (held.x > ${LEG * 8 - 1}.0) {
+    // The thigh comes out from under the belly's feathers, and matches them.
+    vec2 hip = vec2(a.x > 0.0 ? 0.075 : -0.075, 0.24);
+    p.xy = hip + (p.xy - hip) * (1.0 - 0.6 * ease(0.25, 0.34, p.z));
+    stain = vec4(0.0, 0.74, 0.55, 0.0); trim.x = 0.12;
+  }
   float bone = mix(held.x, held.y, v) / 8.0;
+  if (fold > 0.0 && shape == 0 && int(held.w + 0.5) == 3 && held.x < 8.5 && held.x > 7.5) {
+    // The last feathers of the back stand up over a spread wing. They lie down on a folded one.
+    float down = fold * v * ease(0.07, 0.01, a.y);
+    p.z -= 0.045 * v * down;
+    n = normalize(n - vec3(0.0, 0.5 * down, 0.0));
+  }
   carry(bone, p, n);
+  float packed = 0.0;
   if (fold > 0.0 && held.x > 23.5 && held.x < ${LEG * 8}.0) {
-    float out_ = abs(a.x), side_ = a.x < 0.0 ? -1.0 : 1.0, under = up.z < 0.0 ? 1.0 : 0.0;
+    float out_ = abs(a.x), side_ = a.x < 0.0 ? -1.0 : 1.0;
     float chord = max(0.0, 0.36 + 0.18 * min(out_, 0.72) - 0.16 * max(0.0, out_ - 0.72) - a.y);
     float hand_ = ease(0.70, 1.06, out_), arm = min(out_ / 0.72, 1.0);
     bool long_ = int(held.w + 0.5) == 1;
     // The arm's feathers stack from the wing's lower edge up to the back. The hand's lie under them.
     float around = mix(long_ ? 0.66 : 0.50, 1.62, pow(arm, 0.8)) - 0.42 * hand_ - chord * (long_ ? 0.0 : 0.9);
-    float start_ = 0.375 - 0.14 * (1.0 - arm) - (long_ ? 0.05 + 0.10 * hand_ : chord * 1.0);
-    float lift = long_ ? mix(0.012, 0.002, hand_) : (0.022 + 0.014 * (1.0 - chord / 0.4)) * mix(0.35, 1.0, ease(0.40, 0.24, start_));
-    lift = mix(lift, -0.06, under);
-    float length_ = reach * (long_ ? mix(0.92, 0.86, hand_) : 0.95);
-    float y = start_ - length_ * v, close_ = mix(around, 0.52, long_ ? 0.55 * v * v : 0.0);
-    vec3 off; vec3 q = wrap(y, close_, lift + 0.004 * v, side_, off);
-    vec3 back = vec3(0.0, -1.0, 0.0), across = normalize(cross(back, off)) * half_;
-    q += across * u * w - off * 0.22 * half_ * u * u * w;
-    vec3 m = normalize(off + across / half_ * 0.44 * u);
+    float start_ = 0.375 - 0.14 * (1.0 - arm) - (long_ ? 0.05 + 0.10 * hand_ : min(chord, 0.12 + 0.55 * chord));
+    // The wrist is round.
+    start_ -= 0.25 * pow(max(0.0, around - 1.1), 2.0);
+    float lift = long_ ? 0.008 - 0.002 * arm - 0.003 * hand_ : mix(0.009, 0.005, arm) + 0.004 * (1.0 - min(chord / 0.2, 1.0)) + 0.12 * (1.0 - fold) * ease(0.85, 0.65, fold);
+    float length_ = reach * (long_ ? 0.96 : 0.95);
+    float y = start_ - length_ * v, close_ = mix(around, 0.52 + 0.06 * hand_, long_ ? 0.55 * v * v : 0.0);
+    // Each feather curves around the body. None crosses the middle of the back or dips into the tail.
+    float bent = clamp(close_ - side_ * u * w * half_ / mix(0.075, 0.155, ease(-0.25, 0.20, y)), 0.10, mix(1.25, 2.6, ease(-0.25, -0.05, y)));
+    vec3 off; vec3 q = wrap(y, bent, lift + (long_ ? 0.004 : 0.008) * v + 0.0015 * u * w - 0.04 * half_ * u * u * w, side_, off);
+    vec3 across = normalize(cross(vec3(0.0, -1.0, 0.0), off));
+    vec3 m = normalize(off + across * 0.44 * u);
+    // The ones on the wing's underside end up inside, where nothing shows.
+    if (up.z < 0.0) q = vec3(side_ * 0.04, clamp(start_, 0.0, 0.3), 0.39);
     mat3x4 body = moved(1.0);
     q = vec4(q, 1.0) * body; m = vec4(m, 0.0) * body;
-    float f = folded(out_);
-    p = mix(p, q, f); n = normalize(mix(n, m, f));
+    // The long feathers get there first, so the small ones close over them.
+    float f = max(folded(out_), ease(0.50, long_ ? 0.85 : 0.88, fold));
+    packed = f;
+    // Near the end, what's left to go closes in on the body first, so no small feather is left standing off it.
+    vec3 left_ = (p - q) * (1.0 - f), outward = vec4(off, 0.0) * body;
+    if (!long_) left_ -= outward * max(0.0, dot(left_, outward)) * ease(0.66, 0.82, fold);
+    p = q + left_; n = normalize(mix(n, m, f));
   }
-  spot = vec2(u, v); wide = half_; tone = look; stain = tint; trim = extra; kind = int(held.w + 0.5); hand = trim.w * 2.0 - 1.0;
+  spot = vec2(u, v); wide = half_; tone = look;
+  // Packed together, the wing's small feathers show less of their pale edges and lie deeper in shade.
+  if (packed > 0.0 && int(held.w + 0.5) != 1) { stain.w *= 1.0 - 0.6 * packed; tone.w *= 1.0 - 0.2 * packed; }
+  kind = int(held.w + 0.5); hand = trim.w * 2.0 - 1.0;
   show(p, n);
 }`;
 
@@ -229,13 +288,16 @@ void main() {
   else if (part == 3) {
     // shade.x runs from the middle of the eye to its edge.
     float a = shade.x;
-    c = mix(vec3(0.004), mix(vec3(0.42, 0.17, 0.03), vec3(0.75, 0.40, 0.08), sm(0.16, 0.30, a)), sm(0.150, 0.185, a));
+    c = mix(vec3(0.004), mix(vec3(0.42, 0.17, 0.03), vec3(0.75, 0.40, 0.08), sm(0.11, 0.26, a)), sm(0.095, 0.115, a));
     c = mix(c, vec3(0.006), sm(0.31, 0.36, a)); gloss = 1.0;
   } else if (part == 4) c = mix(colors[0], colors[1], shade.x) * 0.9;
   else {
     // Scales run across the toes.
     float rows = mark.y * 95.0 + mark.x * 30.0, clear_ = 1.0 - sm(0.2, 0.6, fwidth(rows));
     c = colors[4] * (1.0 - 0.09 * clear_ * sm(0.62, 0.98, abs(fract(rows) * 2.0 - 1.0))); gloss = 0.12;
+    // Black talons.
+    float claw = sm(0.35, 0.65, shade.x);
+    c = mix(c, colors[6] * 0.8 + vec3(0.008), claw); gloss += 0.4 * claw;
   }
   finish(lit(c, n, 1.0, 0.0, gloss), part == 5 ? bottom : 1.0);
 }`;
@@ -540,6 +602,9 @@ export class Painter {
   private air = [0, 0, 0, 0];
   private fold = 0;
   private stand = 0;
+  /** How far its feet have changed for the perch, and what changes. */
+  private grip = 0;
+  private toe: ReturnType<typeof gripOf>;
   private view = 0;
   private pin = 0;
 
@@ -553,6 +618,7 @@ export class Painter {
     this.spots = new Float32Array(BONES * 9);
     // The legs in the gliding pose, before the air moves them.
     this.settle(SHAPE.glide);
+    this.toe = gripOf(this.feet, mesh.leg);
     const { leg } = mesh;
     const pick = (n: number, on: (x: number, y: number, z: number) => boolean) => {
       const found: number[] = [];
@@ -575,13 +641,16 @@ export class Painter {
     // How far each foot's point is along its leg, from the hip.
     this.long = [0, 1].map((n) => pick(n, () => true));
     this.along = new Float32Array(SHAPE.points);
+    this.firm = new Float32Array(SHAPE.points);
     for (const points of this.long) {
       const depth = points.map((i) => -this.feet[i * 3 + 2]!);
       const near = depth.reduce((a, b) => Math.min(a, b));
       const far = depth.reduce((a, b) => Math.max(a, b)) - near;
       points.forEach((i, k) => {
+        const swing = (d: number) => d ** 2 * (1.5 - 0.5 * d);
         const d = (depth[k]! - near) / far;
-        this.along[i] = d ** 2 * (1.5 - 0.5 * d);
+        this.along[i] = swing(d);
+        this.firm[i] = swing(Math.min(1, d / 0.74));
       });
     }
     this.findParts();
@@ -592,6 +661,8 @@ export class Painter {
     canvas.addEventListener("webglcontextrestored", () => this.setUp());
   }
   private along: Float32Array;
+  /** The same on a perch, where the whole foot turns as one and stays flat. */
+  private firm: Float32Array;
   /** Fails where the browser has no WebGL 2. */
   static async on(canvas: HTMLCanvasElement): Promise<Painter> {
     const loaded = await readMesh();
@@ -615,7 +686,7 @@ export class Painter {
       if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
         throw new Error(`The hawk can't be drawn: ${gl.getProgramInfoLog(program)}`);
       const uniforms: Uniforms = {};
-      for (const name of "camera target away tilt middle lens bones fold air colors shown gold card behind corner".split(
+      for (const name of "camera target away tilt middle lens bones fold grip air colors shown gold card behind corner".split(
         " ",
       ))
         uniforms[name] = gl.getUniformLocation(program, name);
@@ -675,6 +746,8 @@ export class Painter {
     give(hard, "sole", 1, gl.UNSIGNED_BYTE, true, 0, 0);
     buffer(new Uint8Array(SHAPE.points).fill(5));
     give(hard, "matter", 1, gl.UNSIGNED_BYTE, false, 0, 0);
+    buffer(this.toe.talon);
+    give(hard, "tint", 2, gl.UNSIGNED_BYTE, true, 0, 0);
     order(triangles);
 
     const data = buffer(feathers);
@@ -771,12 +844,17 @@ export class Painter {
     this.stand = stand;
     this.air = [tips, lift, sway, fan];
     const at = this.feet;
+    const grip = (this.grip = Math.min(1, view * 1.25));
+    if (grip)
+      // On a perch the legs stand further back, under its weight.
+      for (let i = 0; i < at.length; i++)
+        at[i]! += (this.toe.shift[i]! - (i % 3 === 1 ? LEGS_BACK : 0)) * grip;
     if (trail)
       this.long.forEach((points, n) => {
         const [, y, z] = this.middleOf(this.hips[n]![0]);
         for (const p of points) {
           const i = p * 3;
-          const t = this.along[p]!;
+          const t = this.along[p]! + (this.firm[p]! - this.along[p]!) * grip;
           const angle = (trail + (n ? -apart : apart)) * t;
           const [dy, dz] = [at[i + 1]! - y, at[i + 2]! - z];
           at[i]! += dz * Math.sin(swing * t);
@@ -882,6 +960,7 @@ export class Painter {
         gl.uniformMatrix3fv(u.tilt!, false, [1, 0, 0, 0, cos, sin, 0, -sin, cos]);
         gl.uniform4fv(u.bones!, this.moves);
         gl.uniform1f(u.fold!, this.fold);
+        gl.uniform1f(u.grip!, this.grip);
         if (u.air) gl.uniform4fv(u.air, this.air);
         gl.uniform3fv(u.colors!, palette(shot.look));
         gl.uniform1f(u.shown!, shot.shown ?? 1);
