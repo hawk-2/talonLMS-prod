@@ -1,7 +1,8 @@
 import { css } from "lit";
 
 export const installStyles = css`
-  .install {
+  .install,
+  .calendar-offer dialog {
     box-sizing: border-box;
     width: min(calc(100vw - 28px), 420px);
     max-height: calc(100dvh - 32px);
@@ -13,11 +14,21 @@ export const installStyles = css`
     border-radius: 22px;
     box-shadow: 0 24px 60px rgb(11 20 40 / 0.45);
   }
-  .install::backdrop {
+  .install::backdrop,
+  .calendar-offer dialog::backdrop {
     background: rgb(11 20 40 / 0.6);
   }
-  .install h2 {
+  .install h2,
+  .calendar-offer h2 {
     font-size: 22px;
+  }
+  .calendar-offer {
+    margin: 0 0 16px;
+  }
+  .calendar-offer .stack :is(button, input),
+  .calendar-offer .link {
+    box-sizing: border-box;
+    width: 100%;
   }
   .feed {
     margin: 0 0 20px;
@@ -32,6 +43,7 @@ export const installStyles = css`
     font-weight: 600;
     line-height: 44px;
   }
+  .calendar-offer .install-steps,
   .feed .install-steps {
     max-width: 420px;
     margin-top: 14px;

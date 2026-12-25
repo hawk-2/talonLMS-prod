@@ -1,5 +1,6 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
+import type { FixedEvent } from "../../core/records/index.ts";
 import { MAX_CALENDARS, calendarLabels, eventsOf } from "../../core/calendar-feed/links.ts";
 
 const pill = (x: number, y: number, width: number, text: string, on = false) =>
@@ -95,7 +96,12 @@ export function calendarLinkView(app: TalonApp): TemplateResult | typeof nothing
 const addView = (app: TalonApp, label: string) =>
   html`<details ?open=${app.addingCalendar || !!app.calendarError}>
     <summary>${label}</summary>
-    <div class="feed-from" role="group" aria-label="Which calendar">
+    ${guide(app)}
+  </details>`;
+
+/** Pictures of where the link is, then a place to paste it. `after` runs once a try has ended. */
+const guide = (app: TalonApp, after = () => {}) =>
+  html`<div class="feed-from" role="group" aria-label="Which calendar">
       ${(["iphone", "google"] as const).map(
         (kind) =>
           html`<button
@@ -112,12 +118,12 @@ const addView = (app: TalonApp, label: string) =>
       ${app.calendarKind === "iphone" ? "Anyone who has this link can see that calendar. Talon keeps it on this device." : "Keep this link secret. Talon keeps it on this device. Some school accounts hide it."}
     </p>
     ${app.calendarError ? html`<p class="warning" role="alert">${app.calendarError}</p>` : nothing}
-    <form class="stack" @submit=${app.linkCalendar}>
+    <form class="stack" @submit=${(e: SubmitEvent) => void app.linkCalendar(e).then(after)}>
       <button
         type="button"
         class="primary"
         ?disabled=${app.addingCalendar}
-        @click=${app.pasteCalendar}
+        @click=${() => void app.pasteCalendar().then(after)}
       >
         ${app.addingCalendar ? "Reading your calendar…" : "Paste my link"}
       </button>
@@ -126,5 +132,40 @@ const addView = (app: TalonApp, label: string) =>
         <input name="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" />
       </label>
       <button ?disabled=${app.addingCalendar}>Import</button>
-    </form>
-  </details>`;
+    </form>`;
+
+const dialogOf = (e: Event) =>
+  (e.currentTarget as HTMLElement).closest(".calendar-offer")?.querySelector("dialog");
+/** True when an event shows on tonight's timeline. */
+const busyTonight = (app: TalonApp) =>
+  app.state.fixedEvents.some(
+    (e) =>
+      Date.parse(e.end) > Date.parse(app.opening()) &&
+      Date.parse(e.start) < Date.parse(app.draft.stopTime),
+  );
+
+/**
+ * One button on the plan page, for an empty evening with no calendar linked. It opens the picture
+ * guide. Linking a calendar takes away the button and the pop-up.
+ */
+export function calendarOffer(app: TalonApp): TemplateResult | typeof nothing {
+  if (!app.live || app.calendars.links.length || busyTonight(app)) return nothing;
+  const added = () => {
+    if (!app.calendars.links.length || busyTonight(app)) return;
+    const text = "Calendar added. It has nothing on it tonight.";
+    app.message = text;
+    setTimeout(() => {
+      if (app.message === text) app.message = "";
+    }, 5000);
+  };
+  return html`<div class="calendar-offer">
+    <button aria-haspopup="dialog" @click=${(e: Event) => dialogOf(e)?.showModal()}>
+      Add my calendar
+    </button>
+    <dialog aria-labelledby="calendar-offer-title" @close=${() => (app.calendarError = "")}>
+      <h2 id="calendar-offer-title">Add my calendar</h2>
+      ${guide(app, added)}
+      <button class="link" @click=${(e: Event) => dialogOf(e)?.close()}>Not now</button>
+    </dialog>
+  </div>`;
+}
