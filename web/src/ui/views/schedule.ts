@@ -52,7 +52,7 @@ export function fitSchedule(root: ParentNode) {
 function hours(app: TalonApp, b: Block): { start: string; end: string } {
   const worked =
     app.live && b.state === "done"
-      ? app.runner?.intervals.filter((i) => i.blockId === b.id)
+      ? app.runner?.intervals.filter((i) => i.blockId === b.id && !i.credited)
       : undefined;
   return worked?.length ? { start: worked[0]!.start, end: worked.at(-1)!.end } : b;
 }

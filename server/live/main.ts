@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { createRater, DEFAULT_ESTIMATE_MODEL } from "../estimates/rate.ts";
 import { createQuestionGenerator, DEFAULT_QUIZ_MODEL } from "../quiz/generate.ts";
 import { createAsker } from "../ask/ask.ts";
+import { createHomeworkChecker } from "../homework-check/check.ts";
 import { createReportWriter } from "../report/report.ts";
 import { createProposer } from "../test-dates/propose.ts";
 import { chromeSignIn } from "./chrome.ts";
@@ -45,6 +46,7 @@ const server = await startLiveServer({
           }),
           propose: createProposer({ apiKey, model: process.env.TEST_DATE_MODEL }),
           ask: createAsker({ apiKey, model: process.env.ASK_MODEL }),
+          checkHomework: createHomeworkChecker({ apiKey, model: process.env.CHECK_MODEL }),
           report: createReportWriter({ apiKey, model: process.env.REPORT_MODEL }),
         },
       }

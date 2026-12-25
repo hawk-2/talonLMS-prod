@@ -18,8 +18,10 @@ import { estimateRoute } from "../estimates/server.ts";
 import type { Rater } from "../estimates/rating.ts";
 import { quizRoute } from "../quiz/server.ts";
 import type { Asker } from "../../web/src/core/ask/index.ts";
+import type { HomeworkChecker } from "../../web/src/core/homework-check/index.ts";
 import type { ReportAsker } from "../../web/src/core/written-report/index.ts";
 import { askRoute } from "../ask/server.ts";
+import { homeworkCheckRoute } from "../homework-check/server.ts";
 import { reportRoute } from "../report/server.ts";
 import { testDatesRoute } from "../test-dates/server.ts";
 import type { GenerateQuestions } from "../../web/src/core/learning/index.ts";
@@ -89,6 +91,7 @@ export interface LiveOptions {
     generate: GenerateQuestions;
     propose: Proposer;
     ask?: Asker;
+    checkHomework?: HomeworkChecker;
     report?: ReportAsker;
   };
   webRoot: string;
@@ -402,6 +405,7 @@ export function liveRoutes(options: LiveOptions): Route[] {
           quizRoute(options.ai.generate),
           testDatesRoute(options.ai.propose),
           askRoute(options.ai.ask ?? (async () => null)),
+          homeworkCheckRoute(options.ai.checkHomework ?? (async () => null)),
           reportRoute(options.ai.report ?? (async () => null)),
         ]
       : []),

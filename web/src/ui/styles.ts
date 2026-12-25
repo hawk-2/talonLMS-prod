@@ -358,6 +358,34 @@ export const styles = css`
     border-radius: var(--radius);
     font-weight: 500;
   }
+  .visit-form {
+    margin: 0;
+  }
+  .visit-form textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 6px 0 12px;
+    padding: 10px 14px;
+    color: var(--night-text);
+    font: 500 16px/1.4 var(--font-body);
+    background: var(--night-raised);
+    border: 1px solid var(--night-outline);
+    border-radius: var(--radius);
+    resize: none;
+  }
+  .visit-form textarea:focus-visible {
+    outline: var(--focus-width) solid var(--gold);
+    outline-offset: 1px;
+  }
+  .visit-pages {
+    margin: 0 0 4px;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+  ul.visit-pages {
+    margin-bottom: 12px;
+  }
   .warning {
     margin: 0 0 16px;
     padding: 12px 16px;

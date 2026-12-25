@@ -23,9 +23,12 @@
           block: block && { id: block.id, title: block.title, end: block.end },
         })
         .catch(() => {});
-    } else if (message.type === "visit-seen" && token(message.id)) {
+    } else if (
+      (message.type === "visit-seen" || message.type === "visit-titles") &&
+      token(message.id)
+    ) {
       void chrome.runtime
-        .sendMessage({ source: "talon-page", type: "visit-seen", id: message.id })
+        .sendMessage({ source: "talon-page", type: message.type, id: message.id })
         .catch(() => {});
     }
   });
@@ -47,6 +50,14 @@
         return;
       const { id, start, minutes, blockId } = visit;
       post({ type: "visit", visit: { id, start, minutes, blockId } });
+      respond(true);
+    } else if (
+      message.type === "titles" &&
+      token(message.id) &&
+      Array.isArray(message.titles) &&
+      message.titles.every(token)
+    ) {
+      post({ type: "titles", id: message.id, titles: message.titles });
       respond(true);
     }
   });

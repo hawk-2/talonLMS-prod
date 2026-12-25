@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { matchesSite, parseSite, STARTING_SITES, updateVisit } from "../visits.js";
+import { addTitle, matchesSite, parseSite, STARTING_SITES, updateVisit } from "../visits.js";
 
 const minute = 60_000;
 const block = { id: "work", end: 15 * minute };
@@ -30,6 +30,15 @@ describe("visits", () => {
     }
     expect(state.visits).toHaveLength(1);
     expect(state.visits[0]).toMatchObject({ start: 0, minutes: 2 });
+  });
+
+  test("keeps the titles of the visit's own pages", () => {
+    const see = (state, now, listed, title) => updateVisit(state, { now, block, listed, title });
+    const first = see(null, 0, true, "Acids and bases - YouTube");
+    const second = see(first, minute, true, "(2) Titration - YouTube");
+    const ended = see(second, 2 * minute, false, "My email");
+    expect(ended.visits[0].titles).toEqual(["Acids and bases - YouTube", "Titration - YouTube"]);
+    expect(see(ended, 3 * minute, true, undefined).active.titles).toBeUndefined();
   });
 
   test("losing window focus ends timing even when the active tab stays listed", () => {
@@ -129,5 +138,17 @@ describe("site input", () => {
     ]) {
       expect(parseSite(site)).toBeNull();
     }
+  });
+});
+
+describe("page titles", () => {
+  test("are cleaned, kept once and limited to the latest six", () => {
+    expect(addTitle(["a"], undefined)).toEqual(["a"]);
+    expect(addTitle(["a"], " \n ")).toEqual(["a"]);
+    expect(addTitle(["a", "b"], "(12) a")).toEqual(["b", "a"]);
+    expect(addTitle([], "x".repeat(300))[0]).toHaveLength(70);
+    let titles = [];
+    for (let i = 0; i < 9; i++) titles = addTitle(titles, `page ${i}`);
+    expect(titles).toEqual(["page 3", "page 4", "page 5", "page 6", "page 7", "page 8"]);
   });
 });
