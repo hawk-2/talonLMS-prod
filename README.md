@@ -33,6 +33,8 @@ bun run build && bun server/live/main.ts
 
 This serves the app at `http://127.0.0.1:4190/`, on this computer only. It opens by asking you to link Blackbaud or Google Classroom. You can also add homework by hand, or turn on mock data to look around as a made-up student. Mock data only lasts for the tab you turned it on in. Once a school is linked, mock data is only available after you sign out in Settings. Mock data and your own plans are saved separately.
 
+Mock data's estimates and written report are the model's own replies, saved with the made-up homework in `web/src/sample/written.ts`. **Check plan** is live: once every block is placed, it sends the plan's titles, classes, times and due dates to the model and shows one thing that works and up to two risks. Calendar event names and notes aren't sent. The button only appears when the model service answers.
+
 A copy of the app hosted as plain files offers mock data and adding homework by hand. It can link Blackbaud too, with the setup under [Put it on a website](#put-it-on-a-website).
 
 Settings come from the environment, and all of them are optional:
@@ -88,7 +90,7 @@ Scramjet, its controller and Epoxy are licensed under AGPL-3.0. Their source is 
 
 ## Hosted model service
 
-The web app checks `/ai/healthz` before enabling model features. Vercel forwards that check to `/healthz` on the Fly service and forwards `/estimate`, `/quiz` and `/test-dates` unchanged. These endpoints share a daily request limit. A rough estimate can be retried when the service becomes available. A student's own adjustment takes precedence.
+The web app checks `/ai/healthz` before enabling model features. Vercel forwards that check to `/healthz` on the Fly service and forwards `/estimate`, `/quiz`, `/test-dates`, `/ask`, `/report` and `/plan-check` unchanged. These endpoints share a daily request limit. A rough estimate can be retried when the service becomes available. A student's own adjustment takes precedence.
 
 Keep `MODEL_KEY` in the service secrets and list trusted web origins in `AI_ORIGINS`. Build from the repository root with `bun build server/ai/main.ts --target=bun --outfile server/ai/dist/main.js`. The Docker build context is `server/ai/`.
 

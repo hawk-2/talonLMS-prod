@@ -14,6 +14,8 @@ import {
   type Snapshot,
 } from "@hawk2/osprey";
 import { feedAddress, readFeed } from "../../web/src/core/calendar-feed/address.ts";
+import type { PlanChecker } from "../../web/src/core/plan-check/index.ts";
+import { planCheckRoute } from "../plan-check/server.ts";
 import { estimateRoute } from "../estimates/server.ts";
 import type { Rater } from "../estimates/rating.ts";
 import { quizRoute } from "../quiz/server.ts";
@@ -85,6 +87,7 @@ export interface LiveOptions {
   fetchFn?: (input: string, init?: RequestInit) => Promise<Response>;
   /** Absent without a model key. The app then uses its fixed estimates and offers no quiz. */
   ai?: {
+    planCheck?: PlanChecker;
     rater: Rater;
     generate: GenerateQuestions;
     propose: Proposer;
@@ -398,6 +401,7 @@ export function liveRoutes(options: LiveOptions): Route[] {
     },
     ...(options.ai
       ? [
+          planCheckRoute(options.ai.planCheck ?? (async () => null)),
           estimateRoute(options.ai.rater),
           quizRoute(options.ai.generate),
           testDatesRoute(options.ai.propose),

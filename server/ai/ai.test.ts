@@ -14,6 +14,7 @@ const assignment = {
 
 const fake = (calls: string[]): AiServices => ({
   rater: async () => (calls.push("rate"), rating),
+  planCheck: async () => (calls.push("plan"), null),
   generate: async () => (calls.push("quiz"), []),
   propose: async () => (calls.push("dates"), []),
   ask: async () => (calls.push("ask"), { change: "break", minutes: 10 }),
@@ -74,6 +75,20 @@ describe("model service", () => {
       const done = { planned: 30, worked: 30, finished: true, breaks: 0, breakMinutes: 0 };
       expect(await remote.report({ ...empty, work: [{ ...work, ...done }] })).toBeNull();
       expect(calls).toEqual(["rate", "dates", "report"]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("a plan check reaches the service from a copy with no key", async () => {
+    const calls: string[] = [];
+    const s = await serve(fake(calls));
+    try {
+      const block = { id: "b1", title: "Titration reading", course: "Chemistry" };
+      const blocks = [{ ...block, start: 960, end: 990 }];
+      const plan = { day: "2026-12-20", blocks, events: [], warnings: [] };
+      expect(await remoteAi(s.url).planCheck(plan)).toBeNull();
+      expect(calls).toEqual(["plan"]);
     } finally {
       await s.close();
     }

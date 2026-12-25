@@ -1,3 +1,4 @@
+import type { PlanPoint } from "../../core/plan-check/index.ts";
 import { withFiles } from "../../core/files/index.ts";
 import { LitElement, html, svg, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
@@ -172,6 +173,38 @@ function details(app: TalonApp): Record<string, BlockDetail> {
   );
 }
 
+/** What Talon AI noticed. It goes away when the plan changes. */
+function planCheckView(app: TalonApp): TemplateResult | typeof nothing {
+  const { view } = app.planCheck;
+  if (view === null) return nothing;
+  if (view === "failed")
+    return html`<section class="plan-check" aria-label="Plan check">
+      <p role="status">Talon AI couldn't check this plan. You can still confirm it.</p>
+    </section>`;
+  const { check, titleOf } = view;
+  /** The blocks a sentence is about, unless it names them itself. */
+  const point = ({ blocks, text }: PlanPoint) => {
+    const names = [...new Set(blocks.map(titleOf))];
+    return names.every((name) => text.toLowerCase().includes(name.toLowerCase()))
+      ? text
+      : html`<b>${names.join(", ")}.</b> ${text}`;
+  };
+  return html`<section class="plan-check" aria-label="Plan check">
+    <h3>Plan check</h3>
+    <p class="written-by" role="status">Written by Talon AI</p>
+    <h4>What works</h4>
+    <p>${point(check.works)}</p>
+    ${
+      check.risks.length
+        ? html`<h4>Watch out for</h4>
+            <ul>
+              ${check.risks.map((r) => html`<li>${point(r)}</li>`)}
+            </ul>`
+        : nothing
+    }
+  </section>`;
+}
+
 export function planningView(app: TalonApp): TemplateResult {
   // Linked calendars keep two weeks of past events for the report. They don't belong on this plan.
   const opening = Date.parse(app.opening());
@@ -202,7 +235,7 @@ export function planningView(app: TalonApp): TemplateResult {
     <talon-planning-overlaps
       .plan=${[app.draft.blocks, busy, app.unplaced]}
     ></talon-planning-overlaps>
-    ${burnoutView(app)}
+    ${burnoutView(app)} ${planCheckView(app)}
     ${
       others.length
         ? html`<h3>Other problems</h3>
@@ -213,6 +246,16 @@ export function planningView(app: TalonApp): TemplateResult {
     }
     <div class="action-bar">
       <button class="back" @click=${app.back}>Back</button>
+      ${
+        app.planCheck.offered
+          ? html`<button
+              ?disabled=${!app.planCheck.ready || app.planCheck.busy}
+              @click=${app.checkPlan}
+            >
+              ${app.planCheck.busy ? "Checking…" : "Check plan"}
+            </button>`
+          : nothing
+      }
       <button class="primary" @click=${app.confirmFlight}>Confirm Flight</button>
     </div>
   </section>`;

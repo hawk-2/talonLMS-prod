@@ -150,7 +150,14 @@ test("the route has its own limit, shares the daily one, and a failure is an emp
 
   const none = async () => null;
   const routes = aiRoutes(
-    { rater: none, generate: async () => [], propose: none, ask: none, report: none },
+    {
+      rater: none,
+      generate: async () => [],
+      propose: none,
+      ask: none,
+      report: none,
+      planCheck: none,
+    },
     2,
   );
   const at = (path: string) => routes.find((r) => r.path === path)!.limiter!({} as never);

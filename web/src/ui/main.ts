@@ -12,6 +12,8 @@ import type { Source } from "../core/records/index.ts";
 import { quizOfferView } from "./views/quiz-offer.ts";
 import { flockView, otherPlanView } from "./views/flock.ts";
 import { WrittenReports } from "./written-report.ts";
+import { PlanChecks } from "./plan-check.ts";
+import { sampleRater } from "../sample/written.ts";
 import { StudentAccount, type Flock, type OtherPlan } from "./account.ts";
 import { dayStyles } from "./views/day.styles.ts";
 import { homeworkStyles } from "./views/homework.styles.ts";
@@ -263,6 +265,7 @@ export class TalonApp extends LitElement {
   };
   readonly account = new StudentAccount(this);
   readonly written = new WrittenReports(this);
+  readonly planCheck = new PlanChecks(this);
   /** Null until it has loaded. */
   declare flock: Flock | null;
   /** Why the page couldn't load. */
@@ -1697,8 +1700,11 @@ export class TalonApp extends LitElement {
   /** Works out Talon's number for any of tonight's work that doesn't have one, a few at a time. */
   async rateWork() {
     if (this.screen !== (this.live ? "planning" : "estimate")) return;
-    const rater =
-      this.live && this.helper?.ai ? httpRater(fetch.bind(globalThis), "/estimate") : undefined;
+    const rater = !this.live
+      ? sampleRater
+      : this.helper?.ai
+        ? httpRater(fetch.bind(globalThis), "/estimate")
+        : undefined;
     const waiting = this.work.filter(
       (a) =>
         (needsRating(this.state, a.id, Boolean(rater)) || this.lacksPage(a)) &&
@@ -1798,6 +1804,7 @@ export class TalonApp extends LitElement {
     scrollTo(0, 0);
   }
   preparePlan() {
+    if (!this.live) void this.planCheck.lookForAi();
     const { kept, missing } = planTonight(
       this.draft.blocks,
       this.work.map((a) => a.id),
@@ -1849,6 +1856,13 @@ export class TalonApp extends LitElement {
     for (const [id, minutes] of total)
       if (confirming || minutes !== this.minutesFor(id))
         this.state = recordFinal(this.state, id, minutes, this.clock.now());
+  }
+  /** Asks Talon AI about the plan, then brings what it said into view. */
+  async checkPlan() {
+    if (await this.planCheck.ask())
+      this.renderRoot
+        .querySelector(".plan-check")
+        ?.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" });
   }
   confirmFlight() {
     if (

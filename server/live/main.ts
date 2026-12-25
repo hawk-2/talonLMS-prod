@@ -4,6 +4,7 @@
 // service to use instead. All are optional.
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { createPlanChecker } from "../plan-check/check.ts";
 import { createRater, DEFAULT_ESTIMATE_MODEL } from "../estimates/rate.ts";
 import { createQuestionGenerator, DEFAULT_QUIZ_MODEL } from "../quiz/generate.ts";
 import { createAsker } from "../ask/ask.ts";
@@ -43,6 +44,7 @@ const server = await startLiveServer({
             apiKey,
             model: process.env.QUIZ_MODEL ?? DEFAULT_QUIZ_MODEL,
           }),
+          planCheck: createPlanChecker({ apiKey, model: process.env.PLAN_CHECK_MODEL }),
           propose: createProposer({ apiKey, model: process.env.TEST_DATE_MODEL }),
           ask: createAsker({ apiKey, model: process.env.ASK_MODEL }),
           report: createReportWriter({ apiKey, model: process.env.REPORT_MODEL }),

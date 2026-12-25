@@ -255,13 +255,16 @@ test("a report that arrives after its Flight was replaced isn't put on another o
   await expect(written(page)).toHaveCount(0);
 });
 
-test("mock data and the sample pages never ask", async ({ page }) => {
+test("the sample evening shows the report saved with it, and never asks for one", async ({
+  page,
+}) => {
   const asked: string[] = [];
   page.on("request", (r) => r.url().endsWith("/report") && asked.push(r.url()));
   await page.goto("/?scene=next-day");
   await expect(
-    page.getByText("You made time for your work. Choose a small first step for tonight."),
+    written(page).getByText("You planned 140 minutes across 5 assignments"),
   ).toBeVisible();
-  await expect(written(page)).toHaveCount(0);
+  await expect(written(page)).toContainText("Written by Talon AI");
+  await expect(written(page).getByRole("listitem")).toHaveCount(3);
   expect(asked).toEqual([]);
 });
