@@ -5,6 +5,7 @@ import type { Report } from "../../core/report/index.ts";
 import { SAMPLE_GROUP } from "../../sample/group.ts";
 import { NIGHT_COLORS, courseColor, courseOrder } from "../calendar/index.ts";
 import { parts } from "../time.ts";
+import { accuracyView } from "./accuracy.ts";
 import { habitsView } from "./habits.ts";
 import { writtenReport } from "./written-report.ts";
 import { lead, scene, skyline, starRow, type Work } from "./sections.ts";
@@ -182,6 +183,7 @@ export function nextDayView(app: TalonApp): TemplateResult {
         </div>
         ${app.live ? nextSteps(app) : nothing}
       </div>
+      ${accuracyView(app)}
       ${
         group.length
           ? html`<h4>Sample group</h4>

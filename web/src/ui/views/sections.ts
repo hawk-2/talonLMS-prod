@@ -6,6 +6,7 @@ import type { Topic } from "../../core/records/index.ts";
 import { NIGHT_COLORS, courseColor, courseOrder } from "../calendar/index.ts";
 import { nightBackdrop } from "../scene/backdrop.ts";
 import { zone } from "../time.ts";
+import { accuracyView } from "./accuracy.ts";
 import { habitsView } from "./habits.ts";
 import { title } from "./shared.ts";
 
@@ -157,6 +158,7 @@ export function reportView(app: TalonApp): TemplateResult {
             ${skyline(tonight)}`
         : nothing
     }
+    ${accuracyView(app)}
     ${
       past.length
         ? html`<h4>Earlier Flights</h4>
