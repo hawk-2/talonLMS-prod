@@ -101,6 +101,17 @@ async function open() {
   });
   await controller.wait();
   const frame = controller.createFrame(page);
+  // Blackbaud's logo is an image with an empty address, which its styles look for to draw the logo.
+  // The proxy fills in every empty address, so this one is emptied again.
+  new Plugin("talon-logo").tap(frame.hooks.init.post, ({ window: inside, client }) => {
+    const { prototype } = (inside as Window & typeof globalThis).Element;
+    const { setAttribute } = prototype;
+    prototype.setAttribute = function (name, value) {
+      setAttribute.call(this, name, value);
+      if (this.localName === "img" && `${name}`.toLowerCase() === "src" && `${value}` === "")
+        client.natives.call("Element.prototype.setAttribute", this, "src", "");
+    };
+  });
   let finished = false;
   new Plugin("talon-callback").tap(frame.hooks.fetch.intercept, ({ parsed }, props) => {
     const url = parsed.url.href;
