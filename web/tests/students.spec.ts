@@ -655,6 +655,9 @@ test("a whole evening moves between a phone and a laptop", async ({ browser }) =
   const laptop = await device(browser, "alice.laptop", undefined, false, LAPTOP);
   watch(laptop.page, "laptop");
   const b = laptop.page;
+  // Its clock started when it opened, so it's behind by however long the phone took to plan.
+  const now = (page: Page) => page.evaluate(() => Date.now());
+  await laptop.context.clock.runFor(Math.max(0, (await now(a)) - (await now(b))));
   const pass = (ms: number) => Promise.all([phone, laptop].map((d) => d.context.clock.runFor(ms)));
   await expect(b.getByRole("button", { name: "Start now" })).toBeVisible();
   await look(b, "waiting");
