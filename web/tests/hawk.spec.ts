@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { finishOpening, flightStarts, paint, startOpening, unpainted } from "./hawk-frames.ts";
 
 const S = process.env.S;
 test.use({
@@ -6,6 +7,7 @@ test.use({
   timezoneId: "America/New_York",
   contextOptions: { reducedMotion: "no-preference" },
 });
+test.beforeEach(({ page }) => unpainted(page));
 const opening = (page: Page) => page.locator("#opening");
 
 test("the opening plays each time Talon is opened, and a reload flies the hawk in", async ({
@@ -13,16 +15,16 @@ test("the opening plays each time Talon is opened, and a reload flies the hawk i
 }) => {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(e.message));
-  await page.goto("/");
-  await expect(opening(page)).toBeVisible();
-  await expect(opening(page)).toHaveCount(0, { timeout: 4000 });
+  await startOpening(page, "/");
+  await finishOpening(page);
+  await page.clock.resume();
   await expect(page.locator(".band talon-hawk")).toBeVisible();
   // Nothing the opening did to the page is left behind.
   expect(await page.locator(".app").getAttribute("style")).toBeFalsy();
+  const starts = await flightStarts(page);
   await page.reload();
-  const flying = () =>
-    page.locator(".band talon-hawk").evaluate((el) => el.getBoundingClientRect().right);
-  await expect.poll(flying, { intervals: [20] }).toBeLessThan(100);
+  await expect.poll(starts).toHaveLength(1);
+  expect((await starts())[0]!.right).toBeLessThan(100);
   await expect(opening(page)).toHaveCount(0);
   // Closing Talon and opening it again is a new visit.
   const again = await page.context().newPage();
@@ -41,9 +43,8 @@ test("the page follows the hawk up without ever slipping back", async ({ page })
     };
     requestAnimationFrame(look);
   });
-  await page.goto("/");
-  await expect(opening(page)).toBeVisible();
-  await expect(opening(page)).toHaveCount(0, { timeout: 5000 });
+  await startOpening(page, "/");
+  await finishOpening(page);
   const tops: number[] = await page.evaluate(() => (window as any).tops);
   expect(tops.length).toBeGreaterThan(20);
   expect(tops[0]).toBeGreaterThan(600);
@@ -70,13 +71,13 @@ for (const [name, width, height] of [
   test(`during a Flight on ${name}, the opening leaves the hawk under the timer`, async ({
     page,
   }) => {
+    test.slow(); // Each picture of the hawk can take seconds without a graphics card.
     await page.setViewportSize({ width, height });
     await watch(page);
-    await page.goto("/?scene=block-ending");
-    await expect(opening(page)).toBeVisible();
+    await startOpening(page, "/?scene=block-ending");
     const drawn = page.locator(".hawk-slot talon-hawk");
     await expect(drawn).toBeHidden();
-    await expect(opening(page)).toHaveCount(0, { timeout: 5000 });
+    await finishOpening(page);
     await expect(drawn).toBeVisible();
     // It's home already: nothing flies in a second time.
     expect(await drawn.evaluate((el) => el.getAnimations().length)).toBe(0);
@@ -86,6 +87,8 @@ for (const [name, width, height] of [
     expect(new Set(seen.flatMap((s) => s.y ?? [])).size).toBe(1);
     const last = seen.findLastIndex((s) => s.logos === 1);
     expect(seen.slice(0, last).filter((s) => s.logos === 0).length).toBeLessThan(2);
+    await paint(page);
+    await page.clock.resume();
     // It keeps beating. It used to glide for four seconds between beats.
     let before = await drawn.screenshot();
     for (let k = 0; k < 6; k++) {
@@ -97,29 +100,29 @@ for (const [name, width, height] of [
   });
 
 test("on a page without a hawk, the opening ends and leaves no logo", async ({ page }) => {
-  await page.goto("/?scene=next-day");
-  await expect(opening(page)).toBeVisible();
-  await expect(opening(page)).toHaveCount(0, { timeout: 5000 });
+  await startOpening(page, "/?scene=next-day");
+  await finishOpening(page);
   await expect(page.locator("#talon-logo")).toHaveCount(0);
   await expect(page.getByText("Combined rating")).toBeVisible();
 });
 
 test("a Flight that arrives during the opening gets the hawk", async ({ page }) => {
-  await page.goto("/");
-  await expect(opening(page)).toBeVisible();
+  await startOpening(page, "/");
+  await page.clock.runFor(500);
   await page.evaluate(() => {
     const app = document.querySelector("talon-app") as any;
     app.panel = null;
     app.setScene("block-ending");
   });
-  await expect(opening(page)).toHaveCount(0, { timeout: 5000 });
+  await finishOpening(page);
   await expect(page.locator(".hawk-slot talon-hawk")).toBeVisible();
   expect(await page.locator(".app").getAttribute("style")).toBeFalsy();
 });
 
 test("a tap ends the opening", async ({ page }) => {
-  await page.goto("/");
-  await expect(opening(page)).toBeVisible();
+  await startOpening(page, "/");
+  await page.clock.runFor(500);
+  // The clock is stopped, so only the tap can end it.
   await page.mouse.click(200, 700);
   await expect(opening(page)).toHaveCount(0, { timeout: 500 });
 });
@@ -188,13 +191,20 @@ test.describe("on a wide screen", () => {
     page.addInitScript(() => sessionStorage.setItem("talon-opening", "1"));
 
   test("a reload flies the hawk in from the left to fill the sign-in page", async ({ page }) => {
+    test.slow(); // Each picture of the hawk can take seconds without a graphics card.
     await seen(page);
+    const starts = await flightStarts(page);
+    await paint(page);
     await page.goto("/");
-    const left = () => hawk(page).evaluate((el) => el.getBoundingClientRect().left);
-    await expect.poll(left, { intervals: [20] }).toBeLessThan(600);
+    await expect.poll(starts).not.toHaveLength(0);
     // One flight at a time: loading fast isn't mistaken for a Flight starting.
-    expect(await hawk(page).evaluate((el) => el.getAnimations().length)).toBe(1);
-    await expect.poll(() => hawk(page).evaluate((el) => el.getAnimations().length)).toBe(0);
+    expect(await starts()).toEqual([
+      { left: expect.any(Number), right: expect.any(Number), flights: 1 },
+    ]);
+    expect((await starts())[0]!.left).toBeLessThan(600);
+    await expect
+      .poll(() => hawk(page).evaluate((el) => el.getAnimations().length), { timeout: 15_000 })
+      .toBe(0);
     const box = (await hawk(page).boundingBox())!;
     const card = (await page.locator("main").boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - card.x / 2)).toBeLessThan(2);
@@ -203,7 +213,9 @@ test.describe("on a wide screen", () => {
     expect(card.height / card.width).toBeLessThan(1.15);
     // It keeps moving once it's there.
     const first = await hawk(page).screenshot();
-    await expect.poll(async () => first.equals(await hawk(page).screenshot())).toBe(false);
+    await expect
+      .poll(async () => first.equals(await hawk(page).screenshot()), { timeout: 30_000 })
+      .toBe(false);
   });
 
   test("a picture stands in when the hawk can't be drawn", async ({ page }) => {

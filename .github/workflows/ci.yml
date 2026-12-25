@@ -17,6 +17,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: bun run test
+      - name: Show each page a browser test failed on
+        if: failure()
+        run: find test-results -name error-context.md -exec cat {} +
       - run: bun run format:check
       - run: bun run typecheck
       - run: bun run build
