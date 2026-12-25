@@ -2,7 +2,7 @@
 
 **Plan your own homework evening, see how it really went, and plan the next one better.**
 
-[Open Talon](https://talon-lms.vercel.app) and choose **Turn on mock data** to look around as a made-up student. You don't need an account.
+[Open Talon](https://talon-lms.vercel.app) and choose **Turn on mock data** to look around as a made-up student. You don't need an account. To skip ahead, open **Sample controls** and press **Jump to next-day** for the report.
 
 ![Dragging homework blocks into an evening around music practice and dinner](docs/images/plan.webp)
 
@@ -16,15 +16,21 @@ Talon is for high school students with several assignments a night. The student 
 
 ## How an evening works
 
+After a student's first visit, Talon opens on Home unless they're in the middle of something. It shows what's due next and one button for the next step.
+
 1. **Bring in homework.** Link Blackbaud or Canvas, or add it by hand. Google Classroom is built too, but a site needs [a Google client ID](#google-classroom-on-a-website) before it can offer it. Google and Apple calendars add the events that can't move.
 2. **See an estimate.** Talon says how long each assignment should take and why. The student can change it.
 3. **Make the plan.** The student drags each block into the evening. Talon never places one for them. It warns about overlaps, late work and burnout, and **Check plan** names one thing that works and up to two risks.
 4. **Fly it.** A confirmed plan is called a Flight. Alerts mark each start and end. If something runs over, the student asks for more time and the rest moves around dinner and practice.
 5. **Look back.** An optional quiz covers what they worked on. The next day, a report puts planned and real time side by side and gives two or three things to do next. After a few evenings, a chart shows whether their estimates are getting closer to the real times.
 
-| During a Flight | The next day |
+| Home | During a Flight |
 | --- | --- |
-| ![A timer counting down while a hawk flies over a city at dusk](docs/images/flight.webp) | ![A written report with three things to do today](docs/images/report.webp) |
+| ![Home, with a hawk on a rooftop, four assignments due tomorrow and a Plan tonight button](docs/images/home.webp) | ![A timer counting down while a hawk flies over a city at dusk](docs/images/flight.webp) |
+| **The report** | **Estimates against real times** |
+| ![A written report with three things to do today](docs/images/report.webp) | ![A chart with a dot for each assignment, above the line when it ran longer than the estimate](docs/images/chart.webp) |
+
+These pictures use the made-up student, and the chart's history is made up too.
 
 There's also a [browser extension](extension/README.md) that notices time on distracting sites, and the Flock, which shows who else is working tonight under names they choose.
 
