@@ -1,5 +1,6 @@
 import { withFiles } from "../../core/files/index.ts";
 import { LitElement, html, svg, nothing, type TemplateResult } from "lit";
+import { guard } from "lit/directives/guard.js";
 import type { TalonApp } from "../main.ts";
 import { checkPlan, type Problem } from "../../core/flight/index.ts";
 import { burnoutRisks, REST_MINUTES, type BurnoutRisk } from "../../core/burnout/index.ts";
@@ -187,12 +188,14 @@ export function planningView(app: TalonApp): TemplateResult {
       !(p.kind === "deadline" && app.lateAlready(p.assignmentId)) &&
       !(p.kind === "underplanned" && waiting.has(p.assignmentId)),
   );
+  // Lit hands a list over again on every render, and Talon renders when the minute changes. Without
+  // `guard`, that would put back a block the student is still moving.
   return html`<section class="planning">
     <talon-calendar
       .opening=${app.opening()}
       .stopTime=${app.draft.stopTime}
-      .blocks=${app.draft.blocks}
-      .unplaced=${app.unplaced}
+      .blocks=${guard([app.draft.blocks], () => app.draft.blocks)}
+      .unplaced=${guard([app.unplaced], () => app.unplaced)}
       .assignments=${app.state.assignments}
       .fixedEvents=${busy}
       .details=${details(app)}
