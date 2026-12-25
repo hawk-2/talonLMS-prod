@@ -1,16 +1,91 @@
 # Talon
 
-Talon helps students plan homework and review what they learn.
+**Plan your own homework evening, see how it really went, and plan the next one better.**
+
+[Open Talon](https://talon-lms.vercel.app) and choose **Turn on mock data** to look around as a made-up student. You don't need an account.
+
+![Dragging homework blocks into an evening around music practice and dinner](docs/images/plan.webp)
+
+## Why we made it
+
+Ask an AI to plan your homework and you get a schedule in seconds. It doesn't know how long you take, and you haven't learned to make one yourself.
+
+People are bad at this guess. In [one study](https://bear.warrington.ufl.edu/brenner/mar7588/Papers/buehler-et-al-1994.pdf), university students expected to finish their honors thesis in about 34 days. It took them about 56.
+
+Talon is for high school students with several assignments a night. The student makes the plan. Talon gives them the numbers, warns them about problems and shows them what really happened, so the next plan starts from something true.
+
+## How an evening works
+
+1. **Bring in homework.** Link Blackbaud or Canvas, or add it by hand. Google Classroom is built too, but a site needs [a Google client ID](#google-classroom-on-a-website) before it can offer it. Google and Apple calendars add the events that can't move.
+2. **See an estimate.** Talon says how long each assignment should take and why. The student can change it.
+3. **Make the plan.** The student drags each block into the evening. Talon never places one for them. It warns about overlaps, late work and burnout, and **Check plan** names one thing that works and up to two risks.
+4. **Fly it.** A confirmed plan is called a Flight. Alerts mark each start and end. If something runs over, the student asks for more time and the rest moves around dinner and practice.
+5. **Look back.** An optional quiz covers what they worked on. The next day, a report puts planned and real time side by side and gives two or three things to do next.
+
+| During a Flight | The next day |
+| --- | --- |
+| ![A timer counting down while a hawk flies over a city at dusk](docs/images/flight.webp) | ![A written report with three things to do today](docs/images/report.webp) |
+
+There's also a [browser extension](extension/README.md) that notices time on distracting sites, and the Flock, which shows who else is working tonight under names they choose.
+
+## Where the AI is, and what keeps it honest
+
+The model never makes the plan, and there's no chat to do homework in. It has seven small jobs. Code checks each reply before a student sees it, and Talon still works when the model doesn't.
+
+| Job | What the model does | What code does | Without the model |
+| --- | --- | --- | --- |
+| Estimates | Rates difficulty and amount of work from 1 to 10 | Turns ratings into minutes, using the student's own past times | A fixed estimate for that kind of work |
+| Check plan | Names one strength and up to two risks | Drops replies that say where to move a block or use a number that isn't in the plan | Warnings about overlaps and burnout still show |
+| Typed changes | Picks more time, a break or a new start time | Checks it against tonight's plan, then makes the change | The buttons do the same things |
+| Homework check | Says if a visit to a listed site could have been for homework | Accepts only yes, not sure, or no with a reason | The student's word counts |
+| Quiz | Writes questions from the student's own material | Checks each question against its source and skips directions | No quiz, and no lost points |
+| Report | Writes a summary and next steps | Drops text with a number that isn't in the student's data | The page's own sentences |
+| Test dates | Finds tests in what teachers post | Checks that the date is in the sentence it came from | No dates are suggested |
+
+The scoring is in [docs/scoring.md](docs/scoring.md), with every formula and edge case. A quiz can only raise a score.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph Student["Student's browser"]
+    App["Talon web app<br/>Lit, TypeScript"]
+    Ext["Browser extension"]
+  end
+  Ext <--> App
+  App --> AI["Model service<br/>Bun on Fly"]
+  AI --> Model["Language model"]
+  App --> Sync["Student service<br/>Bun and SQLite on Fly"]
+  Sync -->|"Block alerts"| Phone["Phone or laptop"]
+  App --> School["School service"]
+  School --> BB["Blackbaud homework"]
+  App -->|"Encrypted in the browser"| Relay["Relay on Fly"]
+  Relay --> Out["Blackbaud sign-in, Canvas,<br/>Google and Apple calendars"]
+```
+
+Estimates, planning, burnout warnings, scoring and reports are plain TypeScript in [`web/src/core`](web/src/core) and don't depend on any screen. The screens are in [`web/src/ui`](web/src/ui) and the services are in [`server`](server).
+
+**Privacy.** Blackbaud's sign-in and Canvas traffic are encrypted in the browser, so the relay passes them on without being able to read a password or token. The report and Check plan never get the student's name, notes or calendar event names. Other students in the Flock never see anyone's homework.
+
+## Run it
+
+You need [Bun](https://bun.sh) 1.4.5.
 
 ```sh
 bun install
 bun run dev
-bun run test
-bun run typecheck
-bun run build
 ```
 
+| Command | What it does |
+| --- | --- |
+| `bun run test:unit` | Unit tests for the app, services, libraries and extension |
+| `bun run test:browser` | Builds the app and runs it in Chromium on phone and laptop sizes |
+| `bun run typecheck` | Type check |
+| `bun run build` | Production build |
+
 Browser tests use Playwright's Chromium; install it with `bunx playwright install chromium`, or set `CHROMIUM_PATH` to an installed Chrome executable.
+
+To jump into the made-up evening, add `?scene=planning`, `?scene=block-ending`, `?scene=quiz` or `?scene=next-day` to the address.
 
 ## Libraries
 
