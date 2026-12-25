@@ -48,7 +48,7 @@ const PLACE = `#version 300 es
 precision highp float;
 uniform mat3 camera; uniform vec3 target; uniform float away; uniform mat3 tilt; uniform vec3 middle;
 uniform vec4 lens; uniform vec4 bones[${BONES * 3}]; uniform float fold; uniform float grip;
-out vec3 facing; out vec3 toward;
+out vec3 facing;
 float ease(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // How far a part has moved, between two neighbors.
 mat3x4 moved(float bone) {
@@ -85,7 +85,6 @@ void show(vec3 p, vec3 n) {
   // lens: focal length across and down, then the hawk's place, all as parts of the canvas.
   gl_Position = vec4(seen.xy * lens.xy + lens.zw * depth, depth - 2.0 * max(0.02, away - 2.6), depth);
   facing = tilt * n;
-  toward = (target + vec3(camera[0].z, camera[1].z, camera[2].z) * away) - world;
 }`;
 
 /**
@@ -121,7 +120,7 @@ vec3 wrap(float y, float around, float lift, float sign_, out vec3 away_) {
 /** The body under the feathers, the bill, the eyes and the feet. */
 const SOLID_VERTEX = `${PLACE}${FOLD}
 in vec3 at; in vec3 normal; in float bone; in float matter; in vec2 tint; in float sole;
-out vec3 mark; out vec2 shade; out float bottom; flat out int part;
+out vec2 shade; out float bottom; flat out int part;
 void main() {
   vec3 p = at, n = normal;
   if (matter < 4.5) {
@@ -135,7 +134,7 @@ void main() {
       p = mix(p, in_, ease(0.0, 0.62, fold));
     }
   }
-  mark = at; shade = matter > 4.5 ? tint * grip : tint; bottom = sole; part = int(matter + 0.5);
+  shade = matter > 4.5 ? tint * grip : tint; bottom = sole; part = int(matter + 0.5);
   show(p, n);
 }`;
 
@@ -145,7 +144,7 @@ in vec2 grid;
 in vec3 root; in vec3 bend; in vec3 tip; in vec3 side;
 in vec4 held; in vec4 look; in vec4 tint; in vec4 extra;
 uniform vec4 air;
-out vec2 spot; out float reach; out vec4 tone; out vec4 stain; out vec4 trim; flat out int kind; flat out float hand; flat out float wide;
+out vec2 spot; out vec4 tone; out vec4 stain; out vec4 trim; flat out int kind; flat out vec2 patch_; flat out float closing;
 float sm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 float width(int shape, float v) {
   float round_ = sqrt(max(0.0, 1.0 - pow(max(0.0, (v - 0.70) / 0.30), 2.0)));
@@ -167,7 +166,7 @@ void main() {
   float half_ = length(s), curl = shape == 0 || shape == 4 ? 0.30 : 0.16;
   p += s * u * w - up * (shape == 0 || shape == 4 ? curl : 0.03) * half_ * u * u * w;
   vec3 n = normalize(up + s / half_ * 2.0 * curl * u);
-  reach = length(c - a);
+  float reach = length(c - a);
   float loose = look.z;
   if (int(held.w + 0.5) == 2) {
     // The tail spreads, sways and lifts from its root.
@@ -200,8 +199,9 @@ void main() {
     p.z -= 0.045 * v * down;
     n = normalize(n - vec3(0.0, 0.5 * down, 0.0));
   }
+  vec3 line = normalize(along), start = p;
+  if (fold > 0.0) carry(bone, start, line);
   carry(bone, p, n);
-  float packed = 0.0;
   if (fold > 0.0 && held.x > 23.5 && held.x < ${LEG * 8}.0) {
     float out_ = abs(a.x), side_ = a.x < 0.0 ? -1.0 : 1.0;
     float chord = max(0.0, 0.36 + 0.18 * min(out_, 0.72) - 0.16 * max(0.0, out_ - 0.72) - a.y);
@@ -226,40 +226,39 @@ void main() {
     q = vec4(q, 1.0) * body; m = vec4(m, 0.0) * body;
     // The long feathers get there first, so the small ones close over them.
     float f = max(folded(out_), ease(0.50, long_ ? 0.85 : 0.88, fold));
-    packed = f;
     // Near the end, what's left to go closes in on the body first, so no small feather is left standing off it.
     vec3 left_ = (p - q) * (1.0 - f), outward = vec4(off, 0.0) * body;
     if (!long_) left_ -= outward * max(0.0, dot(left_, outward)) * ease(0.66, 0.82, fold);
     p = q + left_; n = normalize(mix(n, m, f));
+    // Partway there some feathers are edge-on to the camera, which would leave gaps between them. They turn a
+    // little toward it.
+    vec3 eye = vec3(camera[0].z, camera[1].z, camera[2].z) * tilt;
+    line = normalize(mix(line, vec4(0.0, -1.0, 0.0, 0.0) * body, f));
+    vec3 beside = cross(line, eye), was = cross(line, n);
+    float gap = ease(0.72, 0.22, abs(dot(n, eye))) * ease(0.0, 0.12, fold) * ease(0.87, 0.65, fold);
+    p += beside / max(length(beside), 0.2) * (dot(beside, was) < 0.0 ? -1.0 : 1.0) * u * w * half_ * gap;
   }
-  spot = vec2(u, v); wide = half_; tone = look;
-  // Packed together, the wing's small feathers show less of their pale edges and lie deeper in shade.
-  if (packed > 0.0 && int(held.w + 0.5) != 1) { stain.w *= 1.0 - 0.6 * packed; tone.w *= 1.0 - 0.2 * packed; }
-  kind = int(held.w + 0.5); hand = trim.w * 2.0 - 1.0;
+  spot = vec2(u, v); tone = look;
+  kind = int(held.w + 0.5); closing = ease(0.0, 0.2, fold);
+  // Where the feather grows decides its color, so neighbors match and the patches stay put as it moves.
+  patch_ = vec2(sin(a.x * 17.0 + 0.8) * sin(a.y * 21.0 + 1.9), sin(a.x * 24.0 - 1.1) * sin(a.y * 15.0 - 0.6)) + 0.5 * (look.x - 0.5);
+  // The pale ones keep to its back.
+  patch_.y -= ease(0.10, 0.30, abs(a.x));
   show(p, n);
 }`;
 
-/** Light, and the parts of the opening both kinds of piece share. */
-const LIGHT = `#version 300 es
+/** The flat colors, and the parts of the opening both kinds of piece share. */
+const FLAT = `#version 300 es
 precision highp float;
-in vec3 facing; in vec3 toward;
+in vec3 facing;
 uniform vec3 colors[7]; uniform float shown; uniform float gold; uniform vec4 card; uniform float behind; uniform float corner;
 out vec4 paint;
 float sm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
-const vec3 SUN = vec3(0.1789, -0.4472, 0.8763), GLOW = vec3(0.5030, -0.8383, 0.2096);
-// thin: how much light comes through from the other side.
-vec3 lit(vec3 c, vec3 n, float open, float thin, float gloss) {
-  vec3 eye = normalize(toward);
-  float sun = dot(n, SUN), sky = 0.5 + 0.5 * n.z;
-  vec3 light = mix(vec3(0.47, 0.43, 0.39), vec3(0.24, 0.30, 0.42), sky) * mix(0.35, 1.0, open)
-    + vec3(1.02, 0.95, 0.86) * max(0.0, (sun + 0.12) / 1.12) * mix(0.45, 1.0, open)
-    + vec3(0.42, 0.33, 0.23) * max(0.0, dot(n, GLOW)) * open
-    + vec3(0.55, 0.42, 0.29) * max(0.0, dot(n, normalize(vec3(0.35, 0.2, -1.0)))) * mix(0.5, 1.0, open)
-    + vec3(0.75, 0.55, 0.32) * thin * max(0.0, -sun) * open;
-  float edge = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 4.0);
-  float shine = pow(max(0.0, dot(n, normalize(SUN + eye))), mix(14.0, 90.0, gloss));
-  return c * light + vec3(0.30, 0.38, 0.50) * edge * 0.32 * open * (0.4 + sky) * (c + 0.16) + vec3(1.0, 0.95, 0.85) * shine * mix(0.022, 0.55, gloss) * open;
-}
+// Where one flat color meets another: a clean line, one pixel soft.
+float cut(float at, float x) { float soft = max(fwidth(x), 1e-4) * 0.75; return smoothstep(at - soft, at + soft, x); }
+const vec3 SUN = vec3(0.1789, -0.4472, 0.8763);
+// One tone in the sun and one out of it. The change is wide enough that a beating wing turns, not flickers.
+vec3 lit(vec3 c, vec3 n) { return c * mix(vec3(0.60, 0.58, 0.62), vec3(1.0), sm(-0.22, 0.12, dot(n, SUN))); }
 void finish(vec3 c, float sole) {
   c = clamp(c, 0.0, 1.0);
   c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031, c));
@@ -275,97 +274,52 @@ void finish(vec3 c, float sole) {
   paint = vec4(c * alpha, alpha);
 }`;
 
-const SOLID_FRAGMENT = `${LIGHT}
-in vec3 mark; in vec2 shade; in float bottom; flat in int part;
+const SOLID_FRAGMENT = `${FLAT}
+in vec2 shade; in float bottom; flat in int part;
 void main() {
-  vec3 n = normalize(facing), c;
-  float gloss = 0.0;
-  if (part == 0) c = mix(mix(colors[0], colors[1], shade.x), colors[2], shade.y) * 0.62;
-  else if (part == 1) { c = colors[4] * vec3(0.92, 0.88, 0.50); gloss = 0.35; }
-  else if (part == 2) {
-    // shade.x runs from the base of the bill to its hook.
-    c = mix(colors[6] + vec3(0.013, 0.014, 0.017), vec3(0.095, 0.11, 0.135), sm(0.55, 0.05, shade.x)); gloss = 0.55; }
-  else if (part == 3) {
-    // shade.x runs from the middle of the eye to its edge.
-    float a = shade.x;
-    c = mix(vec3(0.004), mix(vec3(0.42, 0.17, 0.03), vec3(0.75, 0.40, 0.08), sm(0.11, 0.26, a)), sm(0.095, 0.115, a));
-    c = mix(c, vec3(0.006), sm(0.31, 0.36, a)); gloss = 1.0;
-  } else if (part == 4) c = mix(colors[0], colors[1], shade.x) * 0.9;
-  else {
-    // Scales run across the toes.
-    float rows = mark.y * 95.0 + mark.x * 30.0, clear_ = 1.0 - sm(0.2, 0.6, fwidth(rows));
-    c = colors[4] * (1.0 - 0.09 * clear_ * sm(0.62, 0.98, abs(fract(rows) * 2.0 - 1.0))); gloss = 0.12;
-    // Black talons.
-    float claw = sm(0.35, 0.65, shade.x);
-    c = mix(c, colors[6] * 0.8 + vec3(0.008), claw); gloss += 0.4 * claw;
-  }
-  finish(lit(c, n, 1.0, 0.0, gloss), part == 5 ? bottom : 1.0);
+  vec3 c;
+  if (part == 0) c = mix(mix(colors[0], colors[1], 0.35), mix(colors[2], colors[5], 0.45), step(0.5, shade.y));
+  else if (part == 1) c = colors[4];
+  // shade.x runs from the base of the bill to its hook.
+  else if (part == 2) c = mix(colors[6], colors[1], 0.35);
+  // shade.x runs from the middle of the eye to its edge.
+  else if (part == 3) c = mix(colors[6] * 0.5, colors[4], cut(0.15, shade.x) * (1.0 - cut(0.33, shade.x)));
+  else if (part == 4) c = mix(colors[0], colors[1], 0.35);
+  // Black talons.
+  else c = mix(colors[4], colors[6], cut(0.5, shade.x));
+  finish(part == 3 ? c : lit(c, normalize(facing)), part == 5 ? bottom : 1.0);
 }`;
 
-const FEATHER_FRAGMENT = `${LIGHT}
-in vec2 spot; in float reach; in vec4 tone; in vec4 stain; in vec4 trim; flat in int kind; flat in float hand; flat in float wide;
+const FEATHER_FRAGMENT = `${FLAT}
+in vec2 spot; in vec4 tone; in vec4 stain; in vec4 trim; flat in int kind; flat in vec2 patch_; flat in float closing;
 void main() {
   vec3 brown = colors[0], dark = colors[1], cream = colors[2], rust = colors[3], buff = colors[5], ink = colors[6];
-  float u = spot.x, v = spot.y, back = gl_FrontFacing ? 0.0 : 1.0;
+  float v = spot.y, back = gl_FrontFacing ? 0.0 : 1.0;
   vec3 n = normalize(facing) * (gl_FrontFacing ? 1.0 : -1.0);
-  // Marks thinner than a few pixels fade to their average, so nothing shimmers as the hawk moves.
-  float fine = 1.0 - sm(0.14, 0.70, fwidth(u));
-  // The quill sits nearer the front edge of a flight feather.
-  float place = kind == 1 ? -0.34 * hand : 0.0, off = abs(u - place), quill = (1.0 - sm(0.03, 0.09, off)) * (1.0 - 0.6 * v) * fine;
-  float slant = (v * reach + off * wide * 0.22);
-  float barbs = sin((v * reach - off * wide * 1.5) * 1300.0), hair = 1.0 - sm(0.5, 1.6, fwidth((v * reach - off * wide * 1.5) * 1300.0));
-  float rim = max(sm(0.66, 1.0, abs(u)), sm(0.84, 0.98, v));
-  // A little rust only warms a feather's own brown.
-  vec3 warm = mix(brown * vec3(1.30, 1.0, 0.82), rust, sm(0.25, 0.40, stain.z));
-  vec3 c = mix(mix(mix(brown, dark, stain.x), warm, stain.z), cream, stain.y);
-  float thin = 0.0;
-  if (kind == 3 && stain.y < 0.5) {
-    // Pale marks on both sides of the quill, not a whole pale feather.
-    float spots = sm(0.10, 0.40, abs(u)) * sm(0.28, 0.50, v) * sm(0.86, 0.62, v);
-    c = mix(mix(mix(brown, dark, stain.x), warm, stain.z), mix(cream, buff, 0.35), min(0.75, stain.y * 2.6) * mix(0.55, spots, fine));
-  }
+  vec3 main_ = mix(brown, dark, 0.35), deep = mix(brown, dark, 0.72), pale = mix(brown, mix(cream, buff, 0.6), 0.45), belly = mix(cream, buff, 0.45);
+  vec3 c;
   if (kind == 1) {
-    float ring = 0.5 + 0.5 * cos(slant / 0.066 * 6.2832 + tone.x * 0.25), bar = sm(0.45, 0.92, ring) * sm(0.12, 0.30, v);
-    float end = sm(0.78, 0.90, v), far = trim.z;
-    vec3 top = mix(c, dark * 0.75, trim.x * 0.80 * bar);
-    top = mix(top, mix(brown, buff, 0.55), 0.38 * sm(0.55, 0.95, -u * hand) * (1.0 - far) * mix(0.4, 1.0, fine));
-    top = mix(top, ink, clamp(far * 1.05 * sm(0.30, 0.62, v), 0.0, 0.88));
-    top = mix(top, dark * 0.7, 0.75 * sm(0.82, 0.88, v) * (1.0 - far));
-    top = mix(top, buff, stain.w * 0.9 * sm(0.955, 0.985, v) * (1.0 - far));
-    vec3 low = mix(cream, buff, 0.06 * tone.x);
-    low = mix(low, dark, 0.50 * bar * (1.0 - 0.4 * far) * sm(-0.9, 0.0, u * hand + 0.5));
-    low = mix(low, mix(dark, ink, 0.5), max(0.72 * end * (1.0 - far * 0.5), min(0.97, far * 1.5) * sm(0.46, 0.66, v)));
-    c = mix(top, low, back); thin = 0.55 * (1.0 - far * sm(0.4, 0.7, v));
-  } else if (kind == 2) {
-    float band = sm(0.855, 0.868, v) * sm(0.930, 0.918, v);
-    vec3 top = mix(rust, brown, 0.12 * tone.x + 0.25 * sm(0.45, 0.10, v));
-    top = mix(top, buff, 0.16 * sm(0.55, 1.0, abs(u)));
-    top = mix(top, dark, 0.30 * (1.0 - sm(0.0, 0.5, off)) + 0.16 * sm(0.25, 0.75, 0.5 + 0.5 * cos(v * 58.0)) * sm(0.8, 0.5, v));
-    vec3 low = mix(cream, rust, 0.30 + 0.1 * tone.x);
+    // Long wing feathers: brown with a dark end, and pale underneath.
+    float far = trim.z;
+    vec3 top = mix(mix(main_, brown, 0.55 * step(0.5, tone.x)), deep, max(cut(0.80, v), step(0.35, far) * cut(0.42, v)));
+    vec3 low = mix(belly, deep, max(cut(0.84, v), step(0.35, far) * cut(0.52, v)));
+    // A closing wing turns some feathers over. They keep the color of the ones around them.
+    low = mix(low, top, closing);
     c = mix(top, low, back);
-    c = mix(c, ink, mix(0.90, 0.45, back) * band);
-    c = mix(c, mix(cream, buff, 0.25), 0.75 * sm(0.960, 0.975, v)); thin = 0.6;
+  } else if (kind == 2) {
+    // The tail: one color, a dark band and a pale tip.
+    vec3 bright = min(rust * 1.45 + vec3(0.05, 0.04, 0.03), vec3(1.0));
+    c = mix(mix(rust, bright, step(0.5, tone.x)), mix(belly, rust, 0.35), back);
+    c = mix(c, deep, cut(0.855, v) * (1.0 - cut(0.925, v)));
+    c = mix(c, belly, cut(0.955, v));
   } else {
-    // Dark along the quill, pale round the edge.
-    float heart = 1.0 - sm(0.15, 0.75, off);
-    c = mix(c, dark, (0.50 * heart * (1.0 - stain.y) + 0.10) * mix(0.5, 1.0, fine) * (1.0 - stain.y));
-    c = mix(c, mix(buff, c, 0.15), stain.w * rim * mix(0.45, 0.80, fine) * (0.55 + 0.75 * tone.x));
-    float ring = sm(0.45, 0.80, 0.5 + 0.5 * cos(slant / 0.040 * 6.2832 + tone.x * 3.0));
-    c = mix(c, dark, trim.x * 0.42 * ring * sm(0.3, 0.5, v) * fine);
-    float drop = (1.0 - sm(0.12, 0.42, abs(u) + 0.35 * sm(0.75, 0.45, v))) * sm(0.35, 0.55, v) * (1.0 - sm(0.86, 0.96, v));
-    c = mix(c, mix(brown, dark, 0.65), trim.y * step(0.30, tone.x) * mix(0.35, 0.85 * drop, fine));
+    // Each small feather is one color, shared with the ones around it.
+    c = mix(main_, brown, step(0.22, patch_.x));
+    if (kind == 3) c = mix(c, pale, step(0.62, patch_.y));
+    c = mix(c, mix(rust, brown, 0.3), step(0.40, stain.z));
+    c = mix(c, kind == 3 ? pale : belly, step(0.45, stain.y));
   }
-  // Each feather is a little different.
-  c *= kind == 1 || kind == 2 ? 0.88 + 0.24 * tone.x : 0.74 + 0.52 * tone.x;
-  c = mix(c, kind == 0 || kind == 3 || kind == 4 ? c * 0.72 : mix(dark, c * 1.3, back), 0.55 * quill);
-  c *= 1.0 + 0.05 * barbs * hair;
-  // Shadow from the row above, and from the neighbor that lies over one side.
-  float open = tone.w * mix(0.30, 1.0, sm(tone.y - 0.10, tone.y + 0.34, v));
-  if (kind == 1 || kind == 2) open *= 1.0 - mix(0.72, 0.15, back) * sm(0.0, 0.95, u * hand * (1.0 - back * 2.0)) * sm(0.99, 0.75, v);
-  else open *= 1.0 - 0.28 * sm(0.55, 1.0, abs(u));
-  open = mix(0.74 * tone.w, open, 0.55 + 0.45 * fine);
-  c *= mix(0.55, 1.0, open);
-  finish(lit(c, n, open, thin, 0.0), 1.0);
+  finish(lit(c, n), 1.0);
 }`;
 
 interface Mesh {
@@ -979,8 +933,8 @@ export class Painter {
         last = program;
       }
       gl.bindVertexArray(layout);
-      // The body and the small feathers on it never show their backs.
-      if (back) gl.disable(gl.CULL_FACE);
+      // The body and the small feathers on it show their backs only as the wings close.
+      if (back || (copies && this.fold > 0 && this.fold < 1)) gl.disable(gl.CULL_FACE);
       else gl.enable(gl.CULL_FACE);
       if (copies) gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, copies);
       else gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
