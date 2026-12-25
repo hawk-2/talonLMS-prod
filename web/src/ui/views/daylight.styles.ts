@@ -132,6 +132,7 @@ export const daylightStyles = css`
     .mini-stars svg.lit {
       stroke: var(--day-gold);
     }
+    .accuracy-chart i::after,
     .hour-chart .best .tower i {
       background: var(--day-gold);
     }

@@ -390,6 +390,111 @@ export const tabStyles = css`
     margin: 0;
   }
 
+  /* Estimates over time: the line is the estimate, and a dot is how far from it the work came. */
+  .accuracy {
+    margin: 0 0 44px;
+  }
+  .accuracy h4 + .accuracy-sample {
+    margin: 0 0 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--night-muted);
+  }
+  .accuracy-chart {
+    position: relative;
+    margin-top: 18px;
+  }
+  .accuracy-chart .scale {
+    display: block;
+    font-size: 14px;
+    color: var(--night-muted);
+  }
+  /* It sits between the dots and their dates. */
+  .accuracy-chart .scale.low {
+    position: absolute;
+    bottom: 28px;
+  }
+  .accuracy-chart ol {
+    display: flex;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .accuracy-chart li {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+  }
+  .accuracy-chart .dots {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    gap: 1px;
+    height: 160px;
+    margin: 12px 0 40px;
+  }
+  .accuracy-chart .dots::before {
+    position: absolute;
+    inset: calc(50% - 1px) 0 auto;
+    height: 2px;
+    background: var(--night-muted);
+    content: "";
+  }
+  .accuracy-chart i {
+    position: relative;
+    flex: 0 1 12px;
+    min-width: 0;
+  }
+  .accuracy-chart i.over {
+    align-self: flex-start;
+    margin-top: auto;
+    margin-bottom: 80px;
+  }
+  .accuracy-chart i.under {
+    margin-top: 80px;
+  }
+  .accuracy-chart i::before {
+    position: absolute;
+    inset: 0 calc(50% - 1px);
+    background: var(--night-outline);
+    content: "";
+  }
+  .accuracy-chart i::after {
+    position: absolute;
+    left: calc(50% - 5px);
+    width: 10px;
+    height: 10px;
+    background: var(--gold);
+    border-radius: 50%;
+    content: "";
+  }
+  .accuracy-chart i.over::after {
+    top: -5px;
+  }
+  .accuracy-chart i.under::after {
+    bottom: -5px;
+  }
+  .accuracy-chart .date {
+    display: block;
+    height: 20px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--night-muted);
+    white-space: nowrap;
+  }
+  @media (max-width: 349.98px) {
+    .accuracy-chart .date {
+      font-size: 11px;
+    }
+  }
+  .accuracy .report-rows li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .accuracy .report-rows .date {
+    font-size: 14px;
+    color: var(--night-muted);
+  }
+
   /* When the student works best: each hour is a tower, filled by the share of it spent on task. */
   .habits {
     margin: 0 0 44px;

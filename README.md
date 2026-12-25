@@ -20,7 +20,7 @@ Talon is for high school students with several assignments a night. The student 
 2. **See an estimate.** Talon says how long each assignment should take and why. The student can change it.
 3. **Make the plan.** The student drags each block into the evening. Talon never places one for them. It warns about overlaps, late work and burnout, and **Check plan** names one thing that works and up to two risks.
 4. **Fly it.** A confirmed plan is called a Flight. Alerts mark each start and end. If something runs over, the student asks for more time and the rest moves around dinner and practice.
-5. **Look back.** An optional quiz covers what they worked on. The next day, a report puts planned and real time side by side and gives two or three things to do next.
+5. **Look back.** An optional quiz covers what they worked on. The next day, a report puts planned and real time side by side and gives two or three things to do next. After a few evenings, a chart shows whether their estimates are getting closer to the real times.
 
 | During a Flight | The next day |
 | --- | --- |
