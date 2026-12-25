@@ -157,6 +157,7 @@ test("the route has its own limit, shares the daily one, and a failure is an emp
       ask: none,
       checkHomework: none,
       report: none,
+      planCheck: none,
     },
     2,
   );

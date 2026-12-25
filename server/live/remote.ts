@@ -1,4 +1,5 @@
 // The model features, answered by the hosted model service, for a copy of Talon with no key of its own.
+import { httpPlanChecker } from "../../web/src/core/plan-check/index.ts";
 import type { AiServices } from "../ai/service.ts";
 import { httpRater } from "../../web/src/core/estimates/rater.ts";
 import { httpAsker } from "../../web/src/core/ask/index.ts";
@@ -18,6 +19,7 @@ export function remoteAi(base: string, send: typeof fetch = fetch): AiServices {
     return response.ok ? response.json() : undefined;
   };
   return {
+    planCheck: httpPlanChecker(send, `${root}/plan-check`),
     rater: httpRater(send, `${root}/estimate`),
     ask: async (input) => (await httpAsker(send, `${root}/ask`)(input)) ?? null,
     checkHomework: httpHomeworkChecker(send, `${root}/homework-check`),

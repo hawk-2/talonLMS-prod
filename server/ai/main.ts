@@ -5,6 +5,7 @@ import { createRater, DEFAULT_ESTIMATE_MODEL } from "../estimates/rate.ts";
 import { createHomeworkChecker } from "../homework-check/check.ts";
 import { createQuestionGenerator, DEFAULT_QUIZ_MODEL } from "../quiz/generate.ts";
 import { createReportWriter } from "../report/report.ts";
+import { createPlanChecker } from "../plan-check/check.ts";
 import { createProposer } from "../test-dates/propose.ts";
 import { aiHandler } from "./service.ts";
 
@@ -25,6 +26,7 @@ const server = createGatewayServer(
       ask: createAsker({ apiKey, model: process.env.ASK_MODEL }),
       checkHomework: createHomeworkChecker({ apiKey, model: process.env.CHECK_MODEL }),
       report: createReportWriter({ apiKey, model: process.env.REPORT_MODEL }),
+      planCheck: createPlanChecker({ apiKey, model: process.env.PLAN_CHECK_MODEL }),
     },
     (process.env.AI_ORIGINS ?? "").split(",").filter(Boolean),
   ),

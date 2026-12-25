@@ -24,6 +24,40 @@ export const dayStyles = css`
   .burnout-title {
     margin: 0;
   }
+  .plan-check {
+    max-width: 640px;
+    margin: 24px 0 8px;
+    overflow-wrap: anywhere;
+  }
+  .plan-check h3,
+  .plan-check p {
+    margin: 0;
+  }
+  .plan-check h4 {
+    margin: 18px 0 4px;
+  }
+  .plan-check .written-by {
+    color: var(--fg-muted);
+    font-size: 14px;
+  }
+  .plan-check ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .plan-check li + li {
+    margin-top: 10px;
+  }
+  /* Three buttons share a phone's width. */
+  @media (max-width: 699.98px) {
+    .planning .action-bar:has(button:nth-child(3)) button {
+      flex: 1 1 auto;
+      padding: 0 8px;
+    }
+    .planning .action-bar:has(button:nth-child(3)) .back {
+      flex: 0 0 64px;
+    }
+  }
   .overlap-card {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

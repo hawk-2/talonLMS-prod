@@ -68,7 +68,7 @@ test("estimate", async ({ page }) => {
   await open(page, "/?scene=planning");
   await beat(page);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByText(/rough estimate/i).first()).toBeVisible();
+  await expect(page.getByText("min", { exact: true }).first()).toBeVisible();
   await beat(page, 4000);
   await page.getByRole("button", { name: /Titration reading/ }).click();
   await beat(page, 2500);

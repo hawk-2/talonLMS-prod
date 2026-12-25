@@ -28,6 +28,10 @@
       "destination": "https://talon-ai.fly.dev/report"
     },
     {
+      "source": "/plan-check",
+      "destination": "https://talon-ai.fly.dev/plan-check"
+    },
+    {
       "source": "/test-dates",
       "destination": "https://talon-ai.fly.dev/test-dates"
     },

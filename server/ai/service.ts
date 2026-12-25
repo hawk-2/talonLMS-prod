@@ -3,6 +3,8 @@
 // The site reaches them through its own address, so a browser never talks to this server directly.
 import { randomUUID } from "node:crypto";
 import { createHandler, limiter, type GatewayHandler, type Route } from "@hawk2/rook";
+import type { PlanChecker } from "../../web/src/core/plan-check/index.ts";
+import { planCheckRoute } from "../plan-check/server.ts";
 import type { GenerateQuestions } from "../../web/src/core/learning/index.ts";
 import type { Proposer } from "../../web/src/core/test-dates/index.ts";
 import type { Asker } from "../../web/src/core/ask/index.ts";
@@ -17,6 +19,7 @@ import { reportRoute } from "../report/server.ts";
 import { testDatesRoute } from "../test-dates/server.ts";
 
 export interface AiServices {
+  planCheck: PlanChecker;
   rater: Rater;
   generate: GenerateQuestions;
   propose: Proposer;
@@ -29,6 +32,7 @@ export interface AiServices {
 export function aiRoutes(ai: AiServices, perDay = 1500, now = Date.now): Route[] {
   const today = limiter({ max: perDay, windowMs: 86_400_000, now });
   return [
+    planCheckRoute(ai.planCheck),
     estimateRoute(ai.rater),
     quizRoute(ai.generate),
     testDatesRoute(ai.propose),

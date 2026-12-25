@@ -67,9 +67,19 @@ const short = (hour: number) => `${hour % 12 || 12}`;
 export const hoursText = ({ from, to }: Pick<HoursFact, "from" | "to">) =>
   `${short(from)}${half(from) === half(to) ? "" : ` ${half(from)}`} to ${short(to)} ${half(to)}`;
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const weekday = (due: string) => WEEKDAYS[new Date(`${due.slice(0, 10)}T12:00:00Z`).getUTCDay()]!;
-const minuteOfDay = (due: string) => Number(due.slice(11, 13)) * 60 + Number(due.slice(14, 16));
+export const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+export const weekday = (due: string) =>
+  WEEKDAYS[new Date(`${due.slice(0, 10)}T12:00:00Z`).getUTCDay()]!;
+export const minuteOfDay = (due: string) =>
+  Number(due.slice(11, 13)) * 60 + Number(due.slice(14, 16));
 /** Such as "Tuesday 8 AM". The date stays out, so the model has no spare number to use. */
 export function dueText(due: string): string {
   const at = minuteOfDay(due);
@@ -98,7 +108,8 @@ export function totals(facts: ReportFacts) {
   };
 }
 
-interface Allowed {
+/** The numbers a text may hold, by what they count. Times are minutes past midnight. */
+export interface Allowed {
   minutes: Set<number>;
   counts: Set<number>;
   percents: Set<number>;
@@ -186,20 +197,21 @@ const withDigits = (text: string) =>
     .replace(/\bmidnight\b/gi, "12 AM");
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const mentions = (text: string, name: string) =>
+export const mentions = (text: string, name: string) =>
   new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`, "giu");
 /** Text without the names it was given, so a number in "Chapter 12 reading" isn't a claim. */
-function withoutNames(text: string, facts: ReportFacts): string {
-  const names = [
+export function dropNames(text: string, names: string[]): string {
+  return [...new Set(names.filter((name) => /\p{L}/u.test(name)))]
+    .toSorted((a, b) => b.length - a.length)
+    .reduce((left, name) => left.replace(mentions(left, name), "\u00a7"), text);
+}
+const withoutNames = (text: string, facts: ReportFacts) =>
+  dropNames(text, [
     ...facts.work.flatMap((w) => [w.title, w.course]),
     ...facts.next.flatMap((n) => [n.title, n.course]),
     ...facts.quiz.map((q) => q.topic),
     ...facts.tips.flatMap((t) => t.course ?? []),
-  ].filter((name) => /\p{L}/u.test(name));
-  return [...new Set(names)]
-    .toSorted((a, b) => b.length - a.length)
-    .reduce((left, name) => left.replace(mentions(left, name), "\u00a7"), text);
-}
+  ]);
 
 const TIME = "(\\d{1,2})(?::([0-5]\\d))?";
 const HALF = "([ap])\\.?m\\b\\.?";
@@ -220,7 +232,7 @@ const rangeOf = (text: string): [number, number] => {
 };
 
 /** Whether every number and time in a text with its names taken out was given. */
-function numbersHold(plain: string, may: Allowed): boolean {
+export function numbersHold(plain: string, may: Allowed): boolean {
   let good = true;
   const check = (ok: boolean) => {
     good &&= ok;
@@ -287,18 +299,31 @@ function minutesFit(sentence: string, facts: ReportFacts, may: Allowed): Allowed
   };
 }
 
-const PRAISE =
+export const PRAISE =
   /\b(?:well done|congrat\w*|proud|keep it up|impressive|(?:great|good|nice|excellent|amazing|awesome|fantastic|solid|strong) (?:job|work|effort|start|focus))\b/i;
-const HEALTH =
+export const HEALTH =
   /\b(?:stress\w*|anxi\w*|tired\w*|fatigue\w*|exhaust\w*|sleep\w*|burn(?:ed|t)?[- ]?out|depress\w*|lazy|laziness|motivat\w*|overwhelm\w*|adhd|mental\w*|emotion\w*|mood|feel\w*)\b/i;
-const GUESS = /\b(?:probably|perhaps|likely|maybe|might have|may have|must have|seems?|seemed)\b/i;
+export const GUESS =
+  /\b(?:probably|perhaps|likely|maybe|might have|may have|must have|seems?|seemed)\b/i;
 /** The page says which day the advice is for, since it can be read the morning after. */
 const DAY =
   /\b(?:today|tonight|tomorrow|yesterday|last night|this (?:morning|afternoon|evening))\b/i;
 
+/** Dashes used as connectors become commas. The rest of the text is kept or refused whole. */
+export const line = (v: unknown) =>
+  typeof v === "string"
+    ? v
+        .trim()
+        .replace(/(\d)\s*[\u2013\u2014]\s*(?=\d)/g, "$1 to ")
+        .replace(/\s*[\u2013\u2014]\s*/g, ", ")
+        .replace(/[\u00a0\u202f]/g, " ")
+        .replace(/\u2019/g, "'")
+    : "";
+export const FORMATTED = /[\n\r\t*_#`<>[\]{}|\\~!]|https?:|www\./i;
+
 /** What's wrong with one piece of text, or nothing. */
 function problem(text: string, facts: ReportFacts, may: Allowed): string | undefined {
-  if (/[\n\r\t*_#`<>[\]{}|\\~!]|https?:|www\./i.test(text)) return "format";
+  if (FORMATTED.test(text)) return "format";
   const plain = withoutNames(text, facts);
   // A label copied from the data, such as onTask.
   if (/\b[a-z]+[A-Z]\w*/.test(plain)) return "label";
@@ -334,16 +359,6 @@ export function checkWritten(
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return { refused: "shape" };
   const { summary, worked, today } = value as Record<string, unknown>;
-  // Dashes used as connectors become commas. The rest of the text is kept or refused whole.
-  const line = (v: unknown) =>
-    typeof v === "string"
-      ? v
-          .trim()
-          .replace(/(\d)\s*[\u2013\u2014]\s*(?=\d)/g, "$1 to ")
-          .replace(/\s*[\u2013\u2014]\s*/g, ", ")
-          .replace(/[\u00a0\u202f]/g, " ")
-          .replace(/\u2019/g, "'")
-      : "";
   const [about, good] = [line(summary), line(worked)];
   if (!about || !good || !Array.isArray(today) || today.length < 2 || today.length > 3)
     return { refused: "shape" };

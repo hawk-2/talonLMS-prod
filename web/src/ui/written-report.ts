@@ -64,7 +64,7 @@ export class WrittenReports {
   /** The open report's place in the student's plan. Round names repeat, but not confirmation times. */
   private get current() {
     const { app, open } = this;
-    if (!app.live || !open || app.report !== open.report || !open.report.assignments.length) return;
+    if (!open || app.report !== open.report || !open.report.assignments.length) return;
     const { roundId, confirmedAt } = open.flight.flight;
     if (app.completedRunner?.flight.confirmedAt !== confirmedAt) return;
     const flight = this.find(roundId, confirmedAt);
@@ -84,7 +84,8 @@ export class WrittenReports {
     if (!now) return null;
     const { written } = now.flight;
     if (written?.facts === now.key) return written;
-    if (!this.app.helper?.ai) return null;
+    // Mock data only has the report that came with it.
+    if (!this.app.live || !this.app.helper?.ai) return null;
     if (this.asking.has(now.ask)) return "writing";
     if (this.failed.has(now.ask)) return "failed";
     return !this.settled && this.times(now.flight, now.id) < MOST_TIMES ? "writing" : null;
@@ -92,7 +93,7 @@ export class WrittenReports {
 
   private async write(allowed: boolean) {
     const now = this.current;
-    if (!now || !this.settled || !this.app.helper?.ai) return;
+    if (!now || !this.app.live || !this.settled || !this.app.helper?.ai) return;
     const { open, flight, key, id, ask } = now;
     if (flight.written?.facts === key || this.asking.has(ask)) return;
     const known = this.answers.get(ask);
