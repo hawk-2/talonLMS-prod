@@ -18,6 +18,7 @@ import {
 } from "../core/learning/index.ts";
 import type { Block, Flight, State } from "../core/records/index.ts";
 import { sampleState } from "./index.ts";
+import { SAMPLE_REPORT } from "./written.ts";
 
 const at = (time: string) => `2026-12-20T${time}:00-05:00`;
 const minute = 60_000;
@@ -142,6 +143,6 @@ export async function sampleEvening(): Promise<{
     blocks: [reviewBlock(review, "review-titration", "2026-12-21T15:30:00-05:00")],
     breaks: [],
   };
-  state.flights = [flight.flight, tomorrow];
+  state.flights = [{ ...flight.flight, written: structuredClone(SAMPLE_REPORT) }, tomorrow];
   return { state, flight, breakAssignments: { "sample-unplanned": blocks[1]!.assignmentId! } };
 }

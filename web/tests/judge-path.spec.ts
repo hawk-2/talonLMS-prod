@@ -42,10 +42,12 @@ for (const width of [390, 1280]) {
       await page.getByRole("button", { name: "Turn on mock data" }).click();
       await expect(page.getByText("Sample student", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
-      // Every estimate is there at once, and Talon's number stands unless it's changed.
-      await expect(page.getByText("rough", { exact: true })).toHaveCount(5);
+      // Every estimate is there at once, rated by the model, and stands unless it's changed.
+      await expect(page.getByText("Estimating…")).toHaveCount(0);
+      await expect(page.getByText("rough", { exact: true })).toHaveCount(0);
       for (const [i, title] of work.entries()) await setMinutes(page, title, i < 2 ? 15 : 20);
-      await expect(page.getByText(/^Talon said \d+$/)).toHaveCount(5);
+      // Talon said 15 for the second one too.
+      await expect(page.getByText(/^Talon said \d+$/)).toHaveCount(4);
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Plan your Flight" })).toBeVisible();
       // Going back keeps the times.
