@@ -243,6 +243,8 @@ test("Canvas keeps working after Blackbaud signs the student out", async ({ page
     localStorage.setItem("talon-device", "device-login");
   });
   await page.reload();
+  await expect(page.getByText("Blackbaud signed you out")).toBeVisible();
+  await page.getByRole("button", { name: "Plan tonight" }).click();
   await expect(page.getByText("Blackbaud signed you out. Your plan still saves.")).toBeVisible();
   await expect(page.getByText(/^\s*Canvas read/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();

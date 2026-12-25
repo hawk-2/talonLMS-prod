@@ -68,7 +68,7 @@ function work(app: TalonApp, report: Report): Work[] {
 }
 
 /** The evening the Flight belongs to is over. A Flight that runs past midnight keeps its night until 4 AM. */
-function newDay(app: TalonApp): boolean {
+export function newDay(app: TalonApp): boolean {
   const confirmed = app.completedRunner?.flight.confirmedAt;
   if (!confirmed) return true;
   const night = (at: number) => {

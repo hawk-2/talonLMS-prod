@@ -20,8 +20,28 @@ const [WINDOWS, LIT] = (() => {
   return [all, lit];
 })();
 
+/** Home's building is drawn much closer, so its windows are nearly as wide as the hawk. */
+const [CLOSE_WINDOWS, CLOSE_LIT] = (() => {
+  let [all, lit] = ["", ""];
+  for (let row = 0; row < 7; row++)
+    for (let column = 0; column < 2; column++) {
+      const [x, y] = [32 + column * 132, 45 + row * 190];
+      const d = [
+        [x, y, 49, 58],
+        [x + 55, y, 49, 58],
+        [x, y + 64, 49, 86],
+        [x + 55, y + 64, 49, 86],
+      ]
+        .map(([left, top, w, h]) => `M${left} ${top}h${w}v${h}h-${w}z`)
+        .join("");
+      all += d;
+      if ((row + column) % 2) lit += d;
+    }
+  return [all, lit];
+})();
+
 /** The rooftop the hawk lands on. It goes right before a hawk that `rests`, and its top is at the hawk's feet. */
-export function perch(now: Date): TemplateResult {
+export function perch(now: Date, close = false): TemplateResult {
   const minute = minuteOfDay(now);
   const { night, bottom } = skyAt(minute);
   // By day it's a shade nearer than the skyline behind it, in the same hazy blue.
@@ -30,7 +50,7 @@ export function perch(now: Date): TemplateResult {
     : nothing;
   return html`<div class="perch" style=${day} aria-hidden="true">
     <svg viewBox="0 0 ${WIDTH} ${HEIGHT}">
-      ${svg`<path class="wall" d="M7 8h286v1492h-286z"></path><path class="ledge" d="M0 0h300v13h-300z"></path><path class="pane" d=${WINDOWS}></path><path class="lit" d=${LIT} opacity=${night}></path>`}
+      ${svg`<path class="wall" d="M7 8h286v1492h-286z"></path><path class="ledge" d=${close ? "M0 0h300v25h-300z" : "M0 0h300v13h-300z"}></path><path class="pane" d=${close ? CLOSE_WINDOWS : WINDOWS}></path><path class="lit" d=${close ? CLOSE_LIT : LIT} opacity=${night}></path>`}
     </svg>
   </div>`;
 }
