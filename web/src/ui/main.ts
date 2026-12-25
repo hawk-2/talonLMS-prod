@@ -149,6 +149,8 @@ import {
   showNotification,
 } from "./notifications.ts";
 import { installView } from "./views/install.ts";
+import { homeStyles } from "./views/home.styles.ts";
+import { homeView } from "./views/home.ts";
 import { homeworkView } from "./views/homework.ts";
 import { connectView } from "./views/connect.ts";
 import { settingsView } from "./views/settings.ts";
@@ -170,7 +172,7 @@ import {
 import { endView } from "./views/end.ts";
 import { quizView } from "./views/quiz.ts";
 import { resultsView } from "./views/results.ts";
-import { nextDayView } from "./views/next-day.ts";
+import { newDay, nextDayView } from "./views/next-day.ts";
 import { reviewView } from "./views/review.ts";
 
 export type Screen =
@@ -211,6 +213,7 @@ export class TalonApp extends LitElement {
     connectStyles,
     installStyles,
     cardStyles,
+    homeStyles,
     daylightStyles,
   ];
   static properties = {
@@ -309,7 +312,7 @@ export class TalonApp extends LitElement {
   declare helper: HelperStatus | null;
   declare helperChecked: boolean;
   /** Shown over the current screen, which is kept as it was. */
-  declare panel: "" | "connect" | "settings" | "topics" | "flock" | "report";
+  declare panel: "" | "home" | "connect" | "settings" | "topics" | "flock" | "report";
   /** A sign-in or sign-out request is on its way to the helper. */
   declare linking: boolean;
   /** The steps for linking Canvas are open in place of the list of accounts. */
@@ -514,6 +517,9 @@ export class TalonApp extends LitElement {
     this.calendars = openCalendars(this.state.fixedEvents);
     this.lastMoment = this.moment();
     if (!begun || !saved) this.panel = "connect";
+    // Anything the student is in the middle of opens where they left it.
+    else if (this.screen === "homework" || (this.screen === "next-day" && newDay(this)))
+      this.panel = "home";
     void this.connect();
     void this.loadDates();
   }
@@ -612,20 +618,19 @@ export class TalonApp extends LitElement {
   get signingIn() {
     return !!this.helper?.accounts.some((a) => ["waiting", "finishing"].includes(a.signIn.state));
   }
+  /** What Settings goes back to. */
+  private settingsOver: "" | "home" = "";
   openSettings() {
+    this.settingsOver = this.panel === "home" ? "home" : "";
     this.panel = "settings";
     this.flockProblem = "";
     if (this.live) void this.checkHelper().then(() => (this.helperChecked = true));
     scrollTo(0, 0);
   }
   /** `home` is the tab the current screen belongs to, so going there closes whatever covers it. */
-  openTab(tab: "plan" | "topics" | "flock" | "report", home: boolean) {
-    if (home) {
+  openTab(tab: "home" | "topics" | "flock" | "report", home: boolean) {
+    if (home && tab !== "home") {
       if (this.panel) this.closePanel();
-    } else if (tab === "plan") {
-      // Only offered once the evening's report is up, so nothing in progress is lost.
-      this.panel = "";
-      this.newEvening();
     } else {
       this.error = "";
       this.flockProblem = "";
@@ -650,7 +655,7 @@ export class TalonApp extends LitElement {
     scrollTo(0, 0);
   }
   closePanel() {
-    this.panel = "";
+    this.panel = this.panel === "settings" ? this.settingsOver : "";
     this.error = "";
     // Turned mock data off or signed out, then pressed Done: the student's own homework is next.
     if (this.live) rememberMode("live");
@@ -1107,7 +1112,10 @@ export class TalonApp extends LitElement {
     if (!due) return this.hawk()?.flyIn();
     this.unveiling = true;
     const spot = () => this.hawk()?.getBoundingClientRect();
-    const card = () => this.renderRoot.querySelector("main")?.getBoundingClientRect();
+    const card = () =>
+      (
+        this.renderRoot.querySelector(".home-card") ?? this.renderRoot.querySelector("main")
+      )?.getBoundingClientRect();
     void playOpening(
       this.look,
       minuteOfDay(this.clock.now()),
@@ -2397,7 +2405,7 @@ export class TalonApp extends LitElement {
       ${band(this)}
       <main>
         ${this.message ? html`<aside class="banner" role="status">${this.message}</aside>` : nothing}${this.error ? html`<p role="alert" class="warning">${this.error}</p>` : nothing}
-        ${this.panel === "connect" ? connectView(this) : this.panel === "settings" ? settingsView(this) : this.panel === "topics" ? topicsView(this) : this.panel === "flock" ? flockView(this) : this.panel === "report" ? reportView(this) : this.screenView()}
+        ${this.panel === "connect" ? connectView(this) : this.panel === "home" ? homeView(this) : this.panel === "settings" ? settingsView(this) : this.panel === "topics" ? topicsView(this) : this.panel === "flock" ? flockView(this) : this.panel === "report" ? reportView(this) : this.screenView()}
         ${this.live || this.panel ? nothing : controlsView(this)}
       </main>
       ${bottomNav(this)} ${this.installing ? installView(this) : nothing}

@@ -13,17 +13,18 @@ import { title } from "./shared.ts";
 import { workDetails } from "./work-details.ts";
 
 /** Whole seconds left, rounded up, so the display never shows 00:00 early. */
-const wholeSeconds = (minutes: number) => Math.max(0, Math.ceil(minutes * 60 - 1e-6));
+export const wholeSeconds = (minutes: number) => Math.max(0, Math.ceil(minutes * 60 - 1e-6));
 
 /** "MM:SS" with every digit in its own equal-width cell so the timer does not jitter. */
-function digits(seconds: number): TemplateResult[] {
+export function digits(seconds: number): TemplateResult[] {
   const text = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   return [...text].map((ch) =>
     ch === ":" ? html`<span class="colon">:</span>` : html`<span class="cell">${ch}</span>`,
   );
 }
 
-const spoken = (seconds: number) => `${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`;
+export const spoken = (seconds: number) =>
+  `${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`;
 
 function plannedMinutes(app: TalonApp, running: Block): number {
   const planned = app.runner?.flight.confirmedPlan?.blocks.find((b) => b.id === running.id);

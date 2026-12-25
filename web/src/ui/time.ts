@@ -6,6 +6,14 @@ export const format = (s: string | Date) =>
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(s));
+/** The day, such as Sunday, December 20. */
+export const today = (d: Date) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(d);
 /** The time alone, such as 9:20 PM. */
 export const clock = (s: string) =>
   new Intl.DateTimeFormat("en-US", { timeZone: zone, timeStyle: "short" }).format(new Date(s));

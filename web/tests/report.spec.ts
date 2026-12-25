@@ -143,7 +143,10 @@ for (const [width, height] of [
       await expect(written(page).getByRole("heading", { name: "For today" })).toBeVisible();
       if (process.env.S)
         await page.screenshot({ path: `${process.env.S}/morning-${width}.png`, fullPage: true });
+      // The next day starts on Home, with the report one tap away.
       await page.reload();
+      await expect(page.getByText("Your report is ready.")).toBeVisible();
+      await page.getByRole("button", { name: /^Last Flight/ }).click();
       await expect(written(page)).toContainText(text.summary);
       await page.waitForTimeout(500);
       expect(sent).toHaveLength(1);

@@ -116,6 +116,7 @@ for (const width of [390, 1280]) {
       await expect(page.getByRole("button", { name: "Plan 4 assignments" })).toBeVisible();
       await page.getByRole("checkbox", { name: "Select all (4)" }).uncheck();
       await page.reload();
+      await page.getByRole("button", { name: "Plan tonight" }).click();
       await expect(today).not.toBeChecked();
       await page.getByRole("checkbox", { name: /Acids reading/ }).check();
       await page.getByRole("checkbox", { name: /Map quiz practice/ }).check();
@@ -362,6 +363,7 @@ test.describe("on an Android phone", () => {
     await page.getByRole("button", { name: "Refresh" }).last().click();
     await expect(page.getByText("1 event coming up.")).toBeVisible();
     await page.reload();
+    await page.getByRole("button", { name: "Plan tonight" }).click();
     await expect(page.getByText("Busy times (1)")).toBeVisible();
 
     // A second calendar adds its own event. The practice they share shows once, or not at all if
@@ -454,7 +456,10 @@ test.describe("on an Android phone", () => {
     await expect(page.getByRole("heading", { name: "Chemistry" })).toBeVisible();
     await expect(page.getByText("They show up after a quiz on this class.")).toBeVisible();
     await page.clock.fastForward("01:00");
-    await page.getByRole("button", { name: "Plan", exact: true }).click();
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    const left = await page.getByRole("timer").textContent();
+    await expect.poll(() => page.getByRole("timer").textContent()).not.toBe(left);
+    await page.getByRole("button", { name: "Open Flight" }).click();
     await expect(page.getByRole("timer")).toBeVisible();
     await page.getByRole("button", { name: "Assignment details" }).click();
     const about = page.getByRole("dialog", { name: "Goggles form" });

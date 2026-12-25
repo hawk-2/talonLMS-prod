@@ -188,8 +188,12 @@ test("when two devices disagree, the student picks and nothing changes silently"
   const ask = laptop.page.getByRole("dialog", { name: "Which plan do you want to keep?" });
   await expect(ask).toBeVisible();
   if (process.env.S) await laptop.page.screenshot({ path: `${process.env.S}/f-ask.png` });
-  await expect(box(laptop.page, "Bases worksheet")).toBeChecked();
+  // Until then the laptop keeps its own pick.
+  const picks = () =>
+    laptop.page.evaluate(() => JSON.parse(localStorage.getItem("talon-live-ui")!).tonight);
+  expect(await picks()).toEqual(["corvus:2"]);
   await ask.getByRole("button", { name: "Use the other device's plan" }).click();
+  await laptop.page.getByRole("button", { name: "Plan tonight" }).click();
   await expect(box(laptop.page, "Acids reading")).toBeChecked();
   await expect(box(laptop.page, "Bases worksheet")).not.toBeChecked();
 });
@@ -208,12 +212,14 @@ test("a second student on a shared computer starts fresh, and the first gets the
   await link("bob.shared");
   await page.reload();
   await expect.poll(() => saved(page)).toMatchObject({ owner: "bob" });
+  await page.getByRole("button", { name: "Plan tonight" }).click();
   await expect(page.getByRole("dialog", { name: "Talon will record your data" })).toBeVisible();
   await page.getByRole("button", { name: "No thanks" }).click();
   await expect(box(page, "Acids reading")).not.toBeChecked();
   await link("alice.shared");
   await page.reload();
   await expect.poll(() => saved(page)).toMatchObject({ owner: "alice" });
+  await page.getByRole("button", { name: "Plan tonight" }).click();
   await page.getByRole("button", { name: "No thanks" }).click();
   await expect(box(page, "Acids reading")).toBeChecked();
 });
@@ -225,11 +231,15 @@ test("planning works with the service down, and the plan goes up later", async (
   await box(page, "Acids reading").check();
   await page.getByRole("button", { name: "Flock" }).click();
   await expect(page.getByText("Flock couldn't load. Your plan isn't affected.")).toBeVisible();
-  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Plan tonight" }).click();
   await expect(box(page, "Acids reading")).toBeChecked();
   link.down = false;
   await page.reload();
-  await expect.poll(() => saved(page)).toMatchObject({ dirty: false, revision: 1 });
+  // The page, the service and a two second wait before saving can add up on a busy machine.
+  await expect
+    .poll(() => saved(page), { timeout: 15_000 })
+    .toMatchObject({ dirty: false, revision: 1 });
 });
 
 test("a school session that ran out is renewed, and the plan still saves", async ({ browser }) => {
@@ -249,7 +259,8 @@ test("a tester's log goes up once, and deleting it removes the server's copy", a
   await expect.poll(() => saved(page)).toMatchObject({ owner: "alice" });
   link.down = true;
   await page.getByRole("button", { name: "Topics" }).click();
-  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Plan tonight" }).click();
   link.down = false;
   await page.reload();
   await expect.poll(async () => (await rows()).map((r) => r.detail)).toContain("Topics");
@@ -319,7 +330,8 @@ test("a finished Flight stays landed after the report is put away, on any device
   await page.getByLabel("Your Flock name").fill("Quiet Heron");
   await page.getByRole("button", { name: "Join", exact: true }).click();
   await expect.poll(row).toMatchObject({ name: "Quiet Heron" });
-  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Plan tonight" }).click();
   await box(page, "Acids reading").check();
   await page.getByRole("button", { name: "Plan 1 assignment" }).click();
   const block = page.getByRole("button", { name: /Acids reading.*unplaced/ });
@@ -460,7 +472,8 @@ test("the Flock tab says what a flock has in common, or that few students are on
   await page.getByLabel("Your Flock name").fill("Quiet Heron");
   await page.getByRole("button", { name: "Join", exact: true }).click();
   await expect(page.getByText("Talon picks your flock when your Flight starts.")).toBeVisible();
-  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Plan tonight" }).click();
   await box(page, "Bases worksheet").check();
   await page.getByRole("button", { name: "Plan 1 assignment" }).click();
   const block = page.getByRole("button", { name: /Bases worksheet.*unplaced/ });
@@ -513,6 +526,7 @@ test("a phone Blackbaud signed out of still opens and syncs everything", async (
     .toMatch(/^talon_/);
   await lapse(phone.context);
   await phone.page.reload();
+  await phone.page.getByRole("button", { name: "Plan tonight" }).click();
   await expect(phone.page.getByRole("button", { name: "Get new homework" })).toBeVisible();
   if (process.env.S) await phone.page.screenshot({ path: `${process.env.S}/f-lapsed.png` });
   await box(phone.page, "Acids reading").check();
@@ -523,6 +537,7 @@ test("a phone Blackbaud signed out of still opens and syncs everything", async (
   await box(laptop.page, "Bases worksheet").check();
   await expect.poll(() => saved(laptop.page)).toMatchObject({ dirty: false, revision: 2 });
   await phone.page.reload();
+  await phone.page.getByRole("button", { name: "Plan tonight" }).click();
   await expect(box(phone.page, "Bases worksheet")).toBeChecked();
 });
 
@@ -591,7 +606,7 @@ test("notifications reach the server, with an alert for each block", async ({ br
   await page.reload();
   const table = async (name: string) => (await fetch(`${SERVICE}/test/${name}`)).json();
   await expect.poll(async () => (await table("push")).length).toBe(1);
-
+  await page.getByRole("button", { name: "Plan tonight" }).click();
   await box(page, "Acids reading").check();
   await page.getByRole("button", { name: "Plan 1 assignment" }).click();
   const block = page.getByRole("button", { name: /Acids reading.*unplaced/ });

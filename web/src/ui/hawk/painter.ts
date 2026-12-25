@@ -857,8 +857,10 @@ export class Painter {
     if (gl.isContextLost()) return;
     const [w, h] = [canvas.clientWidth, canvas.clientHeight];
     if (!w || !h) return;
-    // Sharp on a phone or a laptop. A huge screen stops at five million pixels to stay smooth.
-    const sharp = Math.min(devicePixelRatio, 3, Math.max(1, Math.sqrt(5e6 / (w * h))));
+    // Sharp on a phone or a laptop. A huge screen stops at five million pixels to stay smooth, and a
+    // phone at three.
+    const most = innerWidth < 900 ? 3e6 : 5e6;
+    const sharp = Math.min(devicePixelRatio, 3, Math.max(1, Math.sqrt(most / (w * h))));
     const [across, down] = [Math.round(w * sharp), Math.round(h * sharp)];
     if (canvas.width !== across || canvas.height !== down) {
       canvas.width = across;

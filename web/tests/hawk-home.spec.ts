@@ -90,7 +90,7 @@ test("the hawk lands on each page that has it, and flies during a Flight", async
   const tabs = page.locator(".bottom-nav");
   await tabs.getByRole("button", { name: "Topics" }).click();
   await forget(page);
-  await tabs.getByRole("button", { name: "Plan" }).click();
+  await tabs.getByRole("button", { name: "Home" }).click();
   await expect.poll(() => flew(page)).toBe(true);
   await expect.poll(() => fold(page)).toBe(1);
   // A Flight takes it back into the air, and it stays there.
