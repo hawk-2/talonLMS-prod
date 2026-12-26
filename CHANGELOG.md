@@ -2,9 +2,14 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.3.0 (December 26, 2026)
+
+- A privacy page says what Talon reads, saves and sends. The linking screen links to it.
+- Any Google account can link Google Classroom. A school can still block it for its own accounts.
+
 ## 1.2.0 (December 25, 2026)
 
-- Google Classroom can be linked on the live site. It's still in testing, so only Google accounts we've added can use it.
+- Google Classroom can be linked on the live site. At first, only Google accounts we'd added could use it.
 - A Google sign-in is no longer refused when Google uses its other name for the coursework permission.
 
 ## 1.1.0 (December 25, 2026)
