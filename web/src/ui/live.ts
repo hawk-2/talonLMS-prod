@@ -114,11 +114,12 @@ const onThisComputer = () => ["127.0.0.1", "localhost"].includes(location.hostna
 /** Loaded with the first status, so a button press can open the sign-in tab straight away. */
 let hosted: typeof import("./hosted.ts") | undefined;
 
-export async function helperStatus(): Promise<HelperStatus | null> {
+/** `withAi` waits until it's known whether Talon AI answers. `ai` can be false too early without it. */
+export async function helperStatus(withAi = false): Promise<HelperStatus | null> {
   if (!onThisComputer()) {
     try {
       hosted ??= await import("./hosted.ts");
-      return await hosted.status();
+      return await hosted.status(withAi);
     } catch {
       return null;
     }
@@ -158,6 +159,8 @@ export const cancelSignIn = async (account: AccountId): Promise<HelperStatus> =>
   hosted ? hosted.cancelLink(account) : signOut(account);
 export const signOut = (account: AccountId) =>
   hosted ? hosted.unlink(account) : change("/live/sign-out", { account });
+/** Only a hosted copy keeps a school login in this browser. */
+export const keepSignedIn = () => hosted?.keepSignedIn();
 
 export async function readHomework(): Promise<SchoolHomework> {
   if (hosted) return hosted.read();

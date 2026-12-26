@@ -23,6 +23,8 @@ import { CANVAS_STOPPED, canvasReader } from "./school/canvas.ts";
 import { RAN_OUT, googleReader } from "./school/google.ts";
 import { mergeHomework } from "./school/merge.ts";
 
+export { AccountError };
+
 const KEY = "talon-blackbaud";
 /** When the login was last made or renewed. */
 const AT_KEY = "talon-blackbaud-at";
@@ -58,17 +60,22 @@ let canvasTyped = "";
 /** Whether the site's model service answered, and when it was last asked. */
 let ai = false;
 let aiAsked = 0;
+let asking: Promise<void> | undefined;
 
 /** The site sends /ai/ to its model service. A copy put online without one answers with a page, which reads as no. */
-async function checkAi() {
-  if (ai || Date.now() - aiAsked < 60_000) return;
+function checkAi(): Promise<void> {
+  if (asking) return asking;
+  if (ai || Date.now() - aiAsked < 60_000) return Promise.resolve();
   aiAsked = Date.now();
-  try {
-    const reply = await fetch("/ai/healthz", { signal: AbortSignal.timeout(6000) });
-    ai = reply.ok && ((await reply.json()) as { ok?: unknown }).ok === true;
-  } catch {
-    ai = false;
-  }
+  const ask = async () => {
+    try {
+      const reply = await fetch("/ai/healthz", { signal: AbortSignal.timeout(6000) });
+      ai = reply.ok && ((await reply.json()) as { ok?: unknown }).ok === true;
+    } catch {
+      ai = false;
+    }
+  };
+  return (asking = ask().finally(() => (asking = undefined)));
 }
 
 // Some cross-site frames cannot access browser storage. Keep their session
@@ -134,8 +141,11 @@ const explain = (error: unknown) =>
     ? error.message
     : "Talon couldn't reach the school service. Try again.";
 
-/** Null when this copy was put online without a relay, and so can't link anything. */
-export async function status(): Promise<HelperStatus | null> {
+/**
+ * Null when this copy was put online without a relay, and so can't link anything. The model service
+ * sleeps when nobody's using it and takes seconds to wake, so only `withAi` waits for its answer.
+ */
+export async function status(withAi = false): Promise<HelperStatus | null> {
   if (available === undefined) {
     try {
       const reply = await fetch("/signin/config.json", { signal: AbortSignal.timeout(5000) });
@@ -145,7 +155,9 @@ export async function status(): Promise<HelperStatus | null> {
     }
   }
   if (!available) return null;
-  [googleReady] = await Promise.all([googleReader.ready().catch(() => false), checkAi()]);
+  const model = checkAi();
+  googleReady = await googleReader.ready().catch(() => false);
+  if (withAi) await model;
   return current();
 }
 

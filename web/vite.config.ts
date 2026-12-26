@@ -67,6 +67,38 @@ function bootInPage(): Plugin {
   };
 }
 
+/**
+ * Downloads the school linking code alongside the first screen, without making that screen wait for it.
+ * It's asked for as soon as Talon starts.
+ */
+function linkingAhead(): Plugin {
+  return {
+    name: "linking-ahead",
+    transformIndexHtml: {
+      order: "post",
+      handler: (html, { bundle, path }) => {
+        if (path !== "/index.html") return;
+        const chunk = Object.values(bundle ?? {}).find(
+          (file) => file.type === "chunk" && file.facadeModuleId?.endsWith("/src/ui/hosted.ts"),
+        );
+        if (chunk?.type !== "chunk") return;
+        return [chunk.fileName, ...chunk.imports]
+          .filter((file) => !html.includes(file))
+          .map((file) => ({
+            tag: "link",
+            attrs: {
+              rel: "modulepreload",
+              crossorigin: true,
+              fetchpriority: "low",
+              href: `/${file}`,
+            },
+            injectTo: "head" as const,
+          }));
+      },
+    },
+  };
+}
+
 /** The browser extension, ready to download from Settings. */
 function extensionDownload(): Plugin {
   const fileName = "talon-extension.zip";
@@ -96,7 +128,7 @@ function versionInPage(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [bootInPage(), versionInPage(), signInFiles(), extensionDownload()],
+  plugins: [bootInPage(), versionInPage(), linkingAhead(), signInFiles(), extensionDownload()],
   build: {
     rollupOptions: {
       input: {

@@ -4,7 +4,7 @@ import type { TalonApp } from "./main.ts";
 import { deleteChoices, forgetChoices, uploadChoices } from "./choices.ts";
 import { deviceLogin } from "./device.ts";
 import { connectAlerts, disconnectAlerts } from "./notifications.ts";
-import { keepSignedIn } from "./hosted.ts";
+import { keepSignedIn } from "./live.ts";
 import { students } from "./students.ts";
 import { tonightEntry, tonightFlight } from "./tonight.ts";
 import { workProfile, type Common } from "../core/flock/index.ts";
