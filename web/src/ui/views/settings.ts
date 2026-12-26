@@ -71,7 +71,7 @@ export function settingsView(app: TalonApp): TemplateResult {
             }
             ${
               app.helper?.accounts.some((a) => a.ready && !a.linked) || !linked.length
-                ? html`<button @click=${app.openConnect}>
+                ? html`<button @click=${() => app.openConnect()}>
                     ${linked.length ? "Link another account" : "Link a school"}
                   </button>`
                 : nothing

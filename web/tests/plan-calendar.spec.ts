@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { choose } from "./choose.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 
@@ -35,6 +36,7 @@ test.afterEach(async () => {
 async function start(page: Page, time: string) {
   await page.clock.install({ time: new Date(`2026-12-21T${time}-05:00`) });
   await page.goto(HOME);
+  await choose(page, "Blackbaud");
   await page.getByLabel("School username or email").fill("student");
   await page.getByRole("button", { name: "Link Blackbaud" }).click();
   await expect(page.getByRole("button", { name: "Plan 1 assignment" })).toBeVisible();

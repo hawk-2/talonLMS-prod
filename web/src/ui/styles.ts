@@ -134,6 +134,17 @@ export const styles = css`
     height: var(--hawk);
     margin-left: calc(var(--hawk) / -2);
   }
+  /* Linking one school: the page is on the left, and the hawk is on the building across from it. */
+  .app[data-side="left"] {
+    --hawk-middle: 72%;
+    --roof: calc(var(--hawk) * 0.9);
+  }
+  .band.with-hawk .skyline {
+    width: 125%;
+  }
+  .app[data-side="left"] .band .skyline {
+    transform: translateX(-20%);
+  }
   .perch {
     width: var(--building);
     overflow: hidden;

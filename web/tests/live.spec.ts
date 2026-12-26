@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { choose } from "./choose.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -57,6 +58,7 @@ const askAgain = (page: Page) =>
   });
 /** Links one account from the linking screen. */
 async function link(page: Page, name: "Blackbaud" | "Google Classroom") {
+  await choose(page, name);
   if (name === "Blackbaud") await page.getByLabel("School username or email").fill("student");
   await page.getByRole("button", { name: `Link ${name}` }).click();
   await expect(page.getByRole("button", { name: `Cancel ${name} sign-in` })).toBeVisible();
@@ -277,7 +279,7 @@ for (const width of [390, 1280]) {
       await page.route("**/live/**", (route) => route.fulfill({ status: 404, body: "no" }));
       await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
       await page.goto(HOME);
-      await expect(page.getByText("Can't be linked on this site yet.")).toHaveCount(2);
+      await expect(page.getByText("Can't be linked on this site yet.")).toHaveCount(3);
       await fits(page, width);
       await page.getByRole("button", { name: "Add my homework by hand" }).click();
       await page.getByLabel("Title").fill("Essay draft");
@@ -691,11 +693,14 @@ test("cancelling a second sign-in stays on the linking screen", async ({ page })
   await link(page, "Google Classroom");
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Link another account" }).click();
+  await choose(page, "Blackbaud");
   await page.getByLabel("School username or email").fill("student");
   await page.getByRole("button", { name: "Link Blackbaud" }).click();
   await page.getByRole("button", { name: "Cancel Blackbaud sign-in" }).click();
   await expect(page.getByRole("button", { name: "Link Blackbaud" })).toBeVisible();
   await page.waitForTimeout(1500);
+  await expect(page.getByRole("heading", { name: "Link Blackbaud" })).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Link your school" })).toBeVisible();
   await page.getByRole("button", { name: "Continue to homework" }).click();
   await expect(page.getByRole("checkbox", { name: /Vocabulary list/ })).toBeVisible();

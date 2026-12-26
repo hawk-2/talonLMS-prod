@@ -25,6 +25,7 @@ import { clearGround, keepGround } from "./ground.ts";
 import { hawkArrives, type TalonHawk } from "./hawk/hawk.ts";
 import { calm, isLook, openLook, saveLook, wide, wideScreen, type Look } from "./hawk/looks.ts";
 import { opened, openingDue, playOpening } from "./hawk/opening.ts";
+import { leaveSide, type Crossing } from "./scene/crossing.ts";
 import { minuteOfDay } from "./scene/backdrop.ts";
 import { isDaylight } from "./scene/sky.ts";
 import { daylightStyles } from "./views/daylight.styles.ts";
@@ -238,7 +239,7 @@ export class TalonApp extends LitElement {
     helperChecked: { state: true },
     panel: { state: true },
     linking: { state: true },
-    linkingCanvas: { state: true },
+    linkingWith: { state: true },
     syncing: { state: true },
     tonight: { state: true },
     busy: { state: true },
@@ -316,7 +317,8 @@ export class TalonApp extends LitElement {
   /** A sign-in or sign-out request is on its way to the helper. */
   declare linking: boolean;
   /** The steps for linking Canvas are open in place of the list of accounts. */
-  declare linkingCanvas: boolean;
+  /** The school service whose own page is open. */
+  declare linkingWith: AccountId | "";
   declare syncing: boolean;
   /** Live only: the assignments picked for tonight, in the order they were picked. */
   declare tonight: string[];
@@ -410,7 +412,7 @@ export class TalonApp extends LitElement {
     this.extensionUndo = null;
     this.panel = "";
     this.linking = false;
-    this.linkingCanvas = false;
+    this.linkingWith = "";
     const { mode, begun } = openMode(location.href, storage(), storage("sessionStorage"));
     this.mode = mode;
     this.unveiling = false;
@@ -648,11 +650,24 @@ export class TalonApp extends LitElement {
       if (this.message === text) this.message = "";
     }, 5000);
   }
-  openConnect() {
-    this.error = "";
-    this.linkingCanvas = false;
+  /** Asks which school service to link, or goes straight to the page for one of them. */
+  openConnect(id: AccountId | "" = "") {
     this.panel = "connect";
+    this.openLinking(id);
+  }
+  openLinking(id: AccountId | "") {
+    this.error = "";
+    this.linkingWith = id;
     scrollTo(0, 0);
+  }
+  /** The account whose own page is showing. One that's signing in keeps its page until that's over. */
+  get linkingStep(): AccountStatus | undefined {
+    if (this.panel !== "connect") return undefined;
+    const accounts = this.helper?.accounts ?? [];
+    return (
+      accounts.find((a) => ["waiting", "finishing"].includes(a.signIn.state)) ??
+      accounts.find((a) => a.id === this.linkingWith && a.ready && !a.linked)
+    );
   }
   closePanel() {
     this.panel = this.panel === "settings" ? this.settingsOver : "";
@@ -718,6 +733,8 @@ export class TalonApp extends LitElement {
   }
   watchSignIn() {
     clearTimeout(this.watching);
+    // After a reload too, a sign-in that stops goes back to its own page.
+    this.linkingWith = this.linkingStep?.id ?? this.linkingWith;
     this.watching = setTimeout(async () => {
       const next = await helperStatus();
       if (!next) return this.helperStopped();
@@ -1095,6 +1112,8 @@ export class TalonApp extends LitElement {
     this.installing = "";
   }
   private hawkWas?: DOMRect;
+  /** Set while the hawk is about to fly to the building on the other side. */
+  private crossing?: Crossing;
   /** The hawk on this page: under the timer in a Flight, and in the header elsewhere. */
   private hawk() {
     return this.renderRoot.querySelector<TalonHawk>(".hawk-slot talon-hawk, .band talon-hawk");
@@ -1102,6 +1121,8 @@ export class TalonApp extends LitElement {
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
     if (changed.has("screen") || changed.has("panel"))
       this.hawkWas = this.renderRoot?.querySelector?.(".band talon-hawk")?.getBoundingClientRect();
+    this.crossing =
+      this.unveiling || calm() ? undefined : leaveSide(this.renderRoot, !!this.linkingStep);
     if (this.screen === "flight" && changed.get("screen") !== undefined && !this.unveiling)
       hawkArrives(this.renderRoot.querySelector(".band talon-hawk")?.getBoundingClientRect());
   }
@@ -1153,11 +1174,19 @@ export class TalonApp extends LitElement {
     if (!calm())
       main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
   }
+  /** The linking page the student last saw. */
+  private shownStep?: string;
   private readonly fit = () => fitSchedule(this.renderRoot);
   protected updated(changed: Map<PropertyKey, unknown>) {
     this.fit();
     const turned = changed.get("screen") !== undefined || changed.get("panel") !== undefined;
-    if (turned && !this.unveiling && (cardFor(this) || (this.panel === "connect" && wide())))
+    const step = this.panel === "connect" ? (this.linkingStep?.id ?? "") : undefined;
+    // The button that was pressed is gone, so the keyboard carries on from the new page.
+    if (step !== undefined && this.shownStep !== undefined && step !== this.shownStep)
+      this.renderRoot.querySelector<HTMLElement>(".connect")?.focus({ preventScroll: true });
+    this.shownStep = step;
+    if (this.crossing?.arrive()) this.crossing = undefined;
+    else if (turned && !this.unveiling && (cardFor(this) || (this.panel === "connect" && wide())))
       this.turnPage();
     // On a phone, coming back to the page with the hawk brings it in from the side.
     else if (turned && !this.unveiling && !this.hawkWas)
@@ -2400,6 +2429,7 @@ export class TalonApp extends LitElement {
       data-sky=${isDaylight(minuteOfDay(this.clock.now())) ? "day" : "night"}
       ?data-opening=${this.unveiling}
       ?data-front=${this.panel === "connect"}
+      data-side=${this.linkingStep ? "left" : nothing}
       data-card=${cardFor(this) ?? nothing}
     >
       ${band(this)}

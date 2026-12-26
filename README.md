@@ -190,4 +190,4 @@ Serve the built site over HTTPS. Allow only trusted parents in the host's Conten
 <iframe src="https://talon.example/" title="Talon" width="100%" height="800"></iframe>
 ```
 
-With hosted linking configured, enter your username and choose **Copy sign-in link instead** to skip the proxy. Open or copy the link and sign in. Blackbaud ends on an error page, which is expected. Copy that page's whole address and paste it into Talon. Keep both addresses private. The attempt expires after ten minutes. Browsers may isolate embedded storage from the standalone site. When browser storage is blocked, the login lasts only until the frame reloads.
+With hosted linking configured, choose **Blackbaud**, enter your username and choose **Copy sign-in link instead** to skip the proxy. Open or copy the link and sign in. Blackbaud ends on an error page, which is expected. Copy that page's whole address and paste it into Talon. Keep both addresses private. The attempt expires after ten minutes. Browsers may isolate embedded storage from the standalone site. When browser storage is blocked, the login lasts only until the frame reloads.

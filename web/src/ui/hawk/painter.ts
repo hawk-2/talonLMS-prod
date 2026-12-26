@@ -458,6 +458,8 @@ export interface Shot {
   target?: Vec;
   /** How far along the camera's move is, from 0 to 1. */
   moved?: number;
+  /** How far the camera has come round to dead behind a flying hawk, where its two sides look alike. */
+  straight?: number;
   /** The hawk's nose up, in radians. */
   pitch?: number;
   /** How solid the hawk is, and how much of its sole is still the flat gold logo. */
@@ -468,6 +470,8 @@ export interface Shot {
   behind?: number;
 }
 
+const [W, X] = SHAPE.behind;
+const STRAIGHT = [W!, X!, 0, 0].map((v) => v / Math.hypot(W!, X!));
 const HOME: Vec = SHAPE.home as unknown as Vec;
 type Quat = readonly number[];
 /** A camera's angle between two others, `t` of the way. Its rows are right, up and back. */
@@ -877,13 +881,18 @@ export class Painter {
     const { view, pin } = this;
     const scale = (shot.size / 160) * (shot.near ?? 1);
     const focal = SHAPE.focal * scale;
-    const turn = shot.turn ?? turnBetween(SHAPE.behind, PERCH, view);
+    const straight = shot.straight ?? 0;
+    const turn =
+      shot.turn ??
+      (straight
+        ? turnBetween(SHAPE.behind, STRAIGHT, straight)
+        : turnBetween(SHAPE.behind, PERCH, view));
     const far = shot.far ?? SHAPE.far;
     const target = shot.target ?? HOME;
     const lean = (shot.pitch ?? 0) + this.stand;
     const [sin, cos] = [Math.sin(lean), Math.cos(lean)];
     // Its body sits a little left of the middle of its wings.
-    let x = shot.x - 5.1 * scale * (shot.moved ?? 1);
+    let x = shot.x - 5.1 * scale * (shot.moved ?? 1) * (1 - straight);
     let y = shot.y;
     if (pin) {
       // Its feet hold the perch, however the rest of it moves.

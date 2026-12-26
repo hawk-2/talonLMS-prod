@@ -1,131 +1,60 @@
-import { html, nothing, type TemplateResult } from "lit";
+import { html, nothing, svg, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import type { AccountStatus } from "../live.ts";
-import { canvasGuide } from "./canvas-guide.ts";
+import { guide } from "./link-guide.ts";
 import { pasteGuide } from "./paste-guide.ts";
 
-/** While the student signs in somewhere else, and then while Talon checks what came back. */
-const waiting = (app: TalonApp, id: AccountStatus["id"]) =>
-  !app.helper?.hosted
-    ? SIGNING_IN[id]
-    : id === "google"
-      ? "Use the window that opened to sign in. Leave every permission ticked."
-      : SIGNING_IN.hosted;
-const FINISHING = "Finishing sign-in. This takes a few seconds.";
-const SIGNING_IN = {
-  blackbaud: "Use the Chrome window that opened to sign in.",
-  hosted: "Use the tab that opened to sign in. Keep this one open too.",
-  google: "Use the browser tab that opened to sign in. Leave every permission ticked.",
-  canvas: "Checking your token with Canvas. This takes a few seconds.",
-} as const;
+const arrow = svg`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"></path></svg>`;
 
-function account(app: TalonApp, a: AccountStatus): TemplateResult {
-  const { state } = a.signIn;
-  const message = a.signIn.message ?? a.stopped;
-  const busy = state === "waiting" || state === "finishing";
-  // Nothing to type here, so the name and its button share a line and all three accounts fit.
-  if (app.helper?.hosted && a.id !== "blackbaud" && a.ready && !a.linked && !busy)
-    return html`<li class="account account-row">
-      <div>
-        <h3>${a.name}</h3>
-        ${message ? html`<p role="alert" class="warning">${message}</p>` : nothing}
-      </div>
-      ${
-        a.id === "canvas"
-          ? html`<button ?disabled=${app.linking} @click=${() => (app.linkingCanvas = true)}>
-              Link Canvas
-            </button>`
-          : html`<form @submit=${(e: SubmitEvent) => app.link(e, a.id)}>
-              <button ?disabled=${app.linking}>Link ${a.name}</button>
-            </form>`
-      }
+/** One school service. Its button opens the page that says how to link it. */
+function choice(app: TalonApp, a: AccountStatus): TemplateResult {
+  const problem = a.signIn.message ?? a.stopped;
+  if (a.linked)
+    return html`<li class="choice done">
+      <b>${a.name}</b>
+      <span role="status">Linked</span>
     </li>`;
-  return html`<li class="account">
-    <h3>${a.name}</h3>
-    ${
-      a.linked && !busy
-        ? html`<p class="account-state" role="status"><b>Linked</b></p>`
-        : busy
-          ? html`<p role="status">
-                ${state === "waiting" ? waiting(app, a.id) : a.id === "canvas" ? SIGNING_IN.canvas : FINISHING}
-              </p>
-              <button aria-label="Cancel ${a.name} sign-in" @click=${() => app.cancelLink(a.id)}>
-                Cancel
-              </button>`
-          : !a.ready
-            ? html`<p class="account-state">
-                ${a.id !== "google" ? "Not set up in this copy of Talon." : app.helper?.hosted ? "Can't be linked on this site yet." : "Not available yet. It still needs a Google app file on this computer."}
-              </p>`
-            : html`${message ? html`<p role="alert" class="warning">${message}</p>` : nothing}
-                <form @submit=${(e: SubmitEvent) => app.link(e, a.id)}>
-                  ${
-                    a.id === "blackbaud"
-                      ? html`<label
-                          >School username or email
-                          <input
-                            name="username"
-                            .value=${a.username ?? ""}
-                            autocomplete="username"
-                            autocapitalize="off"
-                            spellcheck="false"
-                            required
-                            maxlength="200"
-                        /></label>`
-                      : nothing
-                  }
-                  <button
-                    class=${app.linkedAccounts.length ? "" : "primary"}
-                    ?disabled=${app.linking}
-                  >
-                    Link ${a.name}
-                  </button>
-                  ${app.helper?.hosted && a.id === "blackbaud" ? html`<button value="manual" ?disabled=${app.linking}>Copy sign-in link instead</button>` : nothing}
-                </form>`
-    }
+  if (!a.ready)
+    return html`<li class="choice off">
+      <b>${a.name}</b>
+      <span>
+        ${a.id !== "google" ? "Not set up in this copy of Talon." : app.helper?.hosted ? "Can't be linked on this site yet." : "Not available yet. It still needs a Google app file on this computer."}
+      </span>
+    </li>`;
+  return html`<li>
+    <button class="choice" ?disabled=${app.linking} @click=${() => app.openLinking(a.id)}>
+      <b>${a.name}</b>${arrow}
+    </button>
+    ${problem ? html`<p role="alert" class="warning">${problem}</p>` : nothing}
   </li>`;
 }
 
-/** What happens to each account's login, for the accounts that can be linked here. */
-const privacy = (accounts: AccountStatus[]) =>
-  [
-    "Blackbaud's sign-in opens in a new tab. Talon's servers can't read your password.",
-    ...(accounts.some((a) => a.id === "google" && a.ready)
-      ? ["You sign in to Google on its own page."]
-      : []),
-    ...(accounts.some((a) => a.id === "canvas")
-      ? ["Your Canvas token stays in this browser, and Talon's servers can't read it."]
-      : []),
-  ].join(" ");
-
-/** The first screen: link a school, or look around with mock data. */
+/** The first screen: pick a school service, or look around with mock data. */
 export function connectView(app: TalonApp): TemplateResult {
+  const step = app.linkingStep;
+  if (step)
+    return html`<section class="connect" tabindex="-1" aria-label="Link ${step.name}">
+      ${step.signIn.url && step.signIn.state === "waiting" ? pasteGuide(app, step) : guide(app, step)}
+    </section>`;
   const accounts = app.helper?.accounts ?? [];
   const linked = app.linkedAccounts.length > 0;
   const canLink = accounts.some((a) => a.ready);
-  const pasting = accounts.find((a) => a.signIn.url && a.signIn.state === "waiting");
-  if (pasting) return html`<section class="connect">${pasteGuide(app, pasting)}</section>`;
-  const canvas = accounts.find((a) => a.id === "canvas");
-  if (app.linkingCanvas && canvas && !canvas.linked && canvas.signIn.state !== "finishing")
-    return html`<section class="connect">${canvasGuide(app, canvas)}</section>`;
-  return html`<section class="connect">
+  return html`<section class="connect" tabindex="-1" aria-label="Link your school">
     <div class="connect-main">
       <h2 class="front-title">Link your school</h2>
       ${
         !app.helperChecked
           ? html`<p class="note" role="status">Checking your accounts…</p>`
           : canLink
-            ? html`<ul class="accounts">
-                  ${accounts.map((a) => account(app, a))}
-                </ul>
-                <p class="note">
-                  ${app.helper?.hosted ? privacy(accounts) : "You sign in on Blackbaud's or Google's own page. Talon never sees your password."}
-                </p>`
-            : html`<ul class="accounts">
-                  ${["Blackbaud", "Google Classroom"].map(
+            ? html`<ul class="choices">
+                ${accounts.map((a) => choice(app, a))}
+              </ul>`
+            : html`<ul class="choices">
+                  ${["Blackbaud", "Google Classroom", "Canvas"].map(
                     (name) =>
-                      html`<li class="account">
-                        <h3>${name}</h3>
-                        <p class="account-state">Can't be linked on this site yet.</p>
+                      html`<li class="choice off">
+                        <b>${name}</b>
+                        <span>Can't be linked on this site yet.</span>
                       </li>`,
                   )}
                 </ul>

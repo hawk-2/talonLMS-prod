@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { choose } from "./choose.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -130,16 +131,14 @@ for (const [width, height] of [
     page.on("pageerror", (e) => problems.push(String(e)));
     page.on("console", (m) => problems.push(m.text()));
     await page.goto(HOME);
-    await expect(
-      page.getByText(/Your Canvas token stays in this browser, and Talon's servers/),
-    ).toBeVisible();
     await expect(page.getByText("Can't be linked on this site yet.")).toHaveCount(1);
     const shot = (name: string) =>
       process.env.S && page.screenshot({ path: `${process.env.S}/canvas-${name}-${width}.png` });
     await shot("connect");
     await fits(page);
-    await page.getByRole("button", { name: "Link Canvas" }).click();
+    await choose(page, "Canvas");
     await expect(page.getByRole("heading", { name: "Link Canvas" })).toBeVisible();
+    await expect(page.getByText(/It stays in this browser, and Talon's servers/)).toBeVisible();
     await expect(page.getByRole("listitem")).toHaveCount(4);
     await expect(page.getByLabel("Access token")).toHaveAttribute("type", "password");
     await expect(page.getByLabel("Access token")).toHaveAttribute("autocomplete", "off");
@@ -269,7 +268,6 @@ test("a token Canvas stops accepting asks to be linked again", async ({ page }) 
 
   await page.getByRole("button", { name: "Link Canvas again" }).click();
   await expect(page.getByRole("alert")).toHaveText(/stopped accepting your access token/);
-  await page.getByRole("button", { name: "Link Canvas" }).click();
   await expect(page.getByLabel("Your school's Canvas address")).toHaveValue(HOST);
   await fill(page, world.token);
   await expect(page.getByText(/Blackbaud and Canvas read/)).toBeVisible();
@@ -293,7 +291,7 @@ test.describe("with a hostile relay", () => {
     await school(page);
     await page.context().unroute("**/assets/dist-*.js");
     await page.goto(HOME);
-    await page.getByRole("button", { name: "Link Canvas" }).click();
+    await choose(page, "Canvas");
     await fill(page, TOKEN);
     await expect(page.getByRole("alert")).toHaveText(/Talon couldn't reach Canvas/);
     const { dialled, got } = (await seen()) as { dialled: number; got: string };

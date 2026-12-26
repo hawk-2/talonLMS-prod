@@ -45,6 +45,56 @@ export const connectStyles = css`
   .account-state {
     color: var(--fg-muted);
   }
+  .connect:focus {
+    outline: none;
+  }
+  /* One button for each school service */
+  .choices {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .choices + .note {
+    margin-top: 16px;
+  }
+  .choices .warning {
+    margin: 8px 0 4px;
+  }
+  .choice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 68px;
+    margin: 0;
+    padding: 12px 20px;
+    text-align: left;
+    border-radius: var(--radius);
+  }
+  .choice b {
+    font-size: var(--heading-size);
+    font-weight: 600;
+  }
+  .choice svg {
+    flex: none;
+  }
+  .choice:is(.done, .off) {
+    flex-wrap: wrap;
+    color: var(--fg-muted);
+    border: 1px dashed var(--rule);
+  }
+  .choice.done b {
+    color: var(--fg);
+  }
+  .settings button,
+  .connect-side button {
+    min-height: 48px;
+  }
+  /* Linked accounts, in Settings */
   .accounts {
     margin: 0 0 16px;
     padding: 0;
@@ -68,35 +118,10 @@ export const connectStyles = css`
   .account p {
     margin: 0;
   }
-  .account p + button {
-    margin-top: 12px;
-  }
-  .account .warning {
-    margin: 8px 0 12px;
-  }
-  .account form {
-    display: grid;
-    gap: 12px;
-    max-width: 420px;
-    justify-items: start;
-  }
-  .account label,
-  .account input {
-    width: 100%;
-  }
-  .account input,
-  .account button,
-  .settings button,
-  .connect-side button {
-    min-height: 48px;
-  }
   .account-row {
     display: flex;
     align-items: center;
     gap: 16px;
-  }
-  .account-row form {
-    flex: none;
   }
   .account-row > div {
     flex: 1;
@@ -248,13 +273,21 @@ export const connectStyles = css`
   .paste-guide form {
     margin: 12px 0;
   }
+  .link-guide .manual {
+    flex-basis: 100%;
+    text-align: left;
+  }
+  .link-guide [role="status"] {
+    margin: 0 0 12px;
+  }
   .paste-guide form input {
     display: block;
     width: 100%;
     margin-top: 6px;
   }
   .paste-guide .actions {
-    gap: 20px;
+    flex-wrap: wrap;
+    gap: 8px 20px;
     margin-top: 12px;
   }
   .paste-guide .note {
@@ -297,6 +330,17 @@ export const connectStyles = css`
       left: calc(var(--free) * 0.88);
       display: block;
     }
+    /* The same scene the other way round. */
+    .app[data-side="left"] {
+      --hawk-middle: calc(100vw - var(--free) / 2);
+      --roof: calc(var(--free) * 0.75 + 4vw);
+    }
+    .app[data-side="left"] .band.with-hawk.front .disc {
+      left: calc(100vw - var(--free) * 0.88);
+    }
+    .app[data-front][data-side="left"] main {
+      margin: auto auto auto var(--edge);
+    }
     .app[data-front] main {
       position: relative;
       z-index: 1;
@@ -324,30 +368,6 @@ export const connectStyles = css`
       align-content: space-between;
       gap: 18px;
     }
-    .app[data-front] .accounts {
-      margin-bottom: 12px;
-    }
-    .app[data-front] .account {
-      padding: 14px 0;
-    }
-    .app[data-front] .account-row {
-      padding: 8px 0;
-    }
-    .app[data-front] .account:first-child {
-      padding-top: 0;
-      border-top: 0;
-    }
-    .app[data-front] .account form {
-      gap: 10px;
-      max-width: none;
-    }
-    .app[data-front] .account:not(:has(form, button)) {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 0 16px;
-    }
     /* Shorter pictures on a short screen, so the whole guide fits. */
     .app[data-front] .paste-guide {
       max-width: none;
@@ -355,8 +375,8 @@ export const connectStyles = css`
     .app[data-front] .install-steps svg {
       height: clamp(64px, 12.5vh, 118px);
     }
-    .app[data-front] .canvas-guide .install-steps svg {
-      height: clamp(56px, 9vh, 100px);
+    .app[data-front] .link-guide .install-steps svg {
+      height: clamp(44px, 8vh, 100px);
     }
     .app[data-front] .paste-guide .note,
     .app[data-front] .paste-guide form,
@@ -366,13 +386,9 @@ export const connectStyles = css`
     .app[data-front] .paste-guide .note {
       margin-bottom: 0;
     }
-    .app[data-front] .account button.primary {
-      width: 100%;
+    .app[data-front] .choice {
+      min-height: 76px;
     }
-    .app[data-front] .account h3 {
-      font-size: 19px;
-    }
-    .app[data-front] .account-state,
     .app[data-front] .connect-side button {
       font-size: 15px;
     }
