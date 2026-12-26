@@ -14,19 +14,29 @@ function school(app: TalonApp): TemplateResult | typeof nothing {
   if (!app.helperChecked) return nothing;
   const again = [
     ...(app.account.lapsed
-      ? [["Blackbaud signed you out. Your plan still saves.", "Get new homework"]]
+      ? [
+          [
+            "Blackbaud signed you out. Your plan still saves.",
+            "Get new homework",
+            "blackbaud",
+          ] as const,
+        ]
       : []),
     ...(app.helper?.accounts ?? [])
       .filter((a) => a.stopped)
-      .map((a) => [
-        `${a.name} needs linking again. Homework it already sent stays.`,
-        `Link ${a.name} again`,
-      ]),
+      .map(
+        (a) =>
+          [
+            `${a.name} needs linking again. Homework it already sent stays.`,
+            `Link ${a.name} again`,
+            a.id,
+          ] as const,
+      ),
   ].map(
-    ([text, button]) =>
+    ([text, button, id]) =>
       html`<div class="school-line">
         <p role="status">${text}</p>
-        <button @click=${app.openConnect}>${button}</button>
+        <button @click=${() => app.openConnect(id)}>${button}</button>
       </div>`,
   );
   const names = list(app.linkedAccounts.map((a) => a.name));
@@ -35,7 +45,7 @@ function school(app: TalonApp): TemplateResult | typeof nothing {
       ? html`${again}`
       : html`<div class="school-line">
           <p>No school linked.</p>
-          <button @click=${app.openConnect}>Link a school</button>
+          <button @click=${() => app.openConnect()}>Link a school</button>
         </div>`;
   return html`<div class="school-line">
       <p role="status">

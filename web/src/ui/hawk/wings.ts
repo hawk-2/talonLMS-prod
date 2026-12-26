@@ -38,7 +38,7 @@ function air(angle: number, bend: number, wind: number): number[] {
   ];
 }
 
-const smooth = (t: number) => t * t * (3 - 2 * t);
+export const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /** The shape of one wingbeat at an angle around it. Sums of waves, so it never jumps. */
 function stroke(
@@ -61,8 +61,8 @@ const part = (t: number, from: number, to: number) =>
 /** How upright a hawk stands on its perch, in radians. */
 const STAND = 0.72;
 /** How long before it touches down the hawk starts to brake, and how long it takes to get going again. */
-const BRAKE_MS = 650;
-const LEAVE_MS = 380;
+export const BRAKE_MS = 650;
+export const LEAVE_MS = 380;
 /** What a hawk on its perch looks at, one after another. It turns its head fast and then holds it. */
 const GLANCES = [0.25, 0.62, 0.62, -0.1, 0.4, 0.1, 0.75, 0.3, -0.25, 0.5];
 const GLANCE_MS = 2300;

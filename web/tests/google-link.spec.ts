@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { choose } from "./choose.ts";
 
 const HOME = "http://hosted.localhost:4173/";
 const NOW = new Date("2026-12-21T18:00:30-05:00");
@@ -67,7 +68,8 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     const world = await google(page);
     await page.goto(HOME);
-    await expect(page.getByText("You sign in to Google on its own page.")).toBeVisible();
+    await choose(page, "Google Classroom");
+    await expect(page.getByText("You sign in on Google's own page.")).toBeVisible();
     if (process.env.S) await page.screenshot({ path: `${process.env.S}/google-${width}.png` });
     if (width > 900) {
       const card = page.locator(".connect");
@@ -112,6 +114,7 @@ for (const [how, end] of [
   test(`the login can be linked again after ${how}`, async ({ page }) => {
     const world = await google(page);
     await page.goto(HOME);
+    await choose(page, "Google Classroom");
     await linkButton(page).click();
     const work = page.getByRole("checkbox", { name: /Cells worksheet/ });
     await expect(work).toBeVisible();
@@ -142,5 +145,5 @@ for (const width of [390, 1280])
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(wide).toBeLessThanOrEqual(0);
     await page.getByRole("link", { name: "Open Talon" }).click();
-    await expect(linkButton(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Google Classroom" })).toBeVisible();
   });

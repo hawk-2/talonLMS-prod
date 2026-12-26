@@ -1,6 +1,7 @@
 import { calm, isLook, picture, wide } from "./looks.ts";
 import { NEAR, Painter } from "./painter.ts";
-import { resting, softBeat, wings } from "./wings.ts";
+import { SHAPE } from "./shape.ts";
+import { BRAKE_MS, LEAVE_MS, resting, smooth, softBeat, wings } from "./wings.ts";
 
 /** The hawk is drawn for a box this wide at its smallest, in the page header. */
 export const BOX = 160;
@@ -22,7 +23,7 @@ export function hawkArrives(from?: DOMRect) {
 /**
  * The hawk in its place on a page. During a Flight it beats its wings slowly without stopping, and the
  * wind moves it about. One that `rests` flies in the same way, then lands. Either flies in again when the
- * student comes back to Talon. `still` holds it for the opening and `big` gives it longer to fly in. It
+ * student comes back to Talon. One that's `mirrored` sits facing left. `still` holds it for the opening and `big` gives it longer to fly in. It
  * never takes a tap.
  */
 export class TalonHawk extends HTMLElement {
@@ -44,7 +45,9 @@ export class TalonHawk extends HTMLElement {
 
   connectedCallback() {
     if (!this.shadowRoot) {
-      this.attachShadow({ mode: "open" }).append(this.canvas);
+      const mirror = document.createElement("style");
+      mirror.textContent = ":host([mirrored]) :is(canvas, img) { transform: scaleX(-1); }";
+      this.attachShadow({ mode: "open" }).append(mirror, this.canvas);
       const part = (v: number) => `${v * 100}%`;
       const { left, top, width, height } = this.room;
       this.canvas.style.cssText = `position:absolute;left:${part(-left)};top:${part(-top)};width:${part(width)};height:${part(height)}`;
@@ -116,25 +119,42 @@ export class TalonHawk extends HTMLElement {
   }
   /** Draws this moment. The opening calls it to hand over without a gap. */
   show(now = performance.now()) {
-    if (!calm()) return this.paint(wings.at(now), wings.sway());
+    if (!calm()) return this.paint(wings.at(now), wings.sway(), this.turned(now));
     // A still hawk looks the same from one frame to the next.
     const size = `${this.canvas.clientWidth} ${this.canvas.clientHeight} ${devicePixelRatio}`;
     if (size === this.drawn) return;
     this.drawn = size;
     this.paint(this.rests ? resting() : softBeat(0), { x: 0, y: 0 });
   }
+  /** When it turns to face the other way, on its way across. */
+  private turning?: { from: number; to: number };
+  /** How far round it is: 1 when it's seen from dead behind, and 0 when it faces its old way or its new one. */
+  private turned(now: number): number {
+    if (!this.turning) return 0;
+    const { from, to } = this.turning;
+    const part = Math.min(1, Math.max(0, (now - from) / (to - from)));
+    if (part === 1) this.turning = undefined;
+    this.canvas.style.transform =
+      part < 0.5 ? `scaleX(${this.hasAttribute("mirrored") ? 1 : -1})` : "";
+    // It eases into the turn and out of it, and never stops halfway.
+    const round = smooth(part);
+    return 1 - Math.abs(2 * round - 1);
+  }
   /** The size a still hawk was last drawn at. */
   private drawn = "";
-  private paint(shape: readonly number[], sway: { x: number; y: number }) {
+  private paint(shape: number[], sway: { x: number; y: number }, straight = 0) {
     const look = this.getAttribute("look");
     const size = this.clientWidth;
     if (!isLook(look) || !size) return;
+    // What the wind does to one side more than the other: the tail's sway, then the legs'.
+    for (const i of [2, 5, 6]) shape[SHAPE.shapes + i]! *= 1 - straight;
     this.painter?.draw({
       look,
+      straight,
       shape,
       size,
       near: this.near,
-      x: (0.5 + this.room.left + sway.x) * size,
+      x: (0.5 + this.room.left + sway.x * (1 - straight)) * size,
       y: (0.5 + this.room.top + sway.y) * size,
     });
   }
@@ -204,6 +224,29 @@ export class TalonHawk extends HTMLElement {
     });
     // It's the right size well before it lands.
     this.animate([{ scale: from.width / box.width }, { scale: 1 }], { duration: 560, easing });
+  }
+  /**
+   * Up and over from its last perch to this one, which faces the other way. It turns in the air. Halfway
+   * round, its two sides look alike, and that's when its picture flips.
+   */
+  crossFrom(from: DOMRect, ms: number) {
+    this.entering = false;
+    this.setOff(ms);
+    const box = this.getBoundingClientRect();
+    const dx = from.x + from.width / 2 - (box.x + box.width / 2);
+    const dy = from.y + from.height / 2 - (box.y + box.height / 2);
+    const path = Array.from({ length: 21 }, (_, k) => {
+      const t = k / 20;
+      const left = 1 - t * t * (3 - 2 * t);
+      const rise = Math.sin(Math.PI * t) ** 1.5 * box.height * 0.2;
+      const size = 1 + (from.width / box.width - 1) * left;
+      return { transform: `translate(${dx * left}px, ${dy * left - rise}px) scale(${size})` };
+    });
+    this.animate(path, { duration: ms });
+    const now = performance.now();
+    // Between its take-off and its braking.
+    this.turning = { from: now + LEAVE_MS, to: now + ms - BRAKE_MS };
+    this.show(now);
   }
   /** From its spot in the header down a curve to its place here. The page fades in around it. */
   private flyDown() {

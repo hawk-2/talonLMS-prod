@@ -186,12 +186,15 @@ function homeOf(app: TalonApp): Home {
   if (app.screen === "next-day" && !newDay(app)) return afterFlight(app);
   const home = toPlan(app);
   // An account that stopped working goes first, since the list may be missing work.
-  const stopped = (app.helper?.accounts ?? []).filter((a) => a.stopped).map((a) => a.name);
-  for (const name of [...(app.account.lapsed ? ["Blackbaud"] : []), ...stopped])
+  const stopped = (app.helper?.accounts ?? []).filter((a) => a.stopped);
+  for (const { id, name } of [
+    ...(app.account.lapsed ? [{ id: "blackbaud" as const, name: "Blackbaud" }] : []),
+    ...stopped,
+  ])
     home.rows.unshift({
       name: `${name} signed you out`,
       detail: "Link again",
-      go: () => app.openConnect(),
+      go: () => app.openConnect(id),
     });
   // Homework read earlier is still here, but nothing new will come in.
   const unlinked = app.live && app.helperChecked && !app.linkedAccounts.length;

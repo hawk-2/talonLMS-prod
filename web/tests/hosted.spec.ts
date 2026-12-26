@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { choose } from "./choose.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -63,6 +64,8 @@ test.beforeEach(async ({ page }) => {
     .addInitScript(() => localStorage.setItem("talon-choice-log", '{"recording":"off"}'));
 });
 async function start(page: Page) {
+  await choose(page, "Blackbaud");
+  await expect(page.getByText(/Talon's servers can't read your password/)).toBeVisible();
   await page.getByLabel("School username or email").fill("student");
   await page.getByRole("button", { name: "Link Blackbaud" }).click();
 }
@@ -74,7 +77,6 @@ for (const width of [390, 1280]) {
     await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
     const finished = await gateway(page, CALLBACK);
     await page.goto(HOME);
-    await expect(page.getByText(/Talon's servers can't read your password/)).toBeVisible();
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(wide).toBeLessThanOrEqual(width);
     const opened = page.waitForEvent("popup");
@@ -146,7 +148,7 @@ test.describe("on an iPhone", () => {
     await expect(dialog.getByRole("listitem")).toHaveCount(4);
     await dialog.getByRole("button", { name: "Got it" }).click();
     await page.reload();
-    await expect(page.getByLabel("School username or email")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Blackbaud", exact: true })).toBeVisible();
     await expect(dialog).toHaveCount(0);
   });
   test("the sign-in page fits without scrolling", async ({ page }) => {
@@ -213,8 +215,12 @@ test("when the school wants a password, the username is already filled in", asyn
   await expect.poll(() => login(page)).toBeNull();
   await expect(page.locator("iframe")).toHaveCount(0);
   await page.goto(HOME + "?mode=live");
-  if (!(await page.getByLabel("School username or email").isVisible()))
-    await page.getByRole("button", { name: /Link a school|Get new homework/ }).click();
+  const choice = page.getByRole("button", { name: "Blackbaud", exact: true });
+  const again = page.getByRole("button", { name: /Link a school|Get new homework/ });
+  await expect(choice.or(again).first()).toBeVisible();
+  if (await again.isVisible()) await again.click();
+  await choice.or(page.getByLabel("School username or email")).first().waitFor();
+  if (await choice.isVisible()) await choice.click();
   await expect(page.getByLabel("School username or email")).toHaveValue("student");
 });
 
@@ -222,6 +228,7 @@ test("cancelling a sign-in keeps this device's own login", async ({ page }) => {
   await gateway(page, "https://app.blackbaud.com/signin/");
   await page.addInitScript(() => localStorage.setItem("talon-device", "device-login"));
   await page.goto(HOME);
+  await choose(page, "Blackbaud");
   await page.getByLabel("School username or email").fill("student");
   const opened = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Link Blackbaud" }).click();
@@ -332,6 +339,7 @@ test("manual linking inside a cross-origin frame without popups", async ({ page 
     `<iframe sandbox="allow-scripts allow-same-origin allow-forms" src="${HOME}"></iframe>`,
   );
   const frame = page.frameLocator("iframe");
+  await choose(frame, "Blackbaud");
   await frame.getByLabel("School username or email").fill("student");
   await frame.getByText("Copy sign-in link instead").click();
   await expect(frame.getByRole("textbox", { name: "Sign-in link" })).toHaveValue(url);
