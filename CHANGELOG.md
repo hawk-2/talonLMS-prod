@@ -2,6 +2,12 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.5.0 (December 26, 2026)
+
+- Ratings follow the team's newer scoring spec. Every student is rated against the same starter times, harder work adds up to 27%, and a streak of up to five assignments adds up to 18%.
+- Planned work that's due and left unfinished counts as zero.
+- The Flock shows a rating only after three finished assignments of ten minutes or more.
+
 ## 1.4.0 (December 26, 2026)
 
 - The first screen has three buttons: Blackbaud, Google Classroom and Canvas. Each opens its own page that shows how to link it.

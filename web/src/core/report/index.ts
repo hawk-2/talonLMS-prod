@@ -1,14 +1,15 @@
 import type { FlightState } from "../flight/index.ts";
-import type { Question, State } from "../records/index.ts";
+import type { Estimate, Flight, Question, State } from "../records/index.ts";
 import { kindOfAssignment } from "../estimates/kinds.ts";
 import {
+  RANKED_AFTER,
+  RANKED_MINUTES,
+  defaultMinutes,
   difficulty,
   difficultyFor,
   scoringMinutes,
   scoreFlight,
   type HistoryPoint,
-  type ScoreSettings,
-  DEFAULT_SCORE_SETTINGS,
 } from "../score/index.ts";
 
 /** References identify the exact array entries used in a calculation. */
@@ -21,12 +22,16 @@ export interface AssignmentReport {
   title: string;
   plannedMinutes: NumberWithSources;
   actualMinutes: NumberWithSources;
-  /** What each part of the rating multiplied this work's score by. Finished work only. */
+  /** What each part multiplied this work's own score by. Finished work with time recorded only. */
   parts?: { focus: number; pace: number; quiz: number };
 }
 export interface Report {
   flightId: string;
   rating: NumberWithSources | null;
+  /** Enough work is finished to compare the rating with other students'. */
+  ranked: boolean;
+  /** Assignments in a row, up to 5, that kept the streak. The next Flight starts from it. */
+  streak: number;
   assignments: AssignmentReport[];
   holding: { course: string; name: string; source: string }[];
   needsWork: { course: string; name: string; source: string }[];
@@ -38,12 +43,56 @@ export type ReportWriter = (input: {
   assignments: AssignmentReport[];
 }) => Promise<{ worked: string; tryTonight: string }>;
 const duration = (start: string, end: string) => (Date.parse(end) - Date.parse(start)) / 60_000;
+/** A Flight's rating covers the work in its plan that's due within this long of confirming it. */
+const PERIOD = 24 * 3_600_000;
+
+/** Talon's rating, or the difficulty its estimated minutes imply for work it couldn't rate. */
+function difficultyOf(estimate: Estimate | undefined, minutes: number): number {
+  return estimate?.complexity != null && estimate.volume != null
+    ? difficulty(estimate.complexity, estimate.volume)
+    : difficultyFor(estimate?.talonMinutes ?? minutes);
+}
+const homework = (flight: Flight) =>
+  (flight.confirmedPlan ?? flight).blocks.flatMap((b) =>
+    b.kind === "homework" && b.assignmentId ? [b.assignmentId] : [],
+  );
+/** The streak a Flight starts from: the last Flight's, unless a planned deadline was missed since. */
+function streakBefore(state: State, confirmedAt: string): number {
+  const now = Date.parse(confirmedAt);
+  const earlier = state.flights
+    .filter((f) => Date.parse(f.confirmedAt ?? "") < now)
+    .toSorted((a, b) => Date.parse(a.confirmedAt!) - Date.parse(b.confirmedAt!));
+  const last = earlier.findLast((f) => f.streak !== undefined);
+  if (!last?.streak) return 0;
+  const done = earlier.flatMap((f) =>
+    f.blocks.flatMap((b) =>
+      b.kind === "homework" && b.state === "done"
+        ? [{ id: b.assignmentId, at: Date.parse(b.end) }]
+        : [],
+    ),
+  );
+  const own = new Set(homework(last));
+  // A deadline missed before the last Flight's final assignment is already in its streak.
+  const since = Math.max(
+    Date.parse(last.confirmedAt!),
+    ...done.filter((d) => own.has(d.id ?? "")).map((d) => d.at),
+  );
+  const missed = [...new Set(earlier.flatMap(homework))].some((id) => {
+    const finished = state.finishedWork.find((w) => w.assignmentId === id);
+    const assignment = state.assignments.find((a) => a.id === id) ?? finished?.assignment;
+    const due = Date.parse(assignment?.dueAt ?? "");
+    if (!(due > since && due <= now)) return false;
+    return (
+      !(Date.parse(finished?.doneAt ?? "") <= due) && !done.some((d) => d.id === id && d.at <= due)
+    );
+  });
+  return missed ? 0 : last.streak;
+}
 /** The caller explicitly associates each unplanned break with the assignment it interrupted. */
 export async function makeReport(input: {
   state: State;
   flight: FlightState;
   breakAssignments: Record<string, string>;
-  settings?: ScoreSettings;
   write?: ReportWriter;
 }): Promise<Report> {
   const { state, flight, breakAssignments } = input;
@@ -58,26 +107,29 @@ export async function makeReport(input: {
     ),
   ];
   const assignments: AssignmentReport[] = [];
-  // Work finished before tonight's plan was confirmed shapes predicted minutes and D_avg.
+  const confirmed = Date.parse(flight.flight.confirmedAt);
+  // Work finished before tonight's plan was confirmed shapes predicted minutes.
   const history: HistoryPoint[] = [];
-  const priorDifficulties: number[] = [];
-  const priorSeen = new Set<string>();
+  const historySeen = new Set<string>();
   const historySources: string[] = [];
+  let longEnough = 0;
   for (const [index, work] of state.finishedWork.entries()) {
     if (
       ids.includes(work.assignmentId) ||
-      Date.parse(work.doneAt) >= Date.parse(flight.flight.confirmedAt)
+      historySeen.has(work.assignmentId) ||
+      Date.parse(work.doneAt) >= confirmed ||
+      !work.reportedMinutes
     )
       continue;
+    historySeen.add(work.assignmentId);
     const e = state.estimates.find((item) => item.assignmentId === work.assignmentId);
+    if (defaultMinutes(difficultyOf(e, work.reportedMinutes)) >= RANKED_MINUTES) longEnough++;
     if (e?.complexity == null || e.volume == null) continue;
-    const d = difficulty(e.complexity, e.volume);
-    if (!priorSeen.has(work.assignmentId)) {
-      priorSeen.add(work.assignmentId);
-      priorDifficulties.push(d);
-      historySources.push(`finishedWork[${index}]`, `estimates[${work.assignmentId}]`);
-    }
-    if (work.reportedMinutes) history.push({ difficulty: d, taskMinutes: work.reportedMinutes });
+    history.push({
+      difficulty: difficulty(e.complexity, e.volume),
+      taskMinutes: work.reportedMinutes,
+    });
+    historySources.push(`finishedWork[${index}]`, `estimates[${work.assignmentId}]`);
   }
   const scoring: Parameters<typeof scoreFlight>[0][number][] = [];
   const ratingSources: string[] = [`flights[${id}].confirmedPlan`];
@@ -111,16 +163,24 @@ export async function makeReport(input: {
       },
     });
     const estimate = state.estimates.find((e) => e.assignmentId === assignmentId);
-    // Work Talon couldn't rate still counts, at the difficulty its estimated minutes imply.
-    const hard =
-      estimate?.complexity != null && estimate.volume != null
-        ? difficulty(estimate.complexity, estimate.volume)
-        : difficultyFor(estimate?.talonMinutes ?? plannedMinutes);
+    const hard = difficultyOf(estimate, plannedMinutes);
     const pauses = flight.breaks.filter(
       (b) => b.kind === "unplanned" && breakAssignments[b.id] === assignmentId,
     );
     const breakMinutes = pauses.reduce((sum, b) => sum + duration(b.start, b.end), 0);
     const finished = actualBlocks.some((b) => b.state === "done");
+    const due = Date.parse(assignment.dueAt);
+    // Work that isn't due yet can still be finished in time, so it isn't in this rating.
+    if (!finished && due > confirmed + PERIOD) continue;
+    const doneAt = Date.parse(
+      state.finishedWork.find((w) => w.assignmentId === assignmentId)?.doneAt ?? "",
+    );
+    // A student may only say it's done the next day, so the end of the work comes first.
+    const finishedAt = intervals.length
+      ? Math.max(...intervals.map((i) => Date.parse(i.end)))
+      : doneAt || confirmed;
+    const inTime = finished && (!intervals.length || finishedAt <= due);
+    const late = due > confirmed && !inTime;
     scoring.push({
       assignmentId,
       course: assignment.course,
@@ -130,6 +190,8 @@ export async function makeReport(input: {
       unplannedBreakMinutes: breakMinutes,
       unplannedBreakCount: pauses.length,
       finished,
+      finishedAt,
+      ...(late ? { missedAt: due } : {}),
     });
     ratingSources.push(
       `estimates[${assignmentId}]`,
@@ -157,14 +219,14 @@ export async function makeReport(input: {
   };
   ratingSources.push(...historySources);
   const score = scoreFlight(scoring, {
-    priorDifficulties,
+    streak: streakBefore(state, flight.flight.confirmedAt),
     attempt,
     courseOfQuestion,
-    settings: input.settings ?? DEFAULT_SCORE_SETTINGS,
   });
-  for (const { assignmentId, focus, pace, quiz } of score.assignments) {
+  for (const { assignmentId, baselineMinutes, focus, personalPace, quiz } of score.assignments) {
+    if (baselineMinutes >= RANKED_MINUTES) longEnough++;
     const item = assignments.find((a) => a.assignmentId === assignmentId);
-    if (item) item.parts = { focus, pace, quiz };
+    if (item) item.parts = { focus, pace: personalPace, quiz };
   }
   const traced = (value: number | null | undefined): NumberWithSources | null =>
     value == null ? null : { value, sources: [...new Set(ratingSources)] };
@@ -213,6 +275,8 @@ export async function makeReport(input: {
   return {
     flightId: id,
     rating: traced(score.rating),
+    ranked: score.rating !== null && longEnough >= RANKED_AFTER,
+    streak: score.streak,
     assignments,
     holding,
     needsWork,

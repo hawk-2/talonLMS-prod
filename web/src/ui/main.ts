@@ -2247,10 +2247,12 @@ export class TalonApp extends LitElement {
   private keepRating({ confirmedAt }: Flight, report: Report) {
     const rating = report.rating?.value;
     const kept = this.state.flights.find((f) => f.confirmedAt === confirmedAt);
-    if (!kept || kept.rating === rating) return;
+    const { ranked, streak } = report;
+    if (!kept || (kept.rating === rating && kept.ranked === ranked && kept.streak === streak))
+      return;
     this.state = {
       ...this.state,
-      flights: this.state.flights.map((f) => (f === kept ? { ...f, rating } : f)),
+      flights: this.state.flights.map((f) => (f === kept ? { ...f, rating, ranked, streak } : f)),
     };
     this.save();
   }

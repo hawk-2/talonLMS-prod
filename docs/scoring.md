@@ -1,66 +1,81 @@
 # How Talon scores an evening
 
-This is the math behind Talon's predicted minutes, scores, ratings and suggested work windows, with the edge cases we found and what the code does about each. The equations come from the team's "ForgeHacks Math & Scoring Specification" (December 2026); equation numbers below match it. Code: `web/src/core/score/` and `web/src/core/schedule/`.
+This is the math behind Talon's predicted minutes, scores, ratings and suggested work windows, with the edge cases we found and what the code does about each. The equations come from the team's "Talon: Math and Scoring Specification" (December 2026), and equation numbers below match it. [Section 7](#7-where-talon-differs-from-the-spec) lists every place the app differs. Code: `web/src/core/score/`, `web/src/core/report/` and `web/src/core/schedule/`.
 
-## 1. Difficulty
+## 1. Difficulty and starter time (1, 2)
 
-D = 0.6 C + 0.4 V, where C (complexity) and V (volume) are rated 1 to 10, so D is also 1 to 10. Rounded to one decimal.
+D = 0.6 C + 0.4 V, where C (complexity) and V (volume) are rated 1 to 10, so D is also 1 to 10.
+
+T_default = 5 · D^1.4. D = 2 gives 13.2 min, D = 5 gives 47.6, D = 8 gives 91.9 and D = 10 gives 125.6.
 
 - Ratings outside 1 to 10, or not numbers, are rejected rather than clamped, so a bad rating shows up as an error instead of a quietly wrong score.
-- The 0.6 / 0.4 weights are constants in one place, since the spec says they may change.
+- **Work Talon couldn't rate.** Its difficulty is read backwards from Talon's estimated minutes, or the planned minutes without an estimate: D = (minutes / 5)^(1/1.4), held to 1 to 10. The student's own changed time isn't used when Talon has an estimate.
 
-## 2. Predicted minutes (T̂)
+## 2. Predicted minutes, T̂ (3 to 7)
 
-Starter curve: T_default = 5 · D^1.4 (D = 2 gives 13.2 min, D = 5 gives 47.6, D = 8 gives 91.9, D = 10 gives 125.6).
+Personal curve: T_personal = base · D^scaling, fitted by least squares on ln(minutes) against ln(D). Each finished assignment with complexity and volume ratings counts once, using pure work time.
 
-Personal curve: T_personal = base · D^scaling, fitted by least squares on log(minutes) against log(D) over the student's finished assignments that have complexity and volume ratings, using pure work time (T_task).
+The personal curve is held between 0.5 and 2 times T_default. Then T̂ = n/(n+5) · T_personal + 5/(n+5) · T_default, where n is the number of assignments in the fit. After 5 assignments the two count equally, and after 20 the personal curve carries 80%.
 
-Blend: T̂ = n/(n+5) · T_personal + 5/(n+5) · T_default, where n is the number of assignments in that fit. With no history T̂ is the starter curve; after 5 assignments the two count equally; after 20 the personal curve carries 80%.
+- **Fewer than three assignments.** T̂ is T_default.
+- **Past work at nearly the same difficulty.** A slope can't be fitted, so T̂ is T_default. The spec asks for "meaningful variation" without a number. Ours is a sum of squares of at least 0.01 in ln D, which difficulties of 5, 5 and 6 pass and 5, 5 and 5.2 don't.
+- **Sessions that can't be logged.** Assignments with no work time or no difficulty are left out.
 
-Edge cases:
+T̂ is used for scoring. The minutes shown on the estimates screen start from T_default too, but they're then moved by the student's times on the same kind of work.
 
-- **One data point, or all past work at the same difficulty.** A slope can't be fitted from one difficulty. The fit keeps the starter exponent (1.4) and fits only the base.
-- **Wild slopes from little data.** Two noisy points can produce a slope of 5 or −1. The exponent is held between 0.5 and 2.5 and the base between 0.5 and 60 minutes.
-- **Sessions that can't be logged.** Blocks with zero or negative work time, or no difficulty, are left out of the fit.
-- **Sandbagging.** Because T̂ learns from the student's own times, working slowly for a week would make later targets easy and scores high. Our addition to the spec: T̂ stays within 0.67× to 1.5× of the starter curve. This is a guard band the team can widen or remove; it's one constant.
+## 3. Time logs (8 to 10)
 
-## 3. Time logs
-
-T_task = T_active − T_distracted (4) and T_leaderboard = T_task + T_distraction + 2 · #unlocks (5).
+T_active = T_focused + T_distracted, T_task = T_focused, and T_leaderboard = T_task + T_distracted + 2 · #unlocks.
 
 Talon is a web app, so it can't see phone unlocks or Screen Time. We map the inputs like this:
 
-- T_active is the time the block's timer ran plus any unplanned breaks. Planned breaks are left out. An unplanned break pauses the work timer, so the code adds those minutes back: T_leaderboard = work minutes + unplanned break minutes + 2 · #unlocks.
-- T_distracted / T_distraction is the time in unplanned breaks: time spent away from planned work, or the student said they went off task. The spec writes two names; we treat them as the same quantity, so T_leaderboard = T_active + 2 · #unlocks.
+- T_task is the time the block's timer ran, added up over all of the assignment's blocks that evening. Every break pauses the timer.
+- T_distracted is the time in unplanned breaks. Planned breaks are left out.
 - #unlocks is the number of unplanned breaks.
 - Honor system: a phone that's locked or off counts as focused. Talon never scores time it can't see as wasted.
 
-## 4. Assignment score (6)
+## 4. Assignment scores (11 to 17)
 
-Score = T̂ · (1 + 0.25 · D / D_avg) · scale_focus · clamp[0.5, 1.5](2 − T_leaderboard / T̂) · M_quiz
+- **M_bonus** = 1 + 0.27 · (D − 1) / 9 + 0.18 · min(5, streak) / 5. It runs from 1 to 1.45.
+- **M_focus** = max(0.4, 1 − 0.1 · #unlocks).
+- **M_pace** = 2 − T_leaderboard / target, held between 0.5 and 1.5. The target is T_default for the rating and T̂ for the student's own feedback.
+- **M_quiz** = max(1, 0.775 + 0.375 · Q) when a quiz was taken, and 1 when it was skipped or unavailable. It runs from 1 to 1.15.
 
-- **D_avg (7)** = (3 · 5.0 + ΣD) / (3 + n): three imaginary average assignments keep a new student's average near 5 instead of jumping to whatever their first assignment was. It covers every finished assignment up to and including tonight's. Earlier assignments count only if they have complexity and volume ratings.
-- **scale_focus (8)** = max(0.4, 1 − 0.1 · #unlocks). The fourth unplanned break costs as much as the first, until the floor at six.
-- **Pace** = clamp(2 − T_leaderboard / T̂) between 0.5 and 1.5. On time gives 1.0. Finishing in half the predicted time gives the cap, 1.5. Taking 1.5× as long or more gives the floor, 0.5.
-- **M_quiz (9)** = max(1, 0.775 + 0.375 · Q) when a quiz was taken, 1.0 when skipped or unavailable. It runs from 1.0 to 1.15, so a quiz is extra credit and never lowers a score.
+Score_LB = T_default · M_bonus · M_focus · M_pace,LB · M_quiz. The rating adds these up, so a student can't raise a rating by making their own predicted times longer.
+
+Score_personal = T̂ · M_bonus · M_focus · M_pace,personal · M_quiz. No screen shows this number. Its focus, pace and quiz parts go to the written report.
 
 Edge cases:
 
-- **T̂ of zero** can't happen (D ≥ 1 gives at least 5 minutes on the starter curve, and the guard band keeps T̂ at 0.67× that or more), and the code rejects it anyway.
-- **Work Talon couldn't rate.** One assignment without complexity and volume doesn't take away the evening's rating. Its difficulty is read backwards from Talon's estimated minutes, or the planned minutes without an estimate: D = (minutes / 5)^(1/1.4), held to 1 to 10. The student's own changed time isn't used when Talon has an estimate.
+- **Which assignments the quiz multiplies.** Talon gives one quiz per evening, not one per assignment. Each question belongs to the course of the assignment it was written from. Q is worked out per course, and M_quiz multiplies the scores of tonight's assignments in that course.
+- **Quiz length.** The spec assumes 5 questions. Talon's quizzes can have more or fewer, so Q = correct / counted questions. Questions the student disputes are removed from both counts. A course with fewer than 3 counted questions is treated as unavailable, since one lucky guess would move the multiplier too far.
 - **Breaks between blocks.** A break that interrupted no assignment isn't counted against one.
-- **Unfinished work.** Only finished assignments earn a score and count toward the rating. A skipped assignment drops out of both sums, so skipping hard work doesn't lower the rating. This matches the spec; the team may want a penalty. One setting, "skipped work counts zero" (off by default), keeps a skipped assignment in the rating as a zero. It is the only scoring setting.
-- **Which assignments the quiz multiplies.** Talon gives one quiz per evening, not one per assignment, and its questions come from the assignments finished that night (up to three each). Each question belongs to the course of the assignment it was written from. Q is worked out per course from that course's questions, and M_quiz multiplies the scores of tonight's assignments in that course. A course with no questions gets 1.0. When every question is in one course, this is the spec's single multiplier.
-- **Quiz length.** The spec assumes 5 questions. Talon's quizzes can have more or fewer, so Q = correct / counted questions. Questions the student disputes are removed from both counts. A course with fewer than 3 counted questions is treated as unavailable (1.0), since one lucky guess could otherwise move the multiplier by up to 15%, its whole range.
-- **A weak quiz costs nothing.** Q of 60% or less gives exactly 1.0, the same as skipping, so there's never a reason to avoid the quiz. The spec's floor was 0.85, which made skipping the better choice for a student who expected to miss three questions of five.
+- **No time recorded.** Work marked done without any timer time isn't validated, so it earns nothing.
 
-Ratings in the score tests, for an evening of three assignments at difficulty 5 with predicted times of 45, 45 and 60 minutes: on time 1250; one assignment 15 minutes over 1125; all three 15 minutes over 875; one 10-minute unplanned break on a 45-minute assignment 1123; two 5-minute unplanned breaks on a 45-minute assignment 1082 (focus 0.8, pace 0.69 on that assignment); finishing in half the predicted time 1875, the pace cap. The floor cases follow from the clamps above.
+### Streak
 
-## 5. Rating (10)
+A finished assignment adds one to the streak, up to five, when it had no unplanned break and either of these is true:
 
-Rating = ΣScore / ΣT̂ × 1000. An evening with no finished work has no rating (shown as "No rating yet"), rather than 0, so a quiet night off doesn't read as a failure. The quiz acts only through M_quiz inside each score; there is no separate boost on the rating.
+- The quiz got at least 3 in 5 right in its course.
+- T_leaderboard was at most 1.25 · T̂.
 
-## 6. Work windows (11, 12)
+Otherwise the streak goes back to 0. The new streak is used in that assignment's own bonus. Assignments count in the order they were finished, and the streak carries over to the next Flight.
+
+- A planned assignment that isn't finished by its deadline ends the streak.
+- Work with no time recorded neither adds to the streak nor ends it.
+- Flights from before streaks were kept start at 0.
+
+## 5. Rating (18, 19)
+
+Rating = 1000 · ΣScore_LB / ΣT_default. The top sum covers finished work. The bottom one covers all the work that counts, finished or not.
+
+- **Which work counts.** The period is one Flight. Its pool is the homework in the confirmed plan, so taking something out later doesn't help. Unfinished work counts as zero if it's due within 24 hours of confirming the plan. If it's due later, it's left out.
+- **Nothing to score.** An evening with no finished, timed work has no rating (shown as "No rating yet") rather than 0.
+- **Ranking.** A student's rating isn't compared with anyone's, or sent to the Flock, until they've finished three assignments with a T_default of at least 10 minutes. Earlier evenings count toward the three. The student sees their own rating from the first Flight.
+
+Three assignments at difficulty 5, on time, with no breaks and no quiz, would be 1120 with no streak, as in the spec's benchmark. A streak that starts at 0 makes them 1156, 1192 and 1228, so the rating is 1192. With the quiz floor at 1, a finished assignment is worth between 0.2 and 2.50125 times its T_default.
+
+## 6. Work windows (20)
 
 This part is built and tested, but the app doesn't use it yet. Students place their own blocks.
 
@@ -72,9 +87,11 @@ Each finished block belongs to one of three windows by the time it started: 3 to
 - **A block that starts at 5:50 PM and runs to 6:40** counts toward the window it started in.
 - **Sessions that can't be timed.** A session with no predicted or leaderboard time, or a block outside every window, is left out of μ_b.
 
+The placement code goes further than the spec's cognitive match, D · μ (23). It's from an earlier version of the spec, and nothing in the app calls it.
+
 FitScore(j, b) = D_j · μ_b + Urgency(t_due), with Urgency = 24 / max(1, hours until due). Overdue work and work due within the hour both get the maximum, 24.
 
-The spec's worked example checks out: with μ of 1.15 for the afternoon and 0.85 for night, and both due in 24 hours (urgency 1 each), Calc (D 8) in the afternoon and vocab (D 2) at night total 12.9, against 11.1 the other way round.
+The earlier spec's worked example checks out: with μ of 1.15 for the afternoon and 0.85 for night, and both due in 24 hours (urgency 1 each), Calc (D 8) in the afternoon and vocab (D 2) at night total 12.9, against 11.1 the other way round.
 
 **Finding: as written, urgency never changes which window a task goes in.** A task's urgency is the same whichever window it's placed in, so it adds the same amount to every arrangement and cancels out when arrangements are compared. If the vocab set were due in 2 hours (urgency 12) and Calc stayed due in 24 hours (urgency 1), the totals become 23.9 and 22.1: the same 1.8 gap, and Calc still takes the afternoon. So "urgency overrides this if an easier task is due sooner" doesn't happen through FitScore.
 
@@ -86,3 +103,19 @@ What the code does instead:
 - **Gaps are split where the window changes** (3 PM, 6 PM, 9 PM, 1 AM in the student's time zone), and a task goes whole into one piece. A task longer than every piece is reported as too long instead of being split. Time outside the three windows counts as μ = 1.
 
 A proposal for the team: make urgency depend on the slot, for example FitScore = D · μ_b − (hours from now to the slot) · Urgency / 24, so urgent work loses more by waiting. That would make urgency matter inside FitScore, at the cost of one more constant to tune.
+
+## 7. Where Talon differs from the spec
+
+Two on purpose:
+
+- **A quiz can't lower a score.** The spec's floor for M_quiz is 0.85, and a quiz under 3 in 5 ends a streak there. In Talon a weak quiz counts the same as skipping it, in both places.
+- **No automatic scheduler (21 to 23).** Students place their own blocks.
+
+The rest because of what Talon knows:
+
+- **Grades.** Talon doesn't read grades, so the streak's check for graded work (80% or more) isn't used. All work is checked by quiz or pace.
+- **Verified completion.** Talon takes the student's word that work is done, and only checks that time was recorded.
+- **Required, excused and canceled work.** Talon can't tell these apart. Homework that's due but was never put in the plan isn't counted.
+- **Work over several evenings.** Only the time from the evening it was finished is counted, because earlier evenings' timer records aren't kept.
+
+One open question for the team: μ_w divides the T̂ of a whole assignment by the T_leaderboard of one session. Work split over two sessions would look about twice as fast as it was.

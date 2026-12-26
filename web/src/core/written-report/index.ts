@@ -20,7 +20,7 @@ export interface WorkFact {
   /** Breaks the student didn't plan, taken during this work. */
   breaks: number;
   breakMinutes: number;
-  /** The percent each part of the rating moved this work's score. Finished work only. */
+  /** The percent each part moved this work's own score. Finished work with time recorded only. */
   moved?: { focus: number; pace: number; quiz: number };
 }
 export interface NextFact {

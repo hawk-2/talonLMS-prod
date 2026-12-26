@@ -16,7 +16,7 @@ const dec = (day: number, hhmm: string) =>
   `2026-12-${String(day).padStart(2, "0")}T${hhmm}:00-05:00`;
 const tonight = (hhmm: string) => dec(20, hhmm);
 
-describe("windowOf (11)", () => {
+describe("windowOf", () => {
   const at = (iso: string, zone = NY) => windowOf(iso, zone);
   test("3 to 6 PM, 6 to 9 PM and 9 PM to 1 AM by start time", () => {
     expect(at(tonight("14:59"))).toBeNull();
@@ -64,7 +64,7 @@ describe("windowOf (11)", () => {
   });
 });
 
-describe("window efficiency μ_b (11)", () => {
+describe("window efficiency μ_b", () => {
   const session = (hhmm: string, expectedMinutes: number, leaderboardMinutes: number) => ({
     start: tonight(hhmm),
     expectedMinutes,
@@ -112,7 +112,7 @@ describe("window efficiency μ_b (11)", () => {
   });
 });
 
-describe("urgency (13) and FitScore (12)", () => {
+describe("urgency and FitScore", () => {
   const now = tonight("13:00");
   test("is 24 over the hours until due", () => {
     expect(urgency(tonight("15:00"), now)).toBe(12);

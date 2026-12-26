@@ -44,6 +44,11 @@ function standing(rating: number, members: readonly { name: string; rating: numb
   };
 }
 
+const noRating = (app: TalonApp) =>
+  app.completedRunner?.flight.blocks.some((b) => b.kind === "homework" && b.state === "done")
+    ? "No work time was recorded."
+    : "Finish an assignment to get one.";
+
 /** Planned and worked minutes from the report, in each class's color. */
 function work(app: TalonApp, report: Report): Work[] {
   const { assignments } = app.state;
@@ -138,12 +143,13 @@ export function nextDayView(app: TalonApp): TemplateResult {
   const report = app.report;
   const rating = report?.rating ? report.rating.value : null;
   // The other names are made up, so they stay out of a real report.
-  const place = rating !== null && !app.live ? standing(rating, SAMPLE_GROUP.members) : null;
+  const place =
+    rating !== null && report?.ranked && !app.live ? standing(rating, SAMPLE_GROUP.members) : null;
   const group = app.live
     ? []
     : [
         ...SAMPLE_GROUP.members.map((m) => ({ ...m, you: false })),
-        ...(rating !== null ? [{ name: "You", rating, you: true }] : []),
+        ...(rating !== null && report?.ranked ? [{ name: "You", rating, you: true }] : []),
       ].sort((a, b) => b.rating - a.rating);
   const asked = app.state.topics.filter((t) => t.history.length);
   const weak = weakTopics(asked, app.state.goal?.courses);
@@ -162,7 +168,7 @@ export function nextDayView(app: TalonApp): TemplateResult {
                       >${rating !== null ? digits(Math.round(rating)) : "No rating yet"}</span
                     >
                   </p>
-                  ${rating === null ? html`<p class="lead-note">Finish an assignment to get one.</p>` : nothing}
+                  ${rating === null ? html`<p class="lead-note">${noRating(app)}</p>` : nothing}
                   ${
                     place
                       ? html`<p class="lead-note">
