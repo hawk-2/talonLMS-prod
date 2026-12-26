@@ -91,6 +91,9 @@ export const connectStyles = css`
     color: var(--fg-muted);
     border: 1px dashed var(--rule);
   }
+  .choice.off span {
+    flex-basis: 100%;
+  }
   .choice.done b {
     color: var(--fg);
   }

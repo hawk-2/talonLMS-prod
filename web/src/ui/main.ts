@@ -480,7 +480,7 @@ export class TalonApp extends LitElement {
           }
         }
       } catch {
-        this.message = "Saved sample could not be opened; a fresh sample is ready.";
+        this.message = "The saved sample couldn't be opened, so Talon started a fresh one.";
       }
     }
     void this.loadDates();
@@ -581,11 +581,16 @@ export class TalonApp extends LitElement {
     this.pickToday();
     this.save();
   }
+  /** Settles once it's known whether Talon AI answers. */
+  private model: Promise<void> = Promise.resolve();
   async connect() {
-    await this.checkHelper();
-    void this.rateWork();
+    this.model = this.checkHelper();
+    await this.model;
     this.helperChecked = true;
-    void this.written.start();
+    // Talon AI can take seconds to wake. The school buttons and homework don't wait for it.
+    if (this.helper?.hosted) this.model = this.checkHelper(true);
+    void this.rateWork();
+    void this.model.then(() => this.written.start());
     if (this.signingIn) this.watchSignIn();
     if (!this.linkedAccounts.length) {
       void this.account.start();
@@ -596,8 +601,8 @@ export class TalonApp extends LitElement {
     rememberMode("live");
     await this.sync();
   }
-  async checkHelper() {
-    const next = await helperStatus();
+  async checkHelper(withAi = false) {
+    const next = await helperStatus(withAi);
     if (next) {
       this.helper = next;
       rememberLinked(this.linkedAccounts.length > 0);
@@ -785,9 +790,9 @@ export class TalonApp extends LitElement {
       }
       this.save();
       if (complete) this.account.homeworkRead();
-      void this.loadDates();
+      void this.model.then(() => this.loadDates());
     } catch (error) {
-      this.error = error instanceof Error ? error.message : "Your homework didn't load.";
+      this.error = error instanceof Error ? error.message : "Your homework didn't load. Try again.";
       this.unread = true;
       await this.checkHelper();
       if (this.account.lapsed) this.error = "";
@@ -934,7 +939,8 @@ export class TalonApp extends LitElement {
             await refreshCalendar(link, now);
             this.showCalendars();
           } catch (error) {
-            const reason = error instanceof Error ? error.message : "Your calendar didn't load.";
+            const reason =
+              error instanceof Error ? error.message : "Your calendar didn't load. Try again.";
             this.calendarFailures = { ...this.calendarFailures, [link.key]: reason };
           } finally {
             this.readingCalendars = this.readingCalendars.filter((k) => k !== link.key);
@@ -956,7 +962,8 @@ export class TalonApp extends LitElement {
       }
       return true;
     } catch (error) {
-      this.calendarError = error instanceof Error ? error.message : "Your calendar didn't load.";
+      this.calendarError =
+        error instanceof Error ? error.message : "Your calendar didn't load. Try again.";
       return false;
     } finally {
       this.addingCalendar = false;
@@ -1553,7 +1560,7 @@ export class TalonApp extends LitElement {
         JSON.stringify(this.planData()),
       );
     } catch {
-      this.message = "Changes are available in this tab, but could not be saved.";
+      this.message = "Your changes couldn't be saved. They last until you close this tab.";
     }
     this.account.saved();
   }
@@ -1742,6 +1749,7 @@ export class TalonApp extends LitElement {
     (id === "blackbaud" || !!this.helper?.hosted) && this.linkedAccounts.some((x) => x.id === id);
   /** Works out Talon's number for any of tonight's work that doesn't have one, a few at a time. */
   async rateWork() {
+    if (this.live) await this.model;
     if (this.screen !== (this.live ? "planning" : "estimate")) return;
     const rater = !this.live
       ? sampleRater
@@ -2267,7 +2275,8 @@ export class TalonApp extends LitElement {
       await this.loadReport();
       this.save();
     } catch {
-      if (version === this.sceneVersion) this.error = "The sample evening could not be opened.";
+      if (version === this.sceneVersion)
+        this.error = "The sample evening couldn't be opened. Reload the page.";
     }
   }
   nextDay() {
@@ -2348,7 +2357,7 @@ export class TalonApp extends LitElement {
       if (this.live) this.quizProblem = "Talon couldn't write a quiz this time. Try again.";
       else
         this.message =
-          "There is not enough finished work with source text for a quiz. Add notes and try again.";
+          "There isn't enough finished work with text for a quiz. Add notes, then try again.";
       return;
     }
     this.attempt = startQuiz(f.roundId, offer.questions);
@@ -2409,7 +2418,7 @@ export class TalonApp extends LitElement {
       this.message = "Question removed from this attempt.";
       this.save();
     } catch {
-      this.error = "This question could not be removed safely.";
+      this.error = "That question couldn't be removed. Try again.";
     }
   }
   updateDate(i: number, date?: string) {

@@ -82,7 +82,7 @@ export class PlanChecks {
   private mockAi = false;
   async lookForAi() {
     if (this.mockAi) return;
-    this.mockAi = !!(await helperStatus())?.ai;
+    this.mockAi = !!(await helperStatus(true))?.ai;
     this.app.requestUpdate();
   }
   /** Talon AI answers, so the button is there. */

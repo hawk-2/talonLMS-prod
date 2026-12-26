@@ -17,12 +17,12 @@ export function controlsView(app: TalonApp): TemplateResult {
               const value = localInstant((e.target as HTMLInputElement).value);
               if (app.runner && Date.parse(value) < Date.parse(app.runner.accountedAt))
                 throw new RangeError(
-                  "The clock cannot move backwards during a Flight. Reset the sample first.",
+                  "The clock can't move backwards during a Flight. Reset the sample first.",
                 );
               app.clock.set(value);
               app.tick();
             } catch (err) {
-              app.error = String(err);
+              app.error = err instanceof Error ? err.message : String(err);
             }
           }} /></label
       ><label

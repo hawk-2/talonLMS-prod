@@ -42,7 +42,7 @@ export function localInstant(value: string): string {
   }
   const p = parts(new Date(t));
   if (`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` !== value)
-    throw new RangeError("That local time does not exist.");
+    throw new RangeError("That time doesn't exist on that day.");
   return iso(t);
 }
 export const localValue = (d: Date) => {

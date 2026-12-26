@@ -1,8 +1,6 @@
 // Talks to the student service. The school session proves who the student is once, and this device's
 // own login is used from then on. Only the hosted site has either.
-import { AccountError } from "@hawk2/osprey";
 import { deviceLogin, forgetDevice, keepDevice } from "./device.ts";
-import { schoolSession, withAccount } from "./hosted.ts";
 
 export interface StudentReply {
   status: number;
@@ -36,8 +34,11 @@ async function send(login: string, { method, path, body, keepalive }: Ask): Prom
 
 let asking: Promise<string | undefined> | undefined;
 /** Trades the school session for this device's own login. */
-const newDevice = () =>
-  (asking ??= withAccount(async (account) => {
+const newDevice = () => (asking ??= makeDevice().finally(() => (asking = undefined)));
+async function makeDevice(): Promise<string | undefined> {
+  // Loaded on its own, so the first screen doesn't wait for it.
+  const { AccountError, schoolSession, withAccount } = await import("./hosted.ts");
+  return withAccount(async (account) => {
     const { session } = account.blackbaud!;
     const reply = await send(session, { method: "POST", path: "device" });
     if (reply.status === 401) throw new AccountError("expired", "Link your school again.");
@@ -46,7 +47,8 @@ const newDevice = () =>
     if (typeof token !== "string" || schoolSession() !== session) return undefined;
     keepDevice(token);
     return token;
-  }).finally(() => (asking = undefined)));
+  });
+}
 
 /** Throws when nothing useful came back, so callers can carry on without it. */
 export async function students(

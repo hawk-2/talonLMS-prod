@@ -102,6 +102,18 @@ for (const width of [390, 1280]) {
   });
 }
 
+test("the school buttons don't wait for Talon AI to wake", async ({ page }) => {
+  await gateway(page, CALLBACK);
+  let asked = 0;
+  // Asked once, and still waking.
+  await page.context().route("**/ai/healthz", () => void asked++);
+  await page.goto(HOME);
+  await expect(page.getByRole("button", { name: "Blackbaud", exact: true })).toBeEnabled({
+    timeout: 3000,
+  });
+  expect(asked).toBe(1);
+});
+
 test("Refresh reads again when the first read failed", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
   await gateway(page, CALLBACK);
