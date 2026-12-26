@@ -393,6 +393,55 @@ test("the school is asked once, and only a scrambled id comes back", async () =>
   expect(identify("session-4")).rejects.toThrow();
 });
 
+test("requests that arrive together ask the school once, and a failure isn't kept", async () => {
+  let asked = 0;
+  let status = 503;
+  const ask = (async () => {
+    asked++;
+    await Bun.sleep(5);
+    return Response.json({ student: "12345" }, { status });
+  }) as unknown as typeof fetch;
+  const identify = schoolIdentity("https://school.test", "secret", ask, () => now);
+  const failed = await Promise.allSettled([identify("session-1"), identify("session-1")]);
+  expect(failed.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+  expect(asked).toBe(1);
+  status = 200;
+  const [a, b, other] = await Promise.all(
+    ["session-1", "session-1", "session-2"].map((session) => identify(session)),
+  );
+  expect(a).toHaveLength(64);
+  expect(b).toBe(a!);
+  expect(other).toBe(a!);
+  expect(asked).toBe(3);
+});
+
+test("a bird read from a saved plan follows each save, and is gone the next night", async () => {
+  const { state: _, ...idle } = { ...flying, done: 0, planned: 0 };
+  await call("a", "PUT", "flock", idle);
+  const save = (base: number, states: string[]) =>
+    call("a", "PUT", "plan", {
+      base,
+      owner: "student-a",
+      data: {
+        state: {},
+        runner: {
+          flight: {
+            confirmedAt: "2026-12-22T20:00:00-05:00",
+            blocks: states.map((state) => ({ state })),
+          },
+        },
+      },
+    });
+  const bird = async () => (await call("", "GET", "flock")).body.birds[0];
+  await save(0, ["done", "planned"]);
+  expect(await bird()).toMatchObject({ state: "flying", height: 0.5 });
+  expect(await bird()).toMatchObject({ state: "flying", height: 0.5 });
+  await save(1, ["done", "done"]);
+  expect(await bird()).toMatchObject({ state: "landed", height: 1 });
+  now += 24 * 3_600_000;
+  expect(await bird()).toBeUndefined();
+});
+
 describe("flocks by homework", () => {
   const math = { mix: { "problem set": 1 }, difficulty: 5 };
   const essay = { mix: { writing: 1 }, difficulty: 5 };
