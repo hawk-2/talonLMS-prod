@@ -603,6 +603,11 @@ test.describe("between blocks", () => {
     await expect(page.getByRole("heading", { name: "Flight schedule" })).toBeInViewport();
     await expect(page.locator(".schedule li")).toHaveCount(2);
     await expect(page.getByText("Late worksheet")).toBeInViewport();
+    // It sits right on the sky, with the city under it and no panel between them.
+    const after = page.locator(".flight-scene .after");
+    await expect(after).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(after).toHaveCSS("box-shadow", "none");
+    await expect(page.locator(".sky-backdrop .skyline")).toBeInViewport({ ratio: 1 });
     await expect(page.getByText(/New_York|Your homework/)).toHaveCount(0);
     if (process.env.S) await page.screenshot({ path: `${process.env.S}/n-wait.png` });
 
