@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { createServer, connect, type AddressInfo, type Server } from "node:net";
+import { createServer, connect, Socket, type AddressInfo, type Server } from "node:net";
 import { isPublic, startRelay } from "./relay.ts";
 
 const ORIGIN = "https://talon.test";
@@ -7,7 +7,7 @@ const closers: (() => void)[] = [];
 afterEach(() => closers.splice(0).forEach((close) => close()));
 
 /** A relay whose every public address leads to a local server that repeats what it's sent. */
-async function setup(options: { maxStreams?: number; origin?: string } = {}) {
+async function setup(options: { maxStreams?: number; origin?: string; silent?: boolean } = {}) {
   const dialled: string[] = [];
   const echo: Server = createServer((s) => s.on("error", () => {}).pipe(s));
   await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", resolve));
@@ -15,6 +15,7 @@ async function setup(options: { maxStreams?: number; origin?: string } = {}) {
     port: 0,
     origins: [ORIGIN],
     ...(options.maxStreams ? { maxStreams: options.maxStreams } : {}),
+    ...(options.silent ? { connectMs: 50 } : {}),
     resolve: async (host) => {
       if (host === "slow.test") await Bun.sleep(1000);
       if (host === "missing.test") throw new Error("not found");
@@ -26,6 +27,8 @@ async function setup(options: { maxStreams?: number; origin?: string } = {}) {
     },
     dial: (address, port) => {
       dialled.push(`${address} ${port}`);
+      // A socket that never connects, like a server that drops every packet.
+      if (options.silent) return new Socket();
       return connect((echo.address() as AddressInfo).port, "127.0.0.1");
     },
   });
@@ -138,4 +141,12 @@ test("turns away other sites and plain requests", async () => {
   expect(t.opened).toBe(false);
   expect((await fetch(`http://127.0.0.1:${t.relay.port}/`)).status).toBe(404);
   expect((await fetch(`http://127.0.0.1:${t.relay.port}/healthz`)).status).toBe(200);
+});
+
+test("gives up on a server that never answers, and frees its stream", async () => {
+  const t = await setup({ silent: true, maxStreams: 1 });
+  t.dial(1, "app.blackbaud.com");
+  expect([...(await t.next(4, 1))]).toEqual([3]);
+  t.dial(2, "app.blackbaud.com");
+  expect([...(await t.next(4, 2))]).toEqual([3]);
 });

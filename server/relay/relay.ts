@@ -14,6 +14,8 @@ const REASON = { ended: 2, network: 3, invalid: 0x41, blocked: 0x48, busy: 0x49 
 const CREDIT = 64;
 const MAX_WAITING = 1024 * 1024;
 const MAX_QUEUED = 8 * 1024 * 1024;
+/** A server that hasn't answered by now isn't going to. The system would wait two minutes. */
+const CONNECT_MS = 15_000;
 
 // Everything that isn't the public internet, including the host's own private network.
 const PRIVATE = new BlockList();
@@ -48,6 +50,7 @@ export interface RelayOptions {
   origins: string[];
   maxBrowsers?: number;
   maxStreams?: number;
+  connectMs?: number;
   /** For tests. */
   resolve?: (host: string) => Promise<string[]>;
   dial?: (address: string, port: number) => Socket;
@@ -88,7 +91,7 @@ function write(browser: ServerWebSocket<Browser>, id: number, stream: Stream, ch
 }
 
 export function startRelay(options: RelayOptions) {
-  const { origins, maxBrowsers = 200, maxStreams = 64 } = options;
+  const { origins, maxBrowsers = 200, maxStreams = 64, connectMs = CONNECT_MS } = options;
   const resolve =
     options.resolve ??
     (async (host) => (await lookup(host, { all: true })).map((found) => found.address));
@@ -149,6 +152,11 @@ export function startRelay(options: RelayOptions) {
               const socket = dial(address, port);
               stream.socket = socket;
               let failed = false;
+              const slow = setTimeout(() => {
+                failed = true;
+                socket.destroy();
+              }, connectMs);
+              socket.on("connect", () => clearTimeout(slow));
               socket.on("data", (data) => {
                 if (!current()) return;
                 browser.send(packet(DATA, id, data));
@@ -157,7 +165,10 @@ export function startRelay(options: RelayOptions) {
                   for (const s of streams.values()) s.socket?.pause();
               });
               socket.on("error", () => (failed = true));
-              socket.on("close", () => stop(failed ? REASON.network : REASON.ended));
+              socket.on("close", () => {
+                clearTimeout(slow);
+                stop(failed ? REASON.network : REASON.ended);
+              });
               for (const chunk of stream.early.splice(0)) write(browser, id, stream, chunk);
             },
             () => stop(REASON.network),
