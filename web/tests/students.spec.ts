@@ -542,6 +542,28 @@ test("a phone Blackbaud signed out of still opens and syncs everything", async (
   await expect(box(phone.page, "Bases worksheet")).toBeChecked();
 });
 
+test("a tap before the saved plan arrives isn't taken for a change to it", async ({ browser }) => {
+  const phone = await device(browser, "alice.phone");
+  await box(phone.page, "Acids reading").check();
+  await expect.poll(() => saved(phone.page)).toMatchObject({ dirty: false, revision: 1 });
+  const laptop = await device(browser, "alice.laptop");
+  await expect(box(laptop.page, "Acids reading")).toBeChecked();
+  await box(laptop.page, "Bases worksheet").check();
+  await expect.poll(() => saved(laptop.page)).toMatchObject({ dirty: false, revision: 2 });
+
+  let answer = () => {};
+  const tapped = new Promise<void>((done) => (answer = done));
+  await phone.context.route("**/students/plan", async (route) => {
+    await tapped;
+    await route.fallback();
+  });
+  await phone.page.reload();
+  await phone.page.getByRole("button", { name: "Plan tonight" }).click();
+  await expect(box(phone.page, "Acids reading")).toBeVisible();
+  answer();
+  await expect(box(phone.page, "Bases worksheet")).toBeChecked();
+});
+
 test("the hawk's color follows the student to another device", async ({ browser }) => {
   const phone = await device(browser, "alice.phone");
   await expect.poll(() => saved(phone.page)).toMatchObject({ owner: "alice" });

@@ -97,6 +97,8 @@ export class StudentAccount {
   }
 
   listen() {
+    // Only a difference from the plan as it opened is a change.
+    this.print = this.app.planPrint;
     addEventListener("pointerdown", this.touch, true);
     addEventListener("pointerup", this.touch, true);
     addEventListener("keydown", this.touch, true);

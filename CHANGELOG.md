@@ -7,6 +7,7 @@ What changed in each published version of [Talon](https://talon-lms.vercel.app).
 - The school buttons show without waiting for Talon AI to wake up, which could take up to 6 seconds.
 - Talon opens faster on later visits, because the browser keeps its files.
 - Error messages use the same wording across screens, and the ones for homework and calendars that don't load say to try again.
+- Tapping a button before your saved plan arrives no longer makes Talon ask which plan to keep.
 - Flock opens faster when many students are in it.
 - Talon AI gets 20 seconds to write each part of a quiz, up from 8.
 - The services close fewer connections early, and finish requests they've started before they stop.
