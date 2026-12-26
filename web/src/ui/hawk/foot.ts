@@ -32,8 +32,8 @@ export function gripOf(at: Float32Array, leg: Uint8Array) {
       const z = at[i * 3 + 2]!;
       if (l !== n) return;
       if (z > TOP) {
-        // The leg slims toward the thigh, so it stays inside the feathers.
-        const slim = 0.4 * ease(TOP, 0.17, z);
+        // The shin slims, and the thigh above it stays as wide as it was.
+        const slim = 0.25 * ease(TOP, 0.15, z) * (1 - ease(0.15, 0.19, z));
         shift[i * 3] = (ANKLE[0] * side - at[i * 3]!) * slim;
         shift[i * 3 + 1] = (0.241 - at[i * 3 + 1]!) * slim;
         return;

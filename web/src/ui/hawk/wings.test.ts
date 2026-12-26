@@ -1,26 +1,17 @@
 import { expect, test } from "bun:test";
 import { SHAPE } from "./shape.ts";
-import { resting, softBeat, wings } from "./wings.ts";
+import { resting, wings } from "./wings.ts";
 
-const beat = Array.from({ length: 61 }, (_, i) => softBeat(i / 60).slice(SHAPE.shapes));
-const NAMES = ["tips", "lift", "sway", "fan", "trail", "apart", "swing"];
-
-test("the air moves the wingtips, tail and legs through a beat", () => {
-  for (const name of ["tips", "lift", "trail"]) {
-    const all = beat.map((air) => air[NAMES.indexOf(name)]!);
-    expect(Math.max(...all) - Math.min(...all)).toBeGreaterThan(0.2);
-  }
+test("the flight loops without a jump", () => {
+  const all = SHAPE.flight;
+  const step = (i: number) =>
+    Math.hypot(...all[(i + 1) % all.length]!.map((v, k) => v - all[i]![k]!));
+  const steps = all.map((_, i) => step(i));
+  // The step back to the start is no larger than the others.
+  expect(steps.at(-1)!).toBeLessThan(Math.max(...steps.slice(0, -1)));
 });
 
-test("a beat ends where it began, and never jumps on the way", () => {
-  NAMES.forEach((_, k) => {
-    expect(beat[60]![k]!).toBeCloseTo(beat[0]![k]!, 5);
-    for (let i = 1; i < beat.length; i++)
-      expect(Math.abs(beat[i]![k]! - beat[i - 1]![k]!)).toBeLessThan(0.08);
-  });
-});
-
-const [FOLD, STAND, PIN] = [7, 8, 13].map((k) => SHAPE.shapes + k) as [number, number, number];
+const [FOLD, STAND, PIN] = [6, 7, 12].map((k) => SHAPE.shapes + k) as [number, number, number];
 
 test("a hawk flies, lands, rests and takes off without a jump", () => {
   let last: number[] | undefined;

@@ -89,7 +89,7 @@ for (const [name, width, height] of [
     expect(seen.slice(0, last).filter((s) => s.logos === 0).length).toBeLessThan(2);
     await paint(page);
     await page.clock.resume();
-    // It keeps beating. It used to glide for four seconds between beats.
+    // It never hangs still, even while it glides between beats.
     let before = await drawn.screenshot();
     for (let k = 0; k < 6; k++) {
       await page.waitForTimeout(300);
