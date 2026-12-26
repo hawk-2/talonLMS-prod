@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { version } from "../package.json";
 import { extensionZip } from "./extension-zip.ts";
 
 /** The parts of the sign-in proxy that have to be files of their own. */
@@ -84,8 +85,18 @@ function extensionDownload(): Plugin {
   };
 }
 
+/** Names the release in the page source, so a live copy can be matched to CHANGELOG.md. */
+function versionInPage(): Plugin {
+  return {
+    name: "version-in-page",
+    transformIndexHtml: () => [
+      { tag: "meta", attrs: { name: "talon-version", content: version }, injectTo: "head" },
+    ],
+  };
+}
+
 export default defineConfig({
-  plugins: [bootInPage(), signInFiles(), extensionDownload()],
+  plugins: [bootInPage(), versionInPage(), signInFiles(), extensionDownload()],
   build: {
     rollupOptions: {
       input: {
