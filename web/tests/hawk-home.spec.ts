@@ -131,6 +131,8 @@ test("the hawk flies in again when Talon comes back", async ({ page }) => {
 
 test("with reduced motion the hawk stays still and in sight", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // The sky behind the hawk changes every minute, so the clock stays put between the two pictures.
+  await page.clock.setFixedTime(Date.now());
   await paint(page);
   await open(page);
   const first = await picture(page);
