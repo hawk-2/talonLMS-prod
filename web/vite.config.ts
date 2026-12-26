@@ -92,6 +92,7 @@ export default defineConfig({
         main: resolve(import.meta.dirname, "index.html"),
         signin: resolve(import.meta.dirname, "signin/index.html"),
         google: resolve(import.meta.dirname, "google/index.html"),
+        privacy: resolve(import.meta.dirname, "privacy/index.html"),
       },
     },
   },

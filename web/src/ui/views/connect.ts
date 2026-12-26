@@ -118,7 +118,7 @@ export function connectView(app: TalonApp): TemplateResult {
                   ${accounts.map((a) => account(app, a))}
                 </ul>
                 <p class="note">
-                  ${app.helper?.hosted ? privacy(accounts) : "You sign in on Blackbaud's or Google's own page. Talon never sees your password."}
+                  ${app.helper?.hosted ? html`${privacy(accounts)} <a href="/privacy/">Privacy</a>` : "You sign in on Blackbaud's or Google's own page. Talon never sees your password."}
                 </p>`
             : html`<ul class="accounts">
                   ${["Blackbaud", "Google Classroom"].map(

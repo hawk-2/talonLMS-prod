@@ -45,6 +45,9 @@ export const connectStyles = css`
   .account-state {
     color: var(--fg-muted);
   }
+  .connect .note a {
+    color: inherit;
+  }
   .accounts {
     margin: 0 0 16px;
     padding: 0;
