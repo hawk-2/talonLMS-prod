@@ -170,6 +170,17 @@ Google limits an app it hasn't verified to 100 users, and in testing each one ha
 
 Scramjet, its controller and Epoxy are licensed under AGPL-3.0. Their source is at the links above.
 
+## Releases
+
+Each published version of the site has a number, a section in [CHANGELOG.md](CHANGELOG.md) and a matching GitHub release. The first number goes up for a change that breaks students' saved plans, the second for something new, and the third for fixes only.
+
+1. Before publishing, set `version` in `package.json` and add the version to the top of the changelog, in the same pull request. A unit test fails if they don't match.
+2. Publish from `main`. If anything in `server` changed, deploy those services first.
+3. Check that the live page has the new number: `curl -s https://talon-lms.vercel.app/ | grep talon-version`.
+4. Make the release from the published commit, with that changelog section as its notes: `gh release create v1.2.3 --target <commit> --title "Talon 1.2.3" --notes "<notes>"`.
+
+The browser extension has its own number in `extension/manifest.json`, because students download it separately. Raise it whenever the extension changes.
+
 ## Hosted model service
 
 The web app checks `/ai/healthz` before enabling model features. Vercel forwards that check to `/healthz` on the Fly service and forwards `/estimate`, `/quiz`, `/test-dates`, `/ask`, `/report` and `/plan-check` unchanged. These endpoints share a daily request limit. A rough estimate can be retried when the service becomes available. A student's own adjustment takes precedence.
