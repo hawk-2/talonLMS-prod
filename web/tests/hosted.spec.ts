@@ -65,6 +65,7 @@ test.beforeEach(async ({ page }) => {
 });
 async function start(page: Page) {
   await choose(page, "Blackbaud");
+  await expect(page.getByText(/Talon's servers can't read your password/)).toBeVisible();
   await page.getByLabel("School username or email").fill("student");
   await page.getByRole("button", { name: "Link Blackbaud" }).click();
 }
@@ -76,7 +77,6 @@ for (const width of [390, 1280]) {
     await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
     const finished = await gateway(page, CALLBACK);
     await page.goto(HOME);
-    await expect(page.getByText(/Talon's servers can't read your password/)).toBeVisible();
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(wide).toBeLessThanOrEqual(width);
     const opened = page.waitForEvent("popup");

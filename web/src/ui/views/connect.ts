@@ -47,8 +47,9 @@ export function connectView(app: TalonApp): TemplateResult {
           ? html`<p class="note" role="status">Checking your accounts…</p>`
           : canLink
             ? html`<ul class="choices">
-                ${accounts.map((a) => choice(app, a))}
-              </ul>`
+                  ${accounts.map((a) => choice(app, a))}
+                </ul>
+                ${app.helper?.hosted ? html`<p class="note"><a href="/privacy/">Privacy</a></p>` : nothing}`
             : html`<ul class="choices">
                   ${["Blackbaud", "Google Classroom", "Canvas"].map(
                     (name) =>

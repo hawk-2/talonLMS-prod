@@ -184,7 +184,9 @@ export function guide(app: TalonApp, a: AccountStatus): TemplateResult {
             ${
               problem
                 ? html`<p role="alert" class="warning" id="link-note">${problem}</p>`
-                : html`<p class="note" id="link-note">${privacy(app, a.id)}</p>`
+                : html`<p class="note" id="link-note">
+                    ${privacy(app, a.id)}${hosted ? html` <a href="/privacy/">Privacy</a>` : nothing}
+                  </p>`
             }`
     }
   </div>`;

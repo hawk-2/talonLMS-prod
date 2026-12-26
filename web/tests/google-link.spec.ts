@@ -133,3 +133,17 @@ for (const [how, end] of [
     await expect(page.getByText(/Google Classroom read/)).toBeVisible();
     await expect(page.getByText(/needs linking again/)).toHaveCount(0);
   });
+
+for (const width of [390, 1280])
+  test(`the privacy page opens from the link screen at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await google(page);
+    await page.goto(HOME);
+    await page.getByRole("link", { name: "Privacy" }).click();
+    await expect(page).toHaveURL(`${HOME}privacy/`);
+    await expect(page.getByRole("heading", { name: "Google Classroom" })).toBeVisible();
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(wide).toBeLessThanOrEqual(0);
+    await page.getByRole("link", { name: "Open Talon" }).click();
+    await expect(page.getByRole("button", { name: "Google Classroom" })).toBeVisible();
+  });

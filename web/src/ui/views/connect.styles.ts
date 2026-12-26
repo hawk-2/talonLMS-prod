@@ -59,6 +59,10 @@ export const connectStyles = css`
   .choices + .note {
     margin-top: 16px;
   }
+  .choices + .note a {
+    display: inline-block;
+    padding: 8px 0;
+  }
   .choices .warning {
     margin: 8px 0 4px;
   }
@@ -95,6 +99,9 @@ export const connectStyles = css`
     min-height: 48px;
   }
   /* Linked accounts, in Settings */
+  .connect .note a {
+    color: inherit;
+  }
   .accounts {
     margin: 0 0 16px;
     padding: 0;
