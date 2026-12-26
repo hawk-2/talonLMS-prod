@@ -297,19 +297,41 @@ export const nightStyles = css`
     background: rgb(18 29 56 / 0.7);
     border-color: var(--night-divider);
   }
-  /* With room for it, the schedule sits right on the sky. */
+  /* With room for it, the schedule sits right on the sky. Between blocks it does on a phone too. */
   @media (min-width: 700px) {
     .flight-scene .after {
       background: none;
       box-shadow: none;
       clip-path: none;
     }
-    /* The sky turns orange at sunset, so the schedule's text brings its own contrast. */
+  }
+  .flight-scene:not(:has(.dock)) .after {
+    background: none;
+    box-shadow: none;
+    clip-path: none;
+  }
+  /* The sky turns orange at sunset, so the schedule's text brings its own contrast. */
+  @media (min-width: 700px) {
     .flight-scene .after :is(.what, .when, .schedule-title) {
       color: var(--night-text);
       text-shadow:
         0 0 3px var(--night-bg),
         0 1px 8px var(--night-bg);
+    }
+  }
+  .flight-scene:not(:has(.dock)) .after :is(.what, .when, .schedule-title) {
+    color: var(--night-text);
+    text-shadow:
+      0 0 3px var(--night-bg),
+      0 1px 8px var(--night-bg);
+  }
+  /* With no dock over it, the city stands right on the tabs, clear of a short schedule. */
+  @media (max-width: 699.98px) {
+    .flight-scene:not(:has(.dock)) .sky-backdrop {
+      --ground: calc(var(--bottom-nav-height) + 24px);
+    }
+    .flight-scene:not(:has(.dock)) ul.schedule li {
+      border-color: var(--night-outline);
     }
   }
   @media (min-width: 700px) and (max-width: 899.98px) {
@@ -922,6 +944,12 @@ export const nightStyles = css`
     .sky-backdrop .disc {
       left: 88%;
       filter: opacity(0.35);
+    }
+  }
+  /* Between blocks on a phone, the schedule crosses the sun and moon's side of the sky. */
+  @media (max-width: 699.98px) {
+    .flight-scene:not(:has(.dock)) .sky-backdrop .disc {
+      display: none;
     }
   }
   /* Between blocks, a long title and its buttons take the moon's place in the sky. */
