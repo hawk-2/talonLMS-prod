@@ -3,8 +3,8 @@ import { createServer } from "node:http";
 import type { GatewayHandler } from "@hawk2/rook";
 
 /**
- * How long a quiet connection stays open. The host's proxy keeps its own for about a minute, so a
- * shorter time here could close one just as the proxy sends a request down it.
+ * How long a quiet connection stays open. The default is five seconds, and the host's proxy can
+ * send a request down a connection just as this end closes it.
  */
 export const KEEP_ALIVE_MS = 75_000;
 /** The host ends the service five seconds after asking it to stop. */
