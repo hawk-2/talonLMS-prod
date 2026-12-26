@@ -2,6 +2,15 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.5.2 (December 26, 2026)
+
+- The school buttons show without waiting for Talon AI to wake up, which could take up to 6 seconds.
+- Talon opens faster on later visits, because the browser keeps its files.
+- Error messages use the same wording across screens, and the ones for homework and calendars that don't load say to try again.
+- Flock opens faster when many students are in it.
+- Talon AI gets 20 seconds to write each part of a quiz, up from 8.
+- The services close fewer connections early, and finish requests they've started before they stop.
+
 ## 1.5.1 (December 26, 2026)
 
 - Between blocks on a phone, the Flight schedule sits on the sky and the city. The panel behind it is gone.
