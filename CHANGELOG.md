@@ -2,6 +2,11 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.4.0 (December 26, 2026)
+
+- The first screen has three buttons: Blackbaud, Google Classroom and Canvas. Each opens its own page that shows how to link it.
+- The hawk flies to another building when a school's page opens, and back again after.
+
 ## 1.3.0 (December 26, 2026)
 
 - A privacy page says what Talon reads, saves and sends. The linking screen links to it.
