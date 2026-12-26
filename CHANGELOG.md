@@ -1,0 +1,28 @@
+# Changelog
+
+What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
+
+## 1.3.0 (December 26, 2026)
+
+- A privacy page says what Talon reads, saves and sends. The linking screen links to it.
+- Any Google account can link Google Classroom. A school can still block it for its own accounts.
+
+## 1.2.0 (December 25, 2026)
+
+- Google Classroom can be linked on the live site. At first, only Google accounts we'd added could use it.
+- A Google sign-in is no longer refused when Google uses its other name for the coursework permission.
+
+## 1.1.0 (December 25, 2026)
+
+- Home shows what's due next and one button for the next step.
+- The report has a chart of estimates against real times.
+
+## 1.0.0 (December 25, 2026)
+
+- **Check plan** names one thing that works in a plan and up to two risks.
+- A break can be ended early, and later blocks move back.
+- **This was for homework** counts time on a listed site as work when it matches tonight's assignments. It comes with browser extension 1.2.0, which has to be downloaded again.
+- The plan page offers to link a calendar.
+- Mock data shows estimates and a report written by the model.
+- The hawk has a flat cartoon look.
+- Blackbaud's logo shows on its email screen.
