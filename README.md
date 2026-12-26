@@ -2,7 +2,7 @@
 
 **Plan your own homework evening, see how it really went, and plan the next one better.**
 
-[Open Talon](https://talon-lms.vercel.app) and choose **Turn on mock data** to look around as a made-up student. You don't need an account. To skip ahead, open **Sample controls** and press **Jump to next-day** for the report.
+[Open Talon](https://talon-lms.vercel.app) and choose **Turn on mock data**, under the three school buttons, to look around as a made-up student. You don't need an account. To skip ahead, open **Sample controls** and press **Jump to next-day** for the report.
 
 ![Dragging homework blocks into an evening around music practice and dinner](docs/images/plan.webp)
 
@@ -18,7 +18,7 @@ Talon is for high school students with several assignments a night. The student 
 
 After a student's first visit, Talon opens on Home unless they're in the middle of something. It shows what's due next and one button for the next step.
 
-1. **Bring in homework.** Link Blackbaud, Canvas or Google Classroom, or add it by hand. Some schools [block Google Classroom apps](#google-classroom-on-a-website) or have to approve them for students under 18. Google and Apple calendars add the events that can't move.
+1. **Bring in homework.** Pick Blackbaud, Google Classroom or Canvas on the first screen, and follow the four steps on its page. Or add homework by hand. Some schools [block Google Classroom apps](#google-classroom-on-a-website) or have to approve them for students under 18. Google and Apple calendars add the events that can't move.
 2. **See an estimate.** Talon says how long each assignment should take and why. The student can change it.
 3. **Make the plan.** The student drags each block into the evening. Talon never places one for them. It warns about overlaps, late work and burnout, and **Check plan** names one thing that works and up to two risks.
 4. **Fly it.** A confirmed plan is called a Flight. Alerts mark each start and end. If something runs over, the student asks for more time and the rest moves around dinner and practice.
@@ -113,7 +113,7 @@ The [Alula theme](https://github.com/hawk-2/alula/blob/ea7f236a881e6dda6b174249f
 bun run build && bun server/live/main.ts
 ```
 
-This serves the app at `http://127.0.0.1:4190/`, on this computer only. It opens by asking you to link Blackbaud or Google Classroom. You can also add homework by hand, or turn on mock data to look around as a made-up student. Mock data only lasts for the tab you turned it on in. Once a school is linked, mock data is only available after you sign out in Settings. Mock data and your own plans are saved separately.
+This serves the app at `http://127.0.0.1:4190/`, on this computer only. It opens with a button for each school service, and each button leads to a page with the steps for linking it. This copy can link Blackbaud and Google Classroom. You can also add homework by hand, or turn on mock data to look around as a made-up student. Mock data only lasts for the tab you turned it on in. Once a school is linked, mock data is only available after you sign out in Settings. Mock data and your own plans are saved separately.
 
 Mock data's estimates and written report are the model's own replies, saved with the made-up homework in `web/src/sample/written.ts`. **Check plan** is live: once every block is placed, it sends the plan's titles, classes, times and due dates to the model and shows one thing that works and up to two risks. Calendar event names and notes aren't sent. The button only appears when the model service answers.
 
