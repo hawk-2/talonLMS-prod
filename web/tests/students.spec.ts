@@ -346,8 +346,8 @@ test("a finished Flight stays landed after the report is put away, on any device
   // Landed as soon as the last block is done, before End Flight.
   await expect.poll(row).toMatchObject({ state: "landed", done: 1, planned: 1 });
   await page.getByRole("button", { name: "End Flight" }).click();
-  await expect.poll(row).toMatchObject({ rating: expect.any(Number) });
-  const landed = { state: "landed", done: 1, planned: 1, rating: (await row()).rating };
+  await expect(page.getByText(/^\s*Combined rating:\s*\d+\s*$/)).toBeVisible();
+  const landed = { state: "landed", done: 1, planned: 1 };
   await page.getByText("More options").click();
   await page.getByRole("button", { name: "Plan more homework" }).click();
   await expect.poll(() => saved(page)).toMatchObject({ dirty: false });
@@ -363,7 +363,8 @@ test("a finished Flight stays landed after the report is put away, on any device
   const laptop = await device(browser, "alice.laptop", undefined, false);
   await expect.poll(() => saved(laptop.page)).toMatchObject({ owner: "alice" });
   expect(await sent(laptop.page)).toMatchObject(landed);
-  await expect.poll(row).toMatchObject(landed);
+  // One finished assignment is too few to be ranked, so the Flock doesn't get the rating yet.
+  await expect.poll(row).toMatchObject({ ...landed, rating: null });
 });
 
 test("a block finished with the mouse on a computer ends on the phone too", async ({ browser }) => {

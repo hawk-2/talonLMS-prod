@@ -1,4 +1,4 @@
-/** Equation numbers in comments match docs/scoring.md. */
+/** Work windows (20) and placement, as docs/scoring.md describes them. */
 
 export type WorkWindow = "afternoon" | "evening" | "night";
 export const WORK_WINDOWS: readonly WorkWindow[] = ["afternoon", "evening", "night"];
@@ -13,11 +13,11 @@ const NIGHT_END = 60;
 /** Wall-clock times where the window changes, in order through the day. */
 const BOUNDARIES = [NIGHT_END, AFTERNOON_START, EVENING_START, NIGHT_START];
 
-/** Imaginary on-pace sessions that keep a window with little data near 1.0 (12). */
+/** Imaginary on-pace sessions that keep a window with little data near 1.0 (20). */
 export const MU_PRIOR_SESSIONS = 3;
 /** One session's T̂ / T_leaderboard is held to this range so a single fast block can't swamp a window. */
 export const SESSION_RATIO_RANGE = Object.freeze({ low: 0.5, high: 2 });
-/** Urgency (13) is this many over the hours until due, with the hours held to at least 1. */
+/** Urgency is this many over the hours until due, with the hours held to at least 1. */
 export const URGENCY_SCALE = 24;
 /** The efficiency used for time outside every window, where Talon has no data. */
 export const NO_WINDOW_MU = 1;
@@ -106,7 +106,7 @@ export interface Session {
   leaderboardMinutes: number;
 }
 /**
- * (11) μ_b = (3 · 1.0 + Σ T̂ / T_leaderboard) / (3 + n_b), with each session's ratio held between
+ * (20) μ_b = (3 · 1.0 + Σ T̂ / T_leaderboard) / (3 + n_b), with each session's ratio held between
  * 0.5 and 2. Sessions with no usable time are left out. Windows with no sessions are 1.0.
  */
 export function windowEfficiency(
@@ -138,11 +138,11 @@ export function windowEfficiency(
   return { afternoon: mu("afternoon"), evening: mu("evening"), night: mu("night") };
 }
 
-/** (13) Urgency = 24 / max(1, hours until due). Overdue or due within the hour gives the maximum, 24. */
+/** Urgency = 24 / max(1, hours until due). Overdue or due within the hour gives the maximum, 24. */
 export function urgency(due: Time, now: Time): number {
   return URGENCY_SCALE / Math.max(1, (at(due) - at(now)) / HOUR);
 }
-/** (12) FitScore(j, b) = D_j · μ_b + Urgency(t_due). */
+/** FitScore(j, b) = D_j · μ_b + Urgency(t_due). */
 export function fitScore(difficulty: number, mu: number, urgencyValue: number): number {
   return difficulty * mu + urgencyValue;
 }

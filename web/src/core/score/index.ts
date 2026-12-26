@@ -2,31 +2,37 @@ import type { Question, QuizAttempt } from "../records/index.ts";
 
 /** Equation numbers in comments match docs/scoring.md. */
 
-/** The only switch left: whether skipped work stays in the rating as a zero. */
-export interface ScoreSettings {
-  skippedWorkCountsZero: boolean;
-}
-export const DEFAULT_SCORE_SETTINGS: Readonly<ScoreSettings> = Object.freeze({
-  skippedWorkCountsZero: false,
-});
-
 /** Weights of complexity and volume in difficulty (1). The spec says they may change. */
 export const DIFFICULTY_WEIGHTS = Object.freeze({ complexity: 0.6, volume: 0.4 });
 /** Starter curve (2): 5 minutes at D = 1, growing with D^1.4. */
 export const STARTER_CURVE = Object.freeze({ base: 5, exponent: 1.4 });
-/** The starter curve counts as this many finished assignments in the blend (3). */
+/** The starter curve counts as this many finished assignments in the blend (7). */
 export const STARTER_WEIGHT = 5;
-export const SLOPE_RANGE = Object.freeze({ low: 0.5, high: 2.5 });
-export const BASE_RANGE = Object.freeze({ low: 0.5, high: 60 });
-/** Keeps a student from sandbagging the target: T̂ stays within this band of the starter curve. */
-export const GUARD_BAND = Object.freeze({ low: 0.67, high: 1.5 });
-/** D_avg (7) starts from this many imaginary assignments at this difficulty. */
-export const D_AVG_PRIOR = Object.freeze({ count: 3, difficulty: 5 });
+/** The personal curve is used only from this many finished assignments. */
+export const MIN_FIT_POINTS = 3;
+/**
+ * The least spread in ln D, as a sum of squares, that a slope is fitted to. Difficulties of 5, 5
+ * and 6 pass. The spec asks for "meaningful variation" without a number, so this one is ours.
+ */
+export const MIN_FIT_SPREAD = 0.01;
+/** The personal curve is held to half and twice the starter curve (6). */
+export const PERSONAL_RANGE = Object.freeze({ low: 0.5, high: 2 });
 export const FOCUS_FLOOR = 0.4;
 export const FOCUS_STEP = 0.1;
 export const PACE_RANGE = Object.freeze({ low: 0.5, high: 1.5 });
-export const DIFFICULTY_BONUS = 0.25;
-/** Shortest quiz that counts. One lucky guess would move M_quiz by 30% otherwise. */
+/** The most that difficulty and a full streak each add to a score (11). */
+export const DIFFICULTY_BONUS = 0.27;
+export const STREAK_BONUS = 0.18;
+export const FULL_STREAK = 5;
+/** Each unplanned break adds this many minutes to the time that's scored (10). */
+export const BREAK_CHARGE = 2;
+/** What keeps a streak going: this share of the quiz right, or this much of the predicted time. */
+export const STREAK_QUIZ = 0.6;
+export const STREAK_PACE = 1.25;
+/** A rating is compared with others' after this many finished assignments of at least this long. */
+export const RANKED_AFTER = 3;
+export const RANKED_MINUTES = 10;
+/** Shortest quiz that counts, since one lucky guess moves a shorter one too far. */
 export const MIN_QUIZ_QUESTIONS = 3;
 /** A quiz is extra credit only, so a weak one counts the same as skipping it. */
 export const QUIZ_FLOOR = 1;
@@ -61,8 +67,8 @@ export function difficultyFor(minutes: number): number {
   return Math.round(clamp(d, 1, 10) * 10) / 10;
 }
 /**
- * (3) Predicted minutes: the personal curve blended with the starter curve by n/(n+5), then held
- * to 0.67x to 1.5x of the starter curve. History is pure work time per finished assignment.
+ * (3) to (7) Predicted minutes, T̂: the student's own curve, held to half and twice the starter
+ * curve, then blended with it by n/(n+5). History is pure work time, once per finished assignment.
  */
 export function scoringMinutes(d: number, history: readonly HistoryPoint[]): number {
   const starter = defaultMinutes(d);
@@ -74,25 +80,23 @@ export function scoringMinutes(d: number, history: readonly HistoryPoint[]): num
       p.taskMinutes > 0,
   );
   const n = points.length;
-  if (n === 0) return starter;
+  if (n < MIN_FIT_POINTS) return starter;
   const xs = points.map((p) => Math.log(p.difficulty));
   const ys = points.map((p) => Math.log(p.taskMinutes));
   const mx = xs.reduce((a, b) => a + b, 0) / n;
   const my = ys.reduce((a, b) => a + b, 0) / n;
   const spread = xs.reduce((s, x) => s + (x - mx) ** 2, 0);
-  // One point, or every point at the same difficulty: no slope to fit, so keep the starter exponent.
-  const slope =
-    spread < 1e-9
-      ? STARTER_CURVE.exponent
-      : clamp(
-          xs.reduce((s, x, i) => s + (x - mx) * (ys[i]! - my), 0) / spread,
-          SLOPE_RANGE.low,
-          SLOPE_RANGE.high,
-        );
-  const personalBase = clamp(Math.exp(my - slope * mx), BASE_RANGE.low, BASE_RANGE.high);
-  const personal = personalBase * d ** slope;
-  const blended = (n * personal + STARTER_WEIGHT * starter) / (n + STARTER_WEIGHT);
-  return clamp(blended, GUARD_BAND.low * starter, GUARD_BAND.high * starter);
+  if (spread < MIN_FIT_SPREAD) return starter;
+  const scaling = xs.reduce((s, x, i) => s + (x - mx) * (ys[i]! - my), 0) / spread;
+  const logBase = my - scaling * mx;
+  const personal = Math.exp(
+    clamp(
+      logBase + scaling * Math.log(d),
+      Math.log(PERSONAL_RANGE.low * starter),
+      Math.log(PERSONAL_RANGE.high * starter),
+    ),
+  );
+  return (n * personal + STARTER_WEIGHT * starter) / (n + STARTER_WEIGHT);
 }
 
 export interface ScoredWork {
@@ -104,11 +108,15 @@ export interface ScoredWork {
   difficulty: number;
   /** T_task: pure work time, with every break taken out. */
   workMinutes: number;
-  /** T_distraction: time spent in unplanned breaks. */
+  /** T_distracted: time spent in unplanned breaks. */
   unplannedBreakMinutes: number;
   /** #unlocks: the number of unplanned breaks. */
   unplannedBreakCount: number;
   finished: boolean;
+  /** When it was finished, in milliseconds. The streak goes in this order, then in list order. */
+  finishedAt?: number;
+  /** When its deadline passed without it being finished, in milliseconds. This ends the streak. */
+  missedAt?: number;
 }
 export interface QuizCourseResult {
   course: string;
@@ -138,7 +146,7 @@ export function quizResults(
   }
   return [...byCourse.values()];
 }
-/** (9) M_quiz = max(1, 0.775 + 0.375 Q); 1.0 when there are fewer than 3 counted questions. */
+/** (13) M_quiz = max(1, 0.775 + 0.375 Q); 1.0 when there are fewer than 3 counted questions. */
 export function quizMultiplier(result?: { correct: number; counted: number }): number {
   if (!result || !Number.isInteger(result.counted) || result.counted < MIN_QUIZ_QUESTIONS) return 1;
   if (!Number.isInteger(result.correct) || result.correct < 0 || result.correct > result.counted)
@@ -147,41 +155,62 @@ export function quizMultiplier(result?: { correct: number; counted: number }): n
   return Math.max(QUIZ_FLOOR, QUIZ_LINE.intercept + QUIZ_LINE.slope * q);
 }
 
+/** (11) M_bonus = 1 + 0.27 (D - 1) / 9 + 0.18 min(5, streak) / 5. */
+export function bonusMultiplier(d: number, streak: number): number {
+  return (
+    1 +
+    DIFFICULTY_BONUS * ((d - 1) / 9) +
+    STREAK_BONUS * (Math.min(FULL_STREAK, streak) / FULL_STREAK)
+  );
+}
+
 export interface ScoreContext {
-  /** Difficulties of assignments finished before tonight; they feed D_avg. */
-  priorDifficulties?: readonly number[];
+  /** The streak before the first of this work was finished. */
+  streak?: number;
   attempt?: QuizAttempt;
   courseOfQuestion?: (question: Question) => string | undefined;
-  settings?: ScoreSettings;
 }
 export interface AssignmentScore {
   assignmentId: string;
-  score: number;
+  /** T_default, the starter minutes every student is ranked against. */
+  baselineMinutes: number;
+  /** T̂. */
   expectedMinutes: number;
+  /** The streak once this work counted. */
+  streak: number;
+  bonus: number;
   focus: number;
+  /** Against T_default, for the rating (16). */
   pace: number;
+  /** Against T̂, for feedback (14). */
+  personalPace: number;
   quiz: number;
+  /** Score_LB (17), which the rating adds up. */
+  score: number;
+  /** Score_personal (15). */
+  personalScore: number;
 }
 export interface ScoreResult {
   rating: number | null;
   totalScore: number;
-  totalExpectedMinutes: number;
-  /** D_avg (7), smoothed over every finished assignment including tonight's. */
-  averageDifficulty: number;
+  totalBaselineMinutes: number;
+  /** The streak after the last finished assignment. */
+  streak: number;
+  /** Finished work with time recorded, in the order given. */
   assignments: AssignmentScore[];
 }
-/** (6) assignment scores, (7) D_avg, (8) focus, (10) rating. */
+/**
+ * (10) to (18) assignment scores, the streak and the rating. Unfinished work, and finished work
+ * with no time recorded, earns nothing but stays in the rating's minutes.
+ */
 export function scoreFlight(work: readonly ScoredWork[], context: ScoreContext = {}): ScoreResult {
-  const settings = context.settings ?? DEFAULT_SCORE_SETTINGS;
-  const prior = context.priorDifficulties ?? [];
-  if (!prior.every((d) => Number.isFinite(d) && d > 0))
-    throw new RangeError("Invalid scoring input");
+  let streak = context.streak ?? 0;
+  if (!Number.isInteger(streak) || streak < 0) throw new RangeError("Invalid scoring input");
+  streak = Math.min(FULL_STREAK, streak);
   for (const w of work) {
     if (!(
       Number.isFinite(w.expectedMinutes) &&
       w.expectedMinutes > 0 &&
-      Number.isFinite(w.difficulty) &&
-      w.difficulty > 0 &&
       Number.isFinite(w.workMinutes) &&
       w.workMinutes >= 0 &&
       Number.isFinite(w.unplannedBreakMinutes) &&
@@ -191,43 +220,59 @@ export function scoreFlight(work: readonly ScoredWork[], context: ScoreContext =
     ))
       throw new RangeError("Invalid scoring input");
   }
-  const finished = work.filter((w) => w.finished);
-  const averageDifficulty =
-    (D_AVG_PRIOR.count * D_AVG_PRIOR.difficulty +
-      prior.reduce((s, d) => s + d, 0) +
-      finished.reduce((s, w) => s + w.difficulty, 0)) /
-    (D_AVG_PRIOR.count + prior.length + finished.length);
   const quiz = quizResults(context.attempt, context.courseOfQuestion ?? (() => undefined));
-  const assignments = work
-    .filter((w) => w.finished || settings.skippedWorkCountsZero)
-    .map((w) => {
-      const focus = Math.max(FOCUS_FLOOR, 1 - FOCUS_STEP * w.unplannedBreakCount);
-      // T_leaderboard = T_task + T_distraction + 2 #unlocks (5).
-      const leaderboard = w.workMinutes + w.unplannedBreakMinutes + 2 * w.unplannedBreakCount;
-      const pace = clamp(2 - leaderboard / w.expectedMinutes, PACE_RANGE.low, PACE_RANGE.high);
-      const mQuiz = w.course ? quizMultiplier(quiz.find((q) => q.course === w.course)) : 1;
-      return {
-        assignmentId: w.assignmentId,
-        expectedMinutes: w.expectedMinutes,
-        focus,
-        pace,
-        quiz: mQuiz,
-        score: w.finished
-          ? w.expectedMinutes *
-            (1 + DIFFICULTY_BONUS * (w.difficulty / averageDifficulty)) *
-            focus *
-            pace *
-            mQuiz
-          : 0,
-      };
+  const scored = work
+    .filter((w) => w.finished && w.workMinutes > 0)
+    .toSorted((a, b) => (a.finishedAt ?? 0) - (b.finishedAt ?? 0));
+  const misses = work.flatMap((w) => w.missedAt ?? []);
+  const scores = new Map<ScoredWork, AssignmentScore>();
+  let last = -Infinity;
+  for (const w of scored) {
+    const at = w.finishedAt ?? 0;
+    if (misses.some((m) => m > last && m <= at)) streak = 0;
+    last = at;
+    // T_leaderboard = T_task + T_distracted + 2 #unlocks (10).
+    const time = w.workMinutes + w.unplannedBreakMinutes + BREAK_CHARGE * w.unplannedBreakCount;
+    const result = w.course ? quiz.find((q) => q.course === w.course) : undefined;
+    // A good quiz keeps the streak of slow work. A weak one can't end a streak that skipping the
+    // quiz would have kept, since a quiz never lowers a score.
+    const quizPassed =
+      result !== undefined &&
+      result.counted >= MIN_QUIZ_QUESTIONS &&
+      result.correct / result.counted >= STREAK_QUIZ;
+    const passed =
+      w.unplannedBreakCount === 0 && (quizPassed || time <= STREAK_PACE * w.expectedMinutes);
+    streak = passed ? Math.min(FULL_STREAK, streak + 1) : 0;
+    const baselineMinutes = defaultMinutes(w.difficulty);
+    const bonus = bonusMultiplier(w.difficulty, streak);
+    const focus = Math.max(FOCUS_FLOOR, 1 - FOCUS_STEP * w.unplannedBreakCount);
+    const paceAgainst = (target: number) =>
+      clamp(2 - time / target, PACE_RANGE.low, PACE_RANGE.high);
+    const pace = paceAgainst(baselineMinutes);
+    const personalPace = paceAgainst(w.expectedMinutes);
+    const mQuiz = quizMultiplier(result);
+    scores.set(w, {
+      assignmentId: w.assignmentId,
+      baselineMinutes,
+      expectedMinutes: w.expectedMinutes,
+      streak,
+      bonus,
+      focus,
+      pace,
+      personalPace,
+      quiz: mQuiz,
+      score: baselineMinutes * bonus * focus * pace * mQuiz,
+      personalScore: w.expectedMinutes * bonus * focus * personalPace * mQuiz,
     });
+  }
+  const assignments = work.flatMap((w) => scores.get(w) ?? []);
   const totalScore = assignments.reduce((s, w) => s + w.score, 0);
-  const totalExpectedMinutes = assignments.reduce((s, w) => s + w.expectedMinutes, 0);
+  const totalBaselineMinutes = work.reduce((s, w) => s + defaultMinutes(w.difficulty), 0);
   return {
-    rating: totalExpectedMinutes > 0 ? (1000 * totalScore) / totalExpectedMinutes : null,
+    rating: assignments.length ? (1000 * totalScore) / totalBaselineMinutes : null,
     totalScore,
-    totalExpectedMinutes,
-    averageDifficulty,
+    totalBaselineMinutes,
+    streak,
     assignments,
   };
 }

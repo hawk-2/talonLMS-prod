@@ -49,6 +49,15 @@ test("the replayed sample report and score use its recorded work, breaks and qui
         0,
       ),
       unplannedBreakCount: pauses.length,
+      finishedAt: Math.max(
+        ...flight.intervals
+          .filter((i) =>
+            flight.flight.blocks.some(
+              (b) => b.id === i.blockId && b.assignmentId === item.assignmentId,
+            ),
+          )
+          .map((i) => Date.parse(i.end)),
+      ),
       finished: flight.flight.blocks.some(
         (b) => b.assignmentId === item.assignmentId && b.state === "done",
       ),
@@ -58,19 +67,19 @@ test("the replayed sample report and score use its recorded work, breaks and qui
     state.assignments.find(
       (a) => a.id === state.sources.find((source) => source.id === q.sourceId)?.assignmentId,
     )?.course;
-  // The sample has no earlier assignments with ratings, so D_avg is (15 + 4 * 3.6 + 2.6) / 8 = 4.
   const direct = scoreFlight(scoring, { attempt: state.quizAttempts[0], courseOfQuestion });
-  expect(direct.averageDifficulty).toBeCloseTo(4, 10);
+  // The break and the 15-minute overrun each end the streak. Spanish was finished
+  // before literature, which moved past dinner.
+  expect(direct.assignments.map((a) => a.streak)).toEqual([1, 0, 0, 2, 1]);
+  expect([report.streak, report.ranked]).toEqual([2, true]);
   expect(report.rating?.value).toBeCloseTo(direct.rating!, 10);
   expect(report.rating?.sources).toContain("quizAttempts[0]");
-  // One overrun, one unplanned break and a quiz with one miss: below an on-time 1250. Chemistry's
-  // quiz is 2 of 3 right (M_quiz 1.025) and History's is 3 of 3 (1.15), so the quiz lifts only
-  // those two assignments. Worked by hand this is 984.8; it was about 1073 before the new math
-  // (older D_avg, a flat 10% quiz boost on the whole rating).
+  // Chemistry's quiz is 2 of 3 right (M_quiz 1.025) and History's is 3 of 3 (1.15), so the quiz lifts
+  // only those two. Per minute of starter time (30.05, or 19.05 for the last) the scores are
+  // 1.114 * 1.0015 * 1.025 = 1.1436, 1.078 * 0.9 * 0.6022 * 1.15 = 0.6719, 1.078 * 0.5023 = 0.5415,
+  // 1.15 * 1.0015 = 1.1518 and 1.084 * 0.9502 = 1.03, which is 898.1 over 139.25 minutes.
   expect(direct.assignments.map((a) => a.quiz)).toEqual([expect.closeTo(1.025, 10), 1.15, 1, 1, 1]);
-  expect(report.rating!.value).toBeGreaterThan(900);
-  expect(report.rating!.value).toBeLessThan(1250);
-  expect(report.rating!.value).toBeCloseTo(984.81, 1);
+  expect(report.rating!.value).toBeCloseTo(898.1, 1);
   for (const item of report.assignments)
     expect(item.actualMinutes.sources[0]).toContain("intervals[");
 });

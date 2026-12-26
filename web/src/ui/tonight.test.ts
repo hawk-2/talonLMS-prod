@@ -25,6 +25,13 @@ test("a finished Flight stays landed once nothing on screen holds it", () => {
   });
 });
 
+test("a rating stays out of Flock until the student is ranked", () => {
+  const rating = (ranked: boolean) =>
+    tonightEntry([{ ...landed, ranked }], undefined, evening).rating;
+  expect(rating(false)).toBeUndefined();
+  expect(rating(true)).toBe(1235);
+});
+
 test("it lasts until 8 AM in New York, and not the next evening", () => {
   expect(tonightEntry([landed], undefined, at("2026-12-23T07:59:00")).state).toBe("landed");
   expect(tonightEntry([landed], undefined, at("2026-12-23T08:00:00"))).toEqual({
