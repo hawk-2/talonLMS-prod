@@ -25,11 +25,9 @@ export function schoolIdentity(
   now = Date.now,
 ): Identify {
   const known = new Map<string, { student: string; until: number }>();
-  return async (session) => {
-    const key = createHash("sha256").update(session).digest("hex");
-    const hit = known.get(key);
-    if (hit && hit.until > now()) return hit.student;
-    known.delete(key);
+  // Talon asks for several things as it opens, and they share one question to the school.
+  const asking = new Map<string, Promise<string | null>>();
+  const askSchool = async (session: string, key: string) => {
     const reply = await ask(`${school}/api/student-id`, {
       headers: { "x-talon-blackbaud-session": session },
       redirect: "error",
@@ -43,6 +41,18 @@ export function schoolIdentity(
     if (known.size >= MAX_REMEMBERED) known.delete(known.keys().next().value!);
     known.set(key, { student: scrambled, until: now() + REMEMBER_MS });
     return scrambled;
+  };
+  return async (session) => {
+    const key = createHash("sha256").update(session).digest("hex");
+    const hit = known.get(key);
+    if (hit && hit.until > now()) return hit.student;
+    known.delete(key);
+    let answer = asking.get(key);
+    if (!answer) {
+      answer = askSchool(session, key).finally(() => asking.delete(key));
+      asking.set(key, answer);
+    }
+    return answer;
   };
 }
 
@@ -205,15 +215,11 @@ export function studentsHandler({
         "/students/plan",
         signedIn((student, c) => {
           const have = Number(new URLSearchParams(c.query).get("have") || NaN);
-          const plan = store.readPlan(student) ?? { revision: 0, data: null };
           // A device that already has this one only needs to know that nothing changed.
-          return {
-            status: 200,
-            body:
-              have === plan.revision
-                ? { owner: student, revision: have }
-                : { owner: student, ...plan },
-          };
+          if (have === store.planRevision(student))
+            return { status: 200, body: { owner: student, revision: have } };
+          const plan = store.readPlan(student) ?? { revision: 0, data: null };
+          return { status: 200, body: { owner: student, ...plan } };
         }),
       ),
       route(

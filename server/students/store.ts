@@ -69,18 +69,22 @@ const HOUR = 3_600_000;
 /** A flying bird with no news for this long is dropped. */
 const QUIET_MS = 3 * HOUR;
 const MAX_LOG_ROWS = 20_000;
+/** More students than Flock looks at in one go. */
+const MAX_FLOWN = 1000;
 const DAY = 24 * HOUR;
 /** A device that hasn't opened Talon for this long links its school again. */
 const DEVICE_MS = 60 * DAY;
 const MAX_DEVICES = 20;
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-/** The evening a moment belongs to, as a date. It changes at 8 AM. */
-export function nightOf(at: number, timeZone = "America/New_York"): string {
-  const part = (options: Intl.DateTimeFormatOptions, when = at) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone, ...options }).format(when);
-  const early = Number(part({ hour: "2-digit", hourCycle: "h23" })) < 8;
-  return part({ dateStyle: "short" }, early ? at - 12 * HOUR : at);
+const timeZone = "America/New_York";
+// Making one of these is slow, so they're made once.
+const hourOf = new Intl.DateTimeFormat("en-CA", { timeZone, hour: "2-digit", hourCycle: "h23" });
+const dayOf = new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" });
+/** The evening a moment belongs to, as a date. It changes at 8 AM in New York. */
+export function nightOf(at: number): string {
+  const early = Number(hourOf.format(at)) < 8;
+  return dayOf.format(early ? at - 12 * HOUR : at);
 }
 
 /** Where one browser's alerts go. */
@@ -170,6 +174,11 @@ export function createStore(db: Database, now: () => number = Date.now) {
       student TEXT PRIMARY KEY, night TEXT NOT NULL, flock INTEGER NOT NULL, work TEXT NOT NULL
     );
   `);
+  /** 0 when nothing is saved. */
+  const planRevision = (student: string): number =>
+    db
+      .query<{ revision: number }, [string]>("SELECT revision FROM plan WHERE student = ?")
+      .get(student)?.revision ?? 0;
   const readPlan = (student: string): SavedPlan | null => {
     const row = db
       .query<{ revision: number; data: string }, [string]>(
@@ -179,9 +188,29 @@ export function createStore(db: Database, now: () => number = Date.now) {
     return row && { revision: row.revision, data: JSON.parse(row.data) as unknown };
   };
 
+  // Reading a whole plan is slow and Flock asks about everyone's, so each answer is kept until the
+  // student saves again or the night changes.
+  const flownPlans = new Map<string, { of: string; saved: number; entry: TonightEntry }>();
+  const flownTonight = (student: string, night: string) => {
+    const plan = db
+      .query<{ revision: number; saved: number }, [string]>(
+        "SELECT revision, saved FROM plan WHERE student = ?",
+      )
+      .get(student);
+    if (!plan) return undefined;
+    const of = `${night} ${plan.revision} ${plan.saved}`;
+    const kept = flownPlans.get(student);
+    if (kept?.of === of) return kept;
+    const found = { of, saved: plan.saved, entry: flownIn(readPlan(student)?.data, now()) };
+    if (flownPlans.size >= MAX_FLOWN) flownPlans.clear();
+    flownPlans.set(student, found);
+    return found;
+  };
+
   /** Everyone others can see tonight: flying, then landed, then getting ready. */
-  const tonightBirds = () =>
-    db
+  const tonightBirds = () => {
+    const night = nightOf(now());
+    return db
       .query<
         {
           student: string;
@@ -202,16 +231,12 @@ export function createStore(db: Database, now: () => number = Date.now) {
       )
       .all()
       .flatMap((r) => {
-        const today = r.night === nightOf(now());
+        const today = r.night === night;
         if (today && r.state) return [r];
         // Its device sent no Flight for tonight, but the saved plan may have one. An older Talon
         // forgets a finished Flight, and one that's closed can't send it.
-        const plan = db
-          .query<{ data: string; saved: number }, [string]>(
-            "SELECT data, saved FROM plan WHERE student = ?",
-          )
-          .get(r.student);
-        const own = plan && flownIn(JSON.parse(plan.data), now());
+        const plan = flownTonight(r.student, night);
+        const own = plan?.entry;
         if (plan && own?.state)
           return [
             {
@@ -231,6 +256,7 @@ export function createStore(db: Database, now: () => number = Date.now) {
           (a.landed ?? 0) - (b.landed ?? 0) ||
           a.name.localeCompare(b.name),
       );
+  };
   /** The flocks students were put in tonight. */
   const placements = () =>
     new Map(
@@ -291,9 +317,9 @@ export function createStore(db: Database, now: () => number = Date.now) {
       base: number,
       data: unknown,
     ): { saved: true; revision: number } | { saved: false; plan: SavedPlan } => {
-      const plan = readPlan(student);
-      if (plan && plan.revision !== base) return { saved: false, plan };
-      const revision = (plan?.revision ?? 0) + 1;
+      const kept = planRevision(student);
+      if (kept && kept !== base) return { saved: false, plan: readPlan(student)! };
+      const revision = kept + 1;
       db.query("INSERT OR REPLACE INTO plan VALUES (?, ?, ?, ?)").run(
         student,
         revision,
@@ -424,6 +450,7 @@ export function createStore(db: Database, now: () => number = Date.now) {
       db.query("DELETE FROM log WHERE student = ?").run(student);
     },
     readPlan,
+    planRevision,
     /** Saves over revision `base`. Returns the saved copy instead when another device got there first. */
     savePlan: (student: string, base: number, data: unknown) =>
       savePlan.immediate(student, base, data),

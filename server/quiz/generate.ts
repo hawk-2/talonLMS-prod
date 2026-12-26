@@ -52,6 +52,8 @@ export function createQuestionGenerator(options: {
     fetchFn: options.fetchFn,
     log: options.log,
     title: "Quiz",
+    // The page waits a minute and says so. A reply this long often needs more than a few seconds.
+    timeoutMs: 20_000,
     maxTokens: 1800,
     limiters: [
       { limiter: keyedLimiter({ max: 60, windowMs: 600_000, now: options.now }), scope: "all" },
