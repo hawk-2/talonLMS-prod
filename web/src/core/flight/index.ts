@@ -183,12 +183,16 @@ export function settle(state: FlightState): FlightState {
   const ends = new Map(
     settled.flight.blocks.filter((b) => b.state === "unconfirmed").map((b) => [b.id, time(b.end)]),
   );
-  settled.intervals = settled.intervals.flatMap((i) => {
+  settled.intervals = keepUntilEnd(settled.intervals, ends);
+  return settled;
+}
+/** Drops the time each of these blocks was given past its end. */
+function keepUntilEnd(intervals: WorkInterval[], ends: Map<string, number>): WorkInterval[] {
+  return intervals.flatMap((i) => {
     const end = ends.get(i.blockId);
     if (end === undefined || time(i.end) <= end) return [i];
     return time(i.start) < end ? [{ ...i, end: iso(end) }] : [];
   });
-  return settled;
 }
 export function timeLeft(state: FlightState, id: string, clock: Clock): number {
   const block = state.flight.blocks.find((b) => b.id === id);
@@ -476,6 +480,9 @@ export function act(input: FlightState, action: Action, clock: Clock): Result {
       const block = find(action.blockId);
       if (block.state === "planned" || block.state === "moved")
         throw new Error("Block has not started");
+      // Marked after the Flight is over, such as the next morning, nobody knows when work stopped.
+      if (block.state === "unconfirmed" && now >= time(state.flight.stopTime))
+        state.intervals = keepUntilEnd(state.intervals, new Map([[block.id, time(block.end)]]));
       block.state = "done";
       changes.push({ kind: "done", blockId: block.id });
       break;

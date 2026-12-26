@@ -180,6 +180,22 @@ describe("Flight", () => {
     const done = act(late, { type: "done", blockId: "a" }, clock(60)).state;
     expect(minutesWorked(settle(done), "a")).toBe(60);
   });
+  test("a block marked done after the Flight is over keeps only the time up to its end", () => {
+    const state = createFlightState(
+      flight([block("a", 0, 20), block("b", 20, 50)]),
+      [],
+      [],
+      [],
+      clock(0),
+    );
+    const early = act(state, { type: "tick" }, clock(30)).state;
+    const morning = act(early, { type: "tick" }, clock(600)).state;
+    expect(minutesWorked(morning, "b")).toBe(220);
+    const done = act(morning, { type: "done", blockId: "b" }, clock(600)).state;
+    expect(minutesWorked(done, "b")).toBe(30);
+    expect(done.intervals.filter((i) => i.blockId === "b").at(-1)!.end).toBe(at(50));
+    expect(minutesWorked(done, "a")).toBe(20);
+  });
   test("go back reattributes time and keeps the later block's full duration", () => {
     const state = createFlightState(
       flight([block("a", 0, 30), block("b", 30, 60)]),

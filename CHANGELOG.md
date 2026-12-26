@@ -5,6 +5,7 @@ What changed in each published version of [Talon](https://talon-lms.vercel.app).
 ## 1.5.1 (December 26, 2026)
 
 - Between blocks on a phone, the Flight schedule sits on the sky and the city. The panel behind it is gone.
+- A block marked done after its Flight is over, such as the next day, counts only up to its planned end. It used to count the whole night.
 
 ## 1.5.0 (December 26, 2026)
 
