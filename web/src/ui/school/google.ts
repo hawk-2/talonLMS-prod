@@ -141,7 +141,10 @@ export function readAnswer(answer: URLSearchParams, now: number): Login {
   const token = answer.get("access_token") ?? "";
   if (error || !/^[\w.~+/=-]+$/.test(token))
     throw new Error("Google's sign-in didn't work. Try again.");
-  const granted = (answer.get("scope") ?? "").split(" ");
+  // Google can answer with its other name for the coursework access.
+  const granted = (answer.get("scope") ?? "")
+    .split(" ")
+    .map((scope) => scope.replace("student-submissions.me.readonly", "coursework.me.readonly"));
   if (!SCOPES.every((scope) => granted.includes(scope)))
     throw new Error("Talon needs every box ticked on Google's page. Link it again.");
   // A minute early, so a read doesn't start on a login that's about to end.

@@ -314,6 +314,12 @@ test("Google's answer has to grant everything Talon asked for", () => {
     token: "a.b-c",
     until: NOW + 3540_000,
   });
+  // Google's other name for the coursework access counts, but nothing wider does.
+  const renamed = (name: string) => SCOPES.join(" ").replace("coursework.me.readonly", name);
+  expect(answer({ scope: renamed("student-submissions.me.readonly") }).token).toBe("a.b-c");
+  expect(() => answer({ scope: renamed("student-submissions.students.readonly") })).toThrow(
+    "every box",
+  );
   expect(() => answer({ scope: SCOPES.slice(1).join(" ") })).toThrow("every box");
   expect(() => answer({ scope: SCOPES.join(" "), access_token: "" })).toThrow("didn't work");
   expect(() => answer({ error: "access_denied" })).toThrow("permission");
