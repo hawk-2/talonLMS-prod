@@ -18,7 +18,7 @@ Talon is for high school students with several assignments a night. The student 
 
 After a student's first visit, Talon opens on Home unless they're in the middle of something. It shows what's due next and one button for the next step.
 
-1. **Bring in homework.** Link Blackbaud or Canvas, or add it by hand. Google Classroom is built too, but a site needs [a Google client ID](#google-classroom-on-a-website) before it can offer it. Google and Apple calendars add the events that can't move.
+1. **Bring in homework.** Link Blackbaud, Canvas or Google Classroom, or add it by hand. Google Classroom is [still in testing](#google-classroom-on-a-website), so only Google accounts we've added can link it on the live site. Google and Apple calendars add the events that can't move.
 2. **See an estimate.** Talon says how long each assignment should take and why. The student can change it.
 3. **Make the plan.** The student drags each block into the evening. Talon never places one for them. It warns about overlaps, late work and burnout, and **Check plan** names one thing that works and up to two risks.
 4. **Fly it.** A confirmed plan is called a Flight. Alerts mark each start and end. If something runs over, the student asks for more time and the rest moves around dinner and practice.
@@ -65,6 +65,7 @@ flowchart LR
   Sync -->|"Block alerts"| Phone["Phone or laptop"]
   App --> School["School service"]
   School --> BB["Blackbaud homework"]
+  App -->|"Read-only login"| Google["Google Classroom"]
   App -->|"Encrypted in the browser"| Relay["Relay on Fly"]
   Relay --> Out["Blackbaud sign-in, Canvas,<br/>Google and Apple calendars"]
 ```
