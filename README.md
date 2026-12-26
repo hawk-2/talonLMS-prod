@@ -18,7 +18,7 @@ Talon is for high school students with several assignments a night. The student 
 
 After a student's first visit, Talon opens on Home unless they're in the middle of something. It shows what's due next and one button for the next step.
 
-1. **Bring in homework.** Link Blackbaud, Canvas or Google Classroom, or add it by hand. Google Classroom is [still in testing](#google-classroom-on-a-website), so only Google accounts we've added can link it on the live site. Google and Apple calendars add the events that can't move.
+1. **Bring in homework.** Link Blackbaud, Canvas or Google Classroom, or add it by hand. Some schools [block Google Classroom apps](#google-classroom-on-a-website) or have to approve them for students under 18. Google and Apple calendars add the events that can't move.
 2. **See an estimate.** Talon says how long each assignment should take and why. The student can change it.
 3. **Make the plan.** The student drags each block into the evening. Talon never places one for them. It warns about overlaps, late work and burnout, and **Check plan** names one thing that works and up to two risks.
 4. **Fly it.** A confirmed plan is called a Flight. Alerts mark each start and end. If something runs over, the student asks for more time and the rest moves around dinner and practice.
@@ -161,12 +161,12 @@ Google's sign-in opens in its own window, on Google's address. It sends the brow
 To turn it on, use the [Google Cloud console](https://console.cloud.google.com/):
 
 1. Create or pick a project and enable the Google Classroom API.
-2. Set up the OAuth consent screen with an External audience. Leave it in testing and add each student's Google address as a test user.
+2. Set up the OAuth consent screen with an External audience. While it's in testing, only the Google addresses you add as test users can sign in, up to 100. Publish the app to let in any Google account.
 3. Add these scopes: `classroom.courses.readonly`, `classroom.coursework.me.readonly` and `classroom.announcements.readonly`.
 4. Create an OAuth client of type Web application, with `https://<site>/google/` as an authorized redirect URI. Include the last slash. Each address the site is served from needs its own entry.
 5. Build with the client's ID: `TALON_GOOGLE_CLIENT=<id>.apps.googleusercontent.com bun run build`. The ID is public. Talon doesn't use the client secret, so don't put it in the build.
 
-Google limits an app it hasn't verified to 100 users, and in testing each one has to be on the test user list. A school can also block apps for its accounts. A student there sees Google's own message, and only the school's Google administrator can allow Talon.
+A school can block apps for its accounts, and accounts for students under 18 need the school's approval. A student there sees Google's own message, and only the school's Google administrator can allow Talon.
 
 Scramjet, its controller and Epoxy are licensed under AGPL-3.0. Their source is at the links above.
 
