@@ -83,6 +83,23 @@ test("signs in, keeps the session private and never shows it to the page", async
   expect(await t.session.read()).toBeUndefined();
 });
 
+test("a sign-in that ends while its status is read never looks over but not linked", async () => {
+  let arrive!: (end: WindowEnd) => void;
+  const t = await setup(new Promise<WindowEnd>((r) => (arrive = r)), (path) =>
+    path.endsWith("start") ? ok(START) : ok(account(1)),
+  );
+  await t.post("/live/sign-in", { account: "blackbaud", username: "student" });
+  const read = t.session.read;
+  // The login is saved just after this read missed it.
+  t.session.read = async () => {
+    const value = await read();
+    arrive({ kind: "callback", url: CALLBACK });
+    await Bun.sleep(20);
+    return value;
+  };
+  expect((await t.settled()).linked).toBe(true);
+});
+
 test("a closed window says so and saves nothing", async () => {
   const t = await setup({ kind: "closed" }, () => ok(START));
   await t.post("/live/sign-in", { account: "blackbaud", username: "student" });
