@@ -122,6 +122,12 @@ for (const width of [390, 1280])
       await turnOn(page);
       await page.getByRole("button", { name: "Take quiz" }).click();
       await expect(page.getByText("When is the equivalence point reached?")).toBeVisible();
+      // Each answer sits beside its letter, not at the far side of the button.
+      const [letter, text] = await page
+        .locator(".quiz .choice")
+        .first()
+        .evaluate((el) => [...el.children].map((c) => c.getBoundingClientRect()));
+      expect(text!.left - letter!.right).toBeLessThan(24);
       await page.getByRole("button", { name: "At the start" }).click();
       for (let i = 0; i < 3; i++) await page.locator(".quiz .choice").first().click();
       await page.getByRole("button", { name: "Next day", exact: true }).click();

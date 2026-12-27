@@ -8,6 +8,7 @@ What changed in each published version of [Talon](https://talon-lms.vercel.app).
 - Mock data asks Talon AI live by default. Untick "Run Talon AI live" on its first page or in Sample controls to use only the saved replies in that tab. If Talon AI doesn't answer, the saved replies show and the page says so.
 - Mock data can use at most 40% of the daily AI limit, so students keep the rest.
 - In mock data with live AI on, the bar at the bottom of a Flight no longer covers the end of Sample controls.
+- Quiz answers sit next to their letter again. On wide screens they had moved to the right edge.
 
 ## 1.8.0 (December 27, 2026)
 
