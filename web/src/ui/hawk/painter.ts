@@ -58,6 +58,7 @@ void main() {
 /** Flat colors with no light on them. Where a point is on the model decides its color. */
 const FRAGMENT = `#version 300 es
 precision highp float;
+uniform float reach[41]; uniform vec2 chord[17];
 in vec3 spot; in float facing; in vec3 part; in float talon;
 uniform vec3 colors[9]; uniform float line; uniform float fold; uniform float grip; uniform float shade;
 uniform float shown; uniform float gold; uniform vec4 card; uniform float behind; uniform float corner;
@@ -65,16 +66,148 @@ out vec4 paint;
 float sm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * t * (t * (6.0 * t - 15.0) + 10.0); }
 float cut(float at, float x) { float soft = max(fwidth(x), 1e-4) * 0.75; return smoothstep(at - soft, at + soft, x); }
 const vec3 GOLD = vec3(0.888, 0.509, 0.147);
+float any_(float a, float b) { return fract(sin(a * 12.9898 + b * 78.233) * 43758.5453); }
+
+/** Where a point is on the feather that shows there. */
+struct Feather {
+  /** How far inside the feather's edge it is, on the model. Below 0 there's sky. */
+  float inside;
+  /** How far along it is, from 0 to 1, and how far across, from -1 to 1. */
+  float along; float across;
+  /** How wide it is, and a number of its own. */
+  float wide; float self;
+  /** 0 for a small feather, 1 for a long one of the wing, 2 for one of the tail. */
+  float kind;
+};
+
+// A wing's long feathers hang straight back from the arm and fan out around the wrist. Rows of smaller ones
+// lie over their roots.
+Feather onWing(vec2 p) {
+  p.x = abs(p.x);
+  float n, far, wide;
+  vec2 wrist = p - vec2(0.95, 0.50);
+  if (wrist.x < 0.0) {
+    n = max(0.0, (p.x - 0.10) / 0.085);
+    far = 0.41 + 0.09 * p.x / 0.95 - p.y;
+    wide = 0.0425;
+  } else {
+    n = 10.0 + clamp((degrees(atan(wrist.y, wrist.x)) + 90.0) / 8.2, 0.0, 9.999);
+    far = length(wrist);
+    wide = max(0.012, far * 0.0716);
+  }
+  int at = int(n * 2.0);
+  float whole = mix(reach[at], reach[at + 1], fract(n * 2.0)), t = far / whole;
+  for (int row = 0; row < 4; row++) {
+    float end = row == 0 ? 0.11 : row == 1 ? 0.21 : row == 2 ? 0.33 : 0.50;
+    float many = row == 3 ? 1.0 : 2.0, m = n * many + 0.5 * float(row & 1);
+    float u = fract(m) * 2.0 - 1.0, left = end - 0.045 * u * u - t;
+    if (left > 0.0) return Feather(min(left * whole, (1.0 - abs(u)) * wide / many + 0.35 * left * whole), 1.0 - left / 0.13, u, wide / many, any_(floor(m), float(row)), 0.0);
+  }
+  float u = fract(n) * 2.0 - 1.0, hand = smoothstep(10.0, 13.0, n);
+  // The feathers at the wingtip narrow halfway along, which is what opens the gaps between them. A closing
+  // wing slides them together.
+  float open = 1.0 - smoothstep(0.0, 0.5, fold), half_ = 1.0 - open * (0.42 * hand + 0.05) * smoothstep(mix(0.86, 0.60, hand), mix(1.0, 0.82, hand), t);
+  float side = (n > 19.0 && u > 0.0) || (n < 1.0 && u < 0.0) ? 1.0 : (half_ - abs(u)) * wide;
+  float tip = (mix(1.2, 0.975 - mix(0.05, 0.13, hand) * pow(abs(u) / half_, 2.4), open) - t) * whole;
+  // The feather next to the body ends at the wing's own edge.
+  if (n < 1.0) tip = 1.0;
+  // The front feather curves down to its tip.
+  if (n > 19.0) {
+    float past = max(0.0, far - 0.25);
+    side = min(side, 0.08 - past * past - far * sin(atan(wrist.y, wrist.x) + 0.1396) + 1.0 - open);
+    tip = 1.0;
+  }
+  return Feather(min(side, tip), t, u, wide, any_(floor(n), 9.0), 1.0);
+}
+// Where a point is on the wing: from the body to the tip, then from the front edge to the back.
+vec2 across(vec2 p) {
+  float s = clamp((abs(p.x) - 0.137) / 1.611, 0.0, 0.9999) * 16.0;
+  vec2 edges = mix(chord[int(s)], chord[int(s) + 1], fract(s));
+  return vec2(s / 16.0, clamp((edges.x - p.y) / max(edges.x - edges.y, 1e-3), 0.0, 0.9999));
+}
+// On a folded wing the long feathers lie side by side down to its tip, under rows of small ones.
+Feather onFolded(vec2 p) {
+  for (int row = 0; row < 6; row++) {
+    float end = 0.07 + 0.062 * float(row) + 0.004 * float(row * row), many = row > 3 ? 5.0 : 7.0;
+    float m = p.y * many + 0.5 * float(row & 1), u = fract(m) * 2.0 - 1.0, left = end - 0.04 * u * u - p.x;
+    if (left > 0.0) return Feather(min(left * 0.8, (1.0 - abs(u)) * 0.1 / many + 0.3 * left), 1.0 - left / 0.1, u, 0.1 / many, any_(floor(m), float(row) + 20.0), 0.0);
+  }
+  float n = p.y * 8.0, u = fract(n) * 2.0 - 1.0;
+  return Feather((1.0 - abs(u)) * 0.0125, p.x, u, 0.0125, any_(floor(n), 30.0), 1.0);
+}
+// The tail is twelve long feathers in a fan. Rows of small ones cover the body, each lying over the next.
+Feather onBody(vec3 p) {
+  float k = -17.0 * p.y - 30.0 * max(0.0, p.y - 0.3) * max(0.0, p.y - 0.3), row = floor(k), v = k - row;
+  float around = atan(p.x, p.z - 0.36) / 6.28318 * 16.0;
+  float u = fract(around + 0.5 * mod(row - 1.0, 2.0)) * 2.0 - 1.0;
+  float over = 0.62 * (1.0 - u * u) - v, size = 1.0 / 17.0;
+  if (over > 0.0) row -= 1.0;
+  else u = fract(around + 0.5 * mod(row, 2.0)) * 2.0 - 1.0;
+  if (row < 6.0) {
+    float cell = floor(around + 0.5 * mod(row, 2.0)), wide = max(0.012, length(vec2(p.x, p.z - 0.36)) * 0.196);
+    float edge = over > 0.0 ? over : 1.0 + 0.62 * (1.0 - u * u) - v;
+    return Feather(edge * size * 0.8, 1.0 - clamp(edge, 0.0, 1.0), u, wide, any_(mod(cell, 16.0), row), 0.0);
+  }
+  vec2 q = vec2(p.x, -0.10 - p.y);
+  float far = length(q), n = clamp(atan(q.x, max(q.y, 1e-3)) / 0.0815 + 6.0, 0.0, 11.999), wide = far * 0.0408;
+  float side = fract(n) * 2.0 - 1.0, t = far / 0.735, half_ = 1.0 - 0.16 * smoothstep(0.80, 1.0, t);
+  // The outermost feathers end at the tail's own edge.
+  float gap = (n < 1.0 && side < 0.0) || (n > 11.0 && side > 0.0) ? 1.0 : (half_ - abs(side)) * wide;
+  return Feather(min(gap, (0.97 - 0.07 * pow(abs(side), 2.4) - t) * 0.735), t, side, wide, any_(floor(n), 5.0), 2.0);
+}
 void main() {
   vec3 mantle = colors[0], wing = colors[1], end = colors[2], belly = colors[3], pale = colors[4], ends = colors[5], ink = colors[6], bill = colors[7], tail = colors[8];
   vec3 c = ink;
-  if (line == 0.0) {
+  vec3 toRight = dFdx(spot), up_ = dFdy(spot);
+  vec2 place = across(spot.xy), slip = 0.2 * vec2(dFdx(place.y), dFdy(place.y));
+  bool plain = part.x > 0.5 || spot.y > 0.70;
+  // The layout changes from the body outward as the wing closes.
+  bool folded = part.y > 0.5 && fold > 0.45 + 0.4 * place.x;
+  Feather f = Feather(1.0, 0.0, 0.0, 1.0, 0.5, 0.0);
+  if (!plain) {
+    if (folded) f = onFolded(place);
+    else if (part.y > 0.5) f = onWing(spot.xy);
+    else f = onBody(spot);
+  }
+  if (f.inside < 0.0) discard;
+  // Through a gap between two feathers the inside of the wing shows, which is the feather's edge.
+  if (line == 0.0 && !gl_FrontFacing && !plain) c = mix(end, ink, 0.55);
+  if (line == 0.0 && (gl_FrontFacing || plain)) {
     float out_ = abs(spot.x), y = spot.y, far = sm(0.45, 1.8, out_);
     // A closing wing's underside takes the color of its top.
     float under = (1.0 - sm(-0.95, 0.15, facing)) * (1.0 - part.y * smoothstep(0.0, 0.6, fold)) * (1.0 - sm(0.21, 0.53, y));
     float rear = smoothstep(-0.29, -0.43, y) * (1.0 - part.y);
     c = mix(mix(mix(wing, end, far), tail, rear), mix(mix(pale, ends, far), tail, 0.35 * rear), under);
     c = mix(c, mix(mantle, belly, under), (1.0 - sm(0.08, 0.24, out_)) * sm(-0.37, -0.17, y) * 0.55);
+    if (!plain) {
+      // Lines are never thinner than the screen can show. They fade where feathers are only a few pixels wide.
+      vec2 way = vec2(1.0, 0.0);
+      if (part.y > 0.5 && abs(spot.x) > 0.95) way = normalize(vec2(0.50 - spot.y, spot.x - 0.95 * sign(spot.x)));
+      if (f.kind == 2.0) way = normalize(vec2(-0.10 - spot.y, -spot.x));
+      float pixel = max(2e-4, folded ? length(slip) : f.kind == 0.0 ? 0.6 * length(abs(toRight) + abs(up_)) : length(vec2(dot(toRight.xy, way), dot(up_.xy, way)))), seen = 1.0 - smoothstep(0.12, 0.45, pixel / f.wide);
+      vec3 dark = f.kind == 2.0 ? mix(tail, ink, 0.6) : mix(mix(wing, end, 0.8), mix(ends, pale, 0.25), under);
+      vec3 light = mix(mantle, belly, under);
+      // Neighbors are different shades, so each one stands out.
+      float shade_ = floor(f.self * 3.0) - 1.0;
+      c = mix(c, shade_ < 0.0 ? dark : light, abs(shade_) * (f.kind == 0.0 ? 0.28 : 0.20) * mix(0.5, 1.0, seen));
+      if (f.kind == 0.0) c = mix(c, light, 0.42 * seen * smoothstep(0.55, 0.95, f.along));
+      if (f.kind == 1.0) {
+        // Bars across the long feathers, and a dark end.
+        float bars = cut(0.60, f.along) * (1.0 - cut(0.645, f.along)) + cut(0.72, f.along) * (1.0 - cut(0.765, f.along));
+        c = mix(c, dark, max(0.35 * bars, 0.65 * cut(0.85, f.along)));
+      }
+      if (f.kind == 2.0) {
+        c = mix(c, min(tail * 1.35 + 0.03, vec3(1.0)), 0.45 * step(0.5, fract(floor(f.self * 97.0) * 0.5)) * (1.0 - under));
+        c = mix(c, dark, cut(0.835, f.along) * (1.0 - cut(0.895, f.along)));
+        c = mix(c, mix(belly, tail, 0.2), cut(0.93, f.along));
+      }
+      // The shaft of a long feather, then the edge of every feather.
+      float shaft = f.kind == 0.0 ? 0.0 : 1.0 - smoothstep(0.0, pixel, abs(f.across) * f.wide - 0.0012);
+      c = mix(c, dark, 0.55 * shaft * seen);
+      float stroke = max(f.kind == 0.0 ? 0.0022 : 0.0032, 0.4 * pixel);
+      float edge = 1.0 - smoothstep(stroke - 0.5 * pixel, stroke + 0.5 * pixel, f.inside);
+      c = mix(c, mix(dark, ink, f.kind == 0.0 ? 0.35 : 0.7), edge * seen * (f.kind == 0.0 ? 0.75 : 1.0));
+    }
     // The side away from the sun.
     c = mix(c, ink, 0.38 * shade * (1.0 - sm(-0.5, -0.05, spot.x)));
     c = mix(c, bill, cut(0.71, y));
@@ -190,7 +323,7 @@ export function above(shot: Shot, [px, py, pz]: Vec): number {
 }
 
 const UNIFORMS =
-  "camera target away tilt middle lens line fold grip shade colors shown gold card behind corner";
+  "reach chord camera target away tilt middle lens line fold grip shade colors shown gold card behind corner";
 
 /** Draws the hawk's 3D model on a canvas, at any size. */
 export class Painter {
@@ -237,6 +370,8 @@ export class Painter {
       this.uniforms[name] = gl.getUniformLocation(program, name);
     gl.useProgram(program);
     gl.uniform3fv(this.uniforms.middle!, SHAPE.middle);
+    gl.uniform1fv(this.uniforms.reach!, SHAPE.reach);
+    gl.uniform2fv(this.uniforms.chord!, SHAPE.chord);
 
     this.layout = gl.createVertexArray()!;
     gl.bindVertexArray(this.layout);
@@ -269,7 +404,7 @@ export class Painter {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     gl.enable(gl.DEPTH_TEST);
-    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.FRONT);
     gl.clearColor(0, 0, 0, 0);
   }
 
@@ -361,7 +496,8 @@ export class Painter {
     const count = body.model.triangles.length;
     for (const line of [0, Math.max(LINE, (THINNEST * far) / focal)]) {
       gl.uniform1f(u.line!, line);
-      gl.cullFace(line ? gl.FRONT : gl.BACK);
+      if (line) gl.enable(gl.CULL_FACE);
+      else gl.disable(gl.CULL_FACE);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
     }
     gl.bindVertexArray(null);

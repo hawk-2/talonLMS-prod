@@ -4,7 +4,7 @@ What changed in each published version of [Talon](https://talon-lms.vercel.app).
 
 ## Unreleased
 
-- The hawk is redrawn as one smooth shape in flat color with an outline. It has a new flight and a new landing, and the same eight colors to pick from.
+- The hawk is redrawn in flat color with an outline and separate feathers on its wings and tail. It has a new flight and a new landing, and the same eight colors to pick from.
 - The hawk's file is about half the size it was.
 
 ## 1.5.2 (December 26, 2026)

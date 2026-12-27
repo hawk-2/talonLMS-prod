@@ -73,3 +73,11 @@ test("a hawk on its perch stands on level feet", () => {
   });
   expect(Math.abs(heights[0]! - heights[1]!)).toBeLessThan(0.01);
 });
+
+test("the wing's feathers are laid out from the body to its tip", () => {
+  expect(SHAPE.reach).toHaveLength(41);
+  for (const length of SHAPE.reach) expect(length).toBeGreaterThan(0.3);
+  expect(SHAPE.chord).toHaveLength(34);
+  for (let i = 0; i < SHAPE.chord.length; i += 2)
+    expect(SHAPE.chord[i]!).toBeGreaterThan(SHAPE.chord[i + 1]!);
+});
