@@ -1,5 +1,6 @@
 import type { PlanPoint } from "../../core/plan-check/index.ts";
 import { withFiles } from "../../core/files/index.ts";
+import { fileButtons } from "./file-buttons.ts";
 import { LitElement, html, svg, nothing, type TemplateResult } from "lit";
 import { guard } from "lit/directives/guard.js";
 import type { TalonApp } from "../main.ts";
@@ -8,7 +9,7 @@ import { burnoutRisks, REST_MINUTES, type BurnoutRisk } from "../../core/burnout
 import { estimateView } from "../../core/estimates/index.ts";
 import { NO_INSTRUCTIONS } from "../../core/live/index.ts";
 import { clock, parts } from "../time.ts";
-import { calendarOffer } from "./calendar-link.ts";
+import { askPlaces, calendarOffer, eventsTonight } from "./calendar-link.ts";
 import type { BlockDetail, CalendarOverlap, TalonCalendar } from "../calendar/index.ts";
 
 const warnIcon = svg`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3.5 22 20H2z"></path><path d="M12 10v4.5M12 17.2v.1"></path></svg>`;
@@ -169,6 +170,7 @@ function details(app: TalonApp): Record<string, BlockDetail> {
           suggested: talon?.shownMinutes,
           reason: talon?.reason,
           instructions: NONE.includes(given) ? undefined : given,
+          more: fileButtons(app, a, "quiet"),
         },
       ];
     }),
@@ -210,7 +212,12 @@ function planCheckView(app: TalonApp): TemplateResult | typeof nothing {
 export function planningView(app: TalonApp): TemplateResult {
   // Linked calendars keep two weeks of past events for the report. They don't belong on this plan.
   const opening = Date.parse(app.opening());
-  const busy = app.state.fixedEvents.filter((e) => Date.parse(e.end) > opening);
+  // Tomorrow's would be drawn far below it.
+  const stop = Date.parse(app.draft.stopTime);
+  const busy = app.state.fixedEvents.filter(
+    (e) => Date.parse(e.end) > opening && Date.parse(e.start) < stop,
+  );
+  const linked = app.live ? eventsTonight(app) : [];
   const problems = checkPlan(app.draft, app.planned.assignments, app.planned.estimates, busy);
   // Overlaps, including blocks over fixed events, already show as cards under the calendar.
   // Work that's still waiting to be placed shows in the "To place" list.
@@ -225,7 +232,7 @@ export function planningView(app: TalonApp): TemplateResult {
   // Lit hands a list over again on every render, and Talon renders when the minute changes. Without
   // `guard`, that would put back a block the student is still moving.
   return html`<section class="planning">
-    ${calendarOffer(app)}
+    ${calendarOffer(app)} ${app.live ? askPlaces(app) : nothing}
     <talon-calendar
       .opening=${app.opening()}
       .stopTime=${app.draft.stopTime}
@@ -233,6 +240,9 @@ export function planningView(app: TalonApp): TemplateResult {
       .unplaced=${guard([app.unplaced], () => app.unplaced)}
       .assignments=${app.state.assignments}
       .fixedEvents=${busy}
+      .offEvents=${linked.filter((e) => !e.on)}
+      .switchable=${linked.map((e) => e.id)}
+      @event-switch=${(e: CustomEvent<{ id: string; on: boolean }>) => app.switchEvent(e.detail.id, e.detail.on)}
       .details=${details(app)}
       .now=${app.clock.now().toISOString()}
       @calendar-change=${app.calendarChange}

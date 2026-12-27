@@ -18,7 +18,7 @@ Talon is for high school students with several assignments a night. The student 
 
 After a student's first visit, Talon opens on Home unless they're in the middle of something. It shows what's due next and one button for the next step.
 
-1. **Bring in homework.** Pick Blackbaud, Google Classroom or Canvas on the first screen, and follow the four steps on its page. Or add homework by hand. Some schools [block Google Classroom apps](#google-classroom-on-a-website) or have to approve them for students under 18. Google and Apple calendars add the events that can't move.
+1. **Bring in homework.** Pick Blackbaud, Google Classroom or Canvas on the first screen, and follow the four steps on its page. Or add homework by hand. Some schools [block Google Classroom apps](#google-classroom-on-a-website) or have to approve them for students under 18. Google and Apple calendars add the student's events, which can be switched off if their time is free.
 2. **See an estimate.** Talon says how long each assignment should take and why. The student can change it.
 3. **Make the plan.** The student drags each block into the evening. Talon never places one for them. It warns about overlaps, late work and burnout, and **Check plan** names one thing that works and up to two risks.
 4. **Fly it.** A confirmed plan is called a Flight. Alerts mark each start and end. If something runs over, the student asks for more time and the rest moves around dinner and practice.
@@ -42,9 +42,9 @@ The model never makes the plan, and there's no chat to do homework in. It has se
 | --- | --- | --- | --- |
 | Estimates | Rates difficulty and amount of work from 1 to 10 | Turns ratings into minutes, using the student's own past times | A fixed estimate for that kind of work |
 | Check plan | Names one strength and up to two risks | Drops replies that say where to move a block or use a number that isn't in the plan | Warnings about overlaps and burnout still show |
-| Typed changes | Picks more time, a break or a new start time | Checks it against tonight's plan, then makes the change | The buttons do the same things |
+| Typed changes | Picks more time, a break or a new start time | Checks it against tonight's plan, makes the change, then rearranges the work that's left with breaks and due times in mind | The buttons make the same changes, but only move work out of the way |
 | Homework check | Says if a visit to a listed site could have been for homework | Accepts only yes, not sure, or no with a reason | The student's word counts |
-| Quiz | Writes questions from the student's own material | Checks each question against its source and skips directions | No quiz, and no lost points |
+| Quiz | Writes questions from the student's own material, or names a Wikipedia article on the topic when there isn't any | Gets the article, checks each question against its source and skips directions | No quiz, and no lost points |
 | Report | Writes a summary and next steps | Drops text with a number that isn't in the student's data | The page's own sentences |
 | Test dates | Finds tests in what teachers post | Checks that the date is in the sentence it came from | No dates are suggested |
 
@@ -140,7 +140,7 @@ Deploy this repository from its root. [vercel.json](vercel.json) builds `web/dis
 
 A website can't open a separate Chrome window, so Blackbaud's sign-in page opens in a new tab on Talon's own address. [Scramjet](https://github.com/MercuryWorkshop/scramjet) loads the page there, and [Epoxy](https://github.com/MercuryWorkshop/epoxy-tls) encrypts its traffic inside the browser and checks Blackbaud's certificate. A relay in `server/relay` passes the encrypted bytes along using the Wisp protocol, so it can see which servers the browser talks to but can't read the password. A relay that swaps in its own certificate is refused before anything is sent. The page runs on Talon's address, so you still have to trust the site that hosts it.
 
-A student can also paste private links from Google Calendar or iCloud, up to five, and Talon brings in the events for the next day and a half as busy times. The links stay in their browser. Google and Apple don't let web pages read those links, so the request takes the same encrypted route through the relay.
+A student can also paste private links from Google Calendar or iCloud, up to five, and Talon brings in the events for the next day and a half as busy times. A tap on an event frees its time for homework, and another tap keeps it again. When an event has a place, Talon asks once how many minutes it is from home and keeps the trip there and back free. It skips meeting links and never asks for an address. Places and minutes stay in that browser. The links stay in their browser. Google and Apple don't let web pages read those links, so the request takes the same encrypted route through the relay.
 
 It needs three things:
 
@@ -154,9 +154,13 @@ The student only needs their school account. The school login is kept in that br
 
 Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both stay in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off. Saving the plan on the server, alerts on a locked phone and joining the Flock still need Blackbaud or Google Classroom.
 
+### Files, scans and photos
+
+Talon reads PDF, Word, PowerPoint and text files in the browser. Pages that are only pictures, and photos, are read there too, with [Tesseract](https://github.com/naptha/tesseract.js). It loads only when there's a picture to read, is about 4 MB, and costs nothing per file. It reads printed English, not handwriting. It reads up to 10 scanned pages of a file and stops sooner on a slow device, then says how far it got. A student can add their own files or photos of a textbook to any assignment.
+
 ### Google Classroom on a website
 
-Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. Google also signs a note that says which account linked, and Talon's student service gets only that. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because opening them would need access to the student's Drive.
+Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. Google also signs a note that says which account linked, and Talon's student service gets only that. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because reading all of a student's Drive would need Google's review. **Open files from Google** asks for a narrower permission (`drive.file`) in Google's own window, then shows that assignment's files in Google's picker. Talon can open only the ones the student picks. That login isn't saved.
 
 To turn it on, use the [Google Cloud console](https://console.cloud.google.com/):
 
@@ -166,6 +170,7 @@ To turn it on, use the [Google Cloud console](https://console.cloud.google.com/)
 4. Create an OAuth client of type Web application, with `https://<site>/google/` as an authorized redirect URI. Include the last slash. Each address the site is served from needs its own entry.
 5. Build with the client's ID: `TALON_GOOGLE_CLIENT=<id>.apps.googleusercontent.com bun run build`. The ID is public. Talon doesn't use the client secret, so don't put it in the build.
 6. Set `GOOGLE_CLIENT` to the same ID in `server/students/fly.toml`, so plans, alerts and the Flock work for students without Blackbaud. The service refuses a note made for any other ID.
+7. To let students open attached files, also enable the Google Drive and Google Picker APIs and add the `drive.file` scope, which Google counts as non-sensitive. Create an API key limited to the Google Picker API and to the sites `https://<site>/*` and `https://docs.google.com/*`, then add `TALON_GOOGLE_PICKER=<key>` to the build. The key can be seen in the page, so keep those limits on. Without it, the button doesn't show.
 
 A school can block apps for its accounts, and accounts for students under 18 need the school's approval. A student there sees Google's own message, and only the school's Google administrator can allow Talon.
 
@@ -184,7 +189,7 @@ The browser extension has its own number in `extension/manifest.json`, because s
 
 ## Hosted model service
 
-The web app checks `/ai/healthz` before enabling model features. Vercel forwards that check to `/healthz` on the Fly service and forwards `/estimate`, `/quiz`, `/test-dates`, `/ask`, `/report` and `/plan-check` unchanged. These endpoints share a daily request limit. A rough estimate can be retried when the service becomes available. A student's own adjustment takes precedence.
+The web app checks `/ai/healthz` before enabling model features. Vercel forwards that check to `/healthz` on the Fly service and forwards `/estimate`, `/quiz`, `/quiz/article`, `/test-dates`, `/ask`, `/report` and `/plan-check` unchanged. These endpoints share a daily request limit. A rough estimate can be retried when the service becomes available. A student's own adjustment takes precedence.
 
 Keep `MODEL_KEY` in the service secrets and list trusted web origins in `AI_ORIGINS`. Build from the repository root with `bun build server/ai/main.ts --target=bun --outfile server/ai/dist/main.js`. The Docker build context is `server/ai/`.
 

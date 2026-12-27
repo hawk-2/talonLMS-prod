@@ -1,6 +1,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
-import { calendarLinkView } from "./calendar-link.ts";
+import { calendarEvents } from "../../core/calendar-feed/links.ts";
+import { isTrip, placesOf } from "../../core/calendar-feed/places.ts";
+import { calendarLinkView, placeForm } from "./calendar-link.ts";
 import type { Assignment } from "../../core/records/index.ts";
 import { EXTERNAL, openWork } from "../../core/live/index.ts";
 import { format, localValue } from "../time.ts";
@@ -87,7 +89,9 @@ export function homeworkView(app: TalonApp): TemplateResult {
   const recent = app.state.finishedWork
     .filter((w) => Date.parse(w.doneAt) > now - 3 * DAY)
     .toReversed();
-  const events = app.state.fixedEvents.filter((e) => Date.parse(e.end) > now);
+  const events = app.state.fixedEvents.filter((e) => Date.parse(e.end) > now && !isTrip(e));
+  const linked = calendarEvents(app.calendars).filter((e) => Date.parse(e.end) > now);
+  const others = events.filter((e) => !linked.some((l) => l.id === e.id));
   return html`<section class="homework">
     ${school(app)}
     ${
@@ -148,7 +152,20 @@ export function homeworkView(app: TalonApp): TemplateResult {
       <summary>Busy times${events.length ? ` (${events.length})` : ""}</summary>
       ${calendarLinkView(app)}
       <ul class="plain">
-        ${events.map(
+        ${linked.map(
+          (e) =>
+            html`<li class="work-row">
+              <label>
+                <input
+                  type="checkbox"
+                  .checked=${e.on}
+                  @change=${(c: Event) => app.switchEvent(e.id, (c.target as HTMLInputElement).checked)}
+                />
+                <span>${e.title}: ${format(e.start)} to ${format(e.end)}</span>
+              </label>
+            </li>`,
+        )}
+        ${others.map(
           (e) =>
             html`<li class="work-row">
               <span>${e.title}: ${format(e.start)} to ${format(e.end)}</span
@@ -158,6 +175,8 @@ export function homeworkView(app: TalonApp): TemplateResult {
             </li>`,
         )}
       </ul>
+      ${linked.length ? html`<p class="note">Untick an event to free up its time.</p>` : nothing}
+      ${placesOf(linked.filter((e) => e.on)).map((place) => placeForm(app, place))}
       <form class="stack" @submit=${app.addEvent}>
         <label>What <input name="title" required maxlength="100" placeholder="Dinner" /></label>
         <label

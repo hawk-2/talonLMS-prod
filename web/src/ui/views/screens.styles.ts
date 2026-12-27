@@ -219,6 +219,9 @@ export const screenStyles = css`
     font-size: 15px;
     color: var(--ink-muted);
   }
+  .source a {
+    color: inherit;
+  }
   .dispute {
     margin: 4px 0 0;
     padding: 6px 10px;

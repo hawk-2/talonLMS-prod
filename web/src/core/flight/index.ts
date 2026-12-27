@@ -1,6 +1,7 @@
 import { splitTask } from "@hawk2/weaver";
 import type { Clock } from "../clock/index.ts";
 import type { Assignment, Block, Estimate, FixedEvent, Flight } from "../records/index.ts";
+import { arrange } from "./arrange.ts";
 
 const minute = 60_000;
 const time = (value: string) => {
@@ -93,6 +94,8 @@ interface BeforeBreak {
   blocks: Block[];
   intervals: WorkInterval[];
   deferred: Deferred[];
+  /** The rest of the evening was arranged around it, so it is again if the break ends early. */
+  arranged?: true;
 }
 export interface Change {
   kind: string;
@@ -444,7 +447,7 @@ function shortenBreak(
   if (minutes > 0) {
     const { id, start, kind } = pause;
     const action: Action = { type: "break", id, start, minutes, kind };
-    const result = act(earlier, action, { now: () => new Date(before.at) });
+    const result = act(earlier, action, { now: () => new Date(before.at) }, before.arranged);
     next = result.state;
     changes.push(...result.changes);
   }
@@ -453,7 +456,95 @@ function shortenBreak(
   return next;
 }
 
-export function act(input: FlightState, action: Action, clock: Clock): Result {
+/** Gives the work that's left its best times around a change. False when it can't all fit. */
+function arrangeAll(
+  state: FlightState,
+  before: Block[],
+  candidates: Block[],
+  now: number,
+  changes: Change[],
+  asked?: Block,
+): boolean {
+  const span = ({ start, end }: { start: string; end: string }) => ({
+    start: time(start),
+    end: time(end),
+  });
+  const staying = state.flight.blocks.filter(
+    (b) =>
+      !candidates.includes(b) && b.state !== "moved" && b.state !== "done" && time(b.end) > now,
+  );
+  const pauses = state.breaks.map(span);
+  const vacated = asked?.state === "planned" && before.find((b) => b.id === asked.id);
+  const starts = arrange({
+    now,
+    stop: time(state.flight.stopTime),
+    waiting: candidates.map((b) => {
+      const dueAt = state.assignments.find((a) => a.id === b.assignmentId)?.dueAt;
+      if (!dueAt) return { id: b.id, ...span(b) };
+      // The rest of the running block may already be late here. It still shouldn't wait its turn.
+      const rest = !before.some((x) => x.id === b.id);
+      const due = rest ? Math.max(time(dueAt), time(b.end)) : time(dueAt);
+      return { id: b.id, ...span(b), due };
+    }),
+    taken: [...state.fixedEvents.map(span), ...staying.map(span), ...pauses],
+    settled: [
+      ...settle(state).intervals.map((i) => ({ id: i.blockId, ...span(i) })),
+      // A break in the middle of a block is a rest from it.
+      ...staying.flatMap((b) => {
+        let parts = [{ start: Math.max(now, time(b.start)), end: time(b.end) }];
+        for (const pause of pauses)
+          parts = parts.flatMap((p) => [
+            { start: p.start, end: Math.min(p.end, Math.max(p.start, pause.start)) },
+            { start: Math.max(p.start, Math.min(p.end, pause.end)), end: p.end },
+          ]);
+        return parts.filter((p) => p.end > p.start).map((p) => ({ id: b.id, ...p }));
+      }),
+    ],
+    planned: before.filter((b) => b.state !== "moved" && b.state !== "done").map(span),
+    ...(vacated ? { vacated: span(vacated) } : {}),
+  });
+  if (!starts) return false;
+  // The simpler rules may split a block, which can get more of it in before it's due.
+  const simpler = structuredClone(state);
+  const ids = candidates.map((b) => b.id);
+  place(
+    simpler,
+    simpler.flight.blocks.filter((b) => ids.includes(b.id)),
+    now,
+    [],
+  );
+  const late = (blocks: { assignmentId?: string; end: number }[]) =>
+    blocks.reduce((total, { assignmentId, end }) => {
+      const due = state.assignments.find((a) => a.id === assignmentId)?.dueAt;
+      return total + (due ? Math.max(0, end - time(due)) : 0);
+    }, 0);
+  const split = simpler.flight.blocks.filter(
+    (b) => ids.includes(b.id) || !state.flight.blocks.some((x) => x.id === b.id),
+  );
+  const whole = candidates.map((b) => ({
+    ...b,
+    end: starts.get(b.id)! + time(b.end) - time(b.start),
+  }));
+  if (
+    !simpler.deferred.length &&
+    late(split.map((b) => ({ ...b, end: time(b.end) }))) < late(whole) - 1
+  )
+    return false;
+  for (const block of candidates) {
+    const start = starts.get(block.id)!;
+    if (start === time(block.start)) continue;
+    block.end = iso(start + time(block.end) - time(block.start));
+    block.start = iso(start);
+    changes.push({ kind: "moved", blockId: block.id, detail: block.start });
+  }
+  return true;
+}
+
+/**
+ * Makes one change to a Flight. With `arranged`, the work that's left is fitted around it with
+ * breaks and due times in mind. Otherwise it only moves out of the way.
+ */
+export function act(input: FlightState, action: Action, clock: Clock, arranged = false): Result {
   const undo = structuredClone(input),
     changes: Change[] = [];
   let state = structuredClone(input);
@@ -471,6 +562,8 @@ export function act(input: FlightState, action: Action, clock: Clock): Result {
     const candidates = state.flight.blocks.filter(
       (b) => b !== exclude && !b.locked && b.state === "planned" && time(b.end) > from,
     );
+    if (arranged && arrangeAll(state, undo.flight.blocks, candidates, from, changes, exclude))
+      return;
     place(state, candidates, from, changes);
   };
   switch (action.type) {
@@ -696,6 +789,7 @@ export function act(input: FlightState, action: Action, clock: Clock): Result {
           blocks: state.flight.blocks,
           intervals: state.intervals,
           deferred: state.deferred,
+          ...(arranged ? { arranged } : {}),
         });
       const previousBreaks = state.breaks;
       state.breaks = [

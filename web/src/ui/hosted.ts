@@ -55,6 +55,7 @@ const jobs: Record<
   canvas: { signIn: { state: "idle" }, turn: 0 },
 };
 let googleReady = false;
+let googlePicks = false;
 /** The Canvas address last typed, so a mistake in the token doesn't cost the student both. */
 let canvasTyped = "";
 /** Whether the site's model service answered, and when it was last asked. */
@@ -158,6 +159,7 @@ export async function status(withAi = false): Promise<HelperStatus | null> {
   if (!available) return null;
   const model = checkAi();
   googleReady = await googleReader.ready().catch(() => false);
+  googlePicks = await googleReader.picks().catch(() => false);
   if (withAi) await model;
   return current();
 }
@@ -183,6 +185,7 @@ const current = (): HelperStatus => ({
       linked: googleReader.linked(),
       vouches: Boolean(googleNote()),
       ...(googleReader.stopped() ? { stopped: RAN_OUT } : {}),
+      files: googlePicks,
       signIn: jobs.google.signIn,
     },
     {
@@ -420,6 +423,9 @@ const failed = (message: string, source = { id: "corvus", name: "Blackbaud" }): 
   assignments: [],
   announcements: [],
 });
+
+/** The files the student picks from one assignment in Google Classroom. */
+export const pickGoogleFiles = (id: string) => googleReader.pick(id);
 
 /** Every linked account at once. One that can't be read says so and leaves the others alone. */
 export async function read(): Promise<SchoolHomework> {

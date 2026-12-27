@@ -285,6 +285,36 @@ export const nightStyles = css`
     gap: 8px;
     margin-top: 14px;
   }
+  /* What else moved after a typed change. It crosses the hawk's sky, so nothing jumps. */
+  .flight-scene .moved-note {
+    position: relative;
+    z-index: 2;
+    max-width: 34em;
+    margin: 12px 0 0;
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .flight-scene .moved-note:empty {
+    margin: 0;
+  }
+  @media (max-width: 699.98px) and (max-height: 699.98px) {
+    .flight-scene .moved-note:not(:empty) {
+      margin-top: 6px;
+      font-size: 13px;
+      line-height: 1.3;
+    }
+  }
+  /* The smallest phones have no room for it. Their schedule is a tap away and has the new times. */
+  @media (max-width: 699.98px) and (max-height: 619.98px) {
+    .flight-scene.one-screen .moved-note {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
   .night-scene .stage-links {
     display: flex;
     flex-wrap: wrap;

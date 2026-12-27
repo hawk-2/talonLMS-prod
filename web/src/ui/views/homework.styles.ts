@@ -50,6 +50,9 @@ export const homeworkStyles = css`
     margin: 0;
     color: var(--fg-muted);
   }
+  .homework ul + .note {
+    margin: 10px 0 20px;
+  }
   .work-list {
     margin: 0 0 24px;
     padding: 0;

@@ -69,6 +69,9 @@ export const workDetailsStyles = css`
   .work-details .part p + .about {
     margin-top: 12px;
   }
+  .work-details .add-files {
+    margin-top: 24px;
+  }
   .work-details .text {
     white-space: pre-wrap;
   }

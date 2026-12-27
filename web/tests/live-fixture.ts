@@ -95,7 +95,17 @@ const server = await startLiveServer({
     if (input.startsWith("https://calendar.google.com/"))
       return input.includes("/gone/")
         ? new Response("", { status: 404 })
-        : new Response(["BEGIN:VCALENDAR", ...PRACTICE, "END:VCALENDAR"].join("\r\n"));
+        : new Response(
+            [
+              "BEGIN:VCALENDAR",
+              ...PRACTICE.flatMap((line) =>
+                line === "UID:practice" && input.includes("/away/")
+                  ? [line, "LOCATION:Kellerman Pool\\n12 Lake St\\, Newton"]
+                  : [line],
+              ),
+              "END:VCALENDAR",
+            ].join("\r\n"),
+          );
     if (input.endsWith("/assignment")) {
       const { id } = JSON.parse(String(init?.body)) as { id: string };
       return Response.json({ instructions: homework.find((x) => x[0] === id)?.[5] });

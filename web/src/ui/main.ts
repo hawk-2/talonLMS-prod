@@ -66,12 +66,14 @@ import {
   type Action,
   type FlightState,
 } from "../core/flight/index.ts";
-import { filesWaiting, withFiles } from "../core/files/index.ts";
+import { addFiles, filesWaiting, withFiles } from "../core/files/index.ts";
+import { AddedFiles, withAdded } from "./added-files.ts";
 import {
   answerQuiz,
   dueReviews,
   knownWork,
   makeQuiz,
+  needsArticle,
   recordResults,
   reviewFor,
   skipQuiz,
@@ -94,6 +96,7 @@ import {
   emptyState,
   readState,
   type Assignment,
+  type AttachedFile,
   type Block,
   type Flight,
   type Question,
@@ -104,12 +107,14 @@ import {
 import { SettableClock, realClock } from "../core/clock/index.ts";
 import { clock, zone, iso, parts, localInstant, localValue, nextTime } from "./time.ts";
 import { title } from "./views/shared.ts";
+import { movedText } from "./moved.ts";
 import { controlsView } from "./views/controls.ts";
 import { fitSchedule } from "./views/schedule.ts";
 import { band, bottomNav, cardFor, isNight } from "./views/shell.ts";
 import {
   accountOf,
   askDates,
+  askArticle,
   askOrStop,
   askQuestions,
   helperStatus,
@@ -131,13 +136,19 @@ import {
   type Mode,
 } from "./live.ts";
 import { FEED_ID } from "../core/calendar-feed/address.ts";
-import { allBusy, type Calendars, type LinkedCalendar } from "../core/calendar-feed/links.ts";
+import {
+  allBusy,
+  isDistance,
+  type Calendars,
+  type LinkedCalendar,
+} from "../core/calendar-feed/links.ts";
 import {
   CALENDAR_KEY,
   addCalendar,
   checkLink,
   forgetCalendar,
-  leaveOut,
+  keepPlace,
+  switchEvent,
   openCalendars,
   refreshCalendar,
   savedCalendars,
@@ -253,6 +264,7 @@ export class TalonApp extends LitElement {
     busy: { state: true },
     adjusting: { state: true },
     asking: { state: true },
+    movedNote: { state: true },
     newClass: { state: true },
     extensionVisit: { state: true },
     extensionUndo: { state: true },
@@ -281,6 +293,7 @@ export class TalonApp extends LitElement {
   readonly account = new StudentAccount(this);
   readonly written = new WrittenReports(this);
   readonly planCheck = new PlanChecks(this);
+  readonly addedFiles = new AddedFiles(this);
   /** Null until it has loaded. */
   declare flock: Flock | null;
   /** Why the page couldn't load. */
@@ -341,6 +354,8 @@ export class TalonApp extends LitElement {
   declare adjusting: string;
   /** A change to the plan has been sent to the model and hasn't come back. */
   declare asking: boolean;
+  /** What else moved after a typed change. It goes away by itself or with the next change. */
+  declare movedNote: string;
   /** Adding work for a class that isn't in the list yet. */
   declare newClass: boolean;
   /** Homework already ticked or unticked tonight, so Talon doesn't tick it again. */
@@ -348,6 +363,8 @@ export class TalonApp extends LitElement {
   private rating = new Set<string>();
   /** Homework whose full page was asked for on this visit. */
   private detailed = new Set<string>();
+  /** Work the student added a file to since its number was made. */
+  private refiled = new Set<string>();
   mode: Mode = "live";
   syncedAt = "";
   /** Set until the linked accounts have been read, so linking and Continue don't both read them. */
@@ -403,11 +420,12 @@ export class TalonApp extends LitElement {
     this.busy = "";
     this.adjusting = "";
     this.asking = false;
+    this.movedNote = "";
     this.newClass = false;
     this.installing = "";
     this.extensionLinked = false;
     this.gettingExtension = false;
-    this.calendars = { links: [], removed: [] };
+    this.calendars = { links: [], removed: [], places: {} };
     this.readingCalendars = [];
     this.addingCalendar = false;
     this.calendarFailures = {};
@@ -1047,11 +1065,19 @@ export class TalonApp extends LitElement {
     this.calendarError = "";
     this.showCalendars();
   }
+  /** Frees a calendar event's time for homework, or keeps it again. */
+  switchEvent(id: string, on: boolean) {
+    switchEvent(id, on);
+    this.showCalendars();
+  }
+  savePlace(e: SubmitEvent, place: string) {
+    e.preventDefault();
+    const minutes = Number(new FormData(e.target as HTMLFormElement).get("minutes"));
+    if (!isDistance(minutes)) return;
+    keepPlace(place, minutes);
+    this.showCalendars();
+  }
   removeEvent(id: string) {
-    if (id.startsWith(FEED_ID)) {
-      leaveOut(id);
-      this.calendars = savedCalendars();
-    }
     this.state = {
       ...this.state,
       fixedEvents: this.state.fixedEvents.filter((x) => x.id !== id),
@@ -1746,7 +1772,12 @@ export class TalonApp extends LitElement {
       this.detailed.delete(a.id);
       return a;
     }
-    const read = { ...a, instructions: page.instructions || NO_INSTRUCTIONS, files: page.files };
+    const { files } = this.state.assignments.find((x) => x.id === a.id) ?? a;
+    const read = {
+      ...a,
+      instructions: page.instructions || NO_INSTRUCTIONS,
+      files: withAdded(page.files, files),
+    };
     this.state = {
       ...this.state,
       assignments: this.state.assignments.map((x) =>
@@ -1763,6 +1794,18 @@ export class TalonApp extends LitElement {
     await this.withPage(a);
     if (this.readingPage === id) this.readingPage = "";
     this.save();
+  }
+  /** Puts files the student added with the teacher's, and works out the time again. */
+  keepFiles(id: string, added: AttachedFile[]) {
+    this.state = {
+      ...this.state,
+      assignments: this.state.assignments.map((a) =>
+        a.id === id ? { ...a, files: addFiles(a.files ?? [], added) } : a,
+      ),
+    };
+    this.refiled.add(id);
+    this.save();
+    void this.rateWork();
   }
   /** Whether an assignment's page is on its way, or couldn't be read. */
   pageState(a: Assignment): "" | "reading" | "missing" {
@@ -1815,19 +1858,23 @@ export class TalonApp extends LitElement {
     const rater = this.live ? ask : ask ? this.ratedOrSaved(ask) : sampleRater;
     const waiting = this.work.filter(
       (a) =>
-        (needsRating(this.state, a.id, Boolean(rater)) || this.lacksPage(a)) &&
+        (needsRating(this.state, a.id, Boolean(rater)) ||
+          this.lacksPage(a) ||
+          this.refiled.has(a.id)) &&
         !this.rating.has(a.id),
     );
     for (const a of waiting) this.rating.add(a.id);
     const rateNext = async () => {
       for (let a = waiting.shift(); a; a = waiting.shift()) {
         const { id } = a;
-        const work = withFiles(await this.withPage(a), NO_INSTRUCTIONS);
+        const page = await this.withPage(this.state.assignments.find((x) => x.id === id) ?? a);
+        const added = this.refiled.delete(id);
+        const work = withFiles(page, NO_INSTRUCTIONS);
         const before = withFiles(a, NO_INSTRUCTIONS).instructions;
         // The page says more than it did when Talon made its number, so that number is made again.
         const again =
           rater &&
-          work.instructions !== before &&
+          (added || work.instructions !== before) &&
           estimateView(this.state, id).finalMinutes === undefined;
         const state = again
           ? { ...this.state, estimates: this.state.estimates.filter((x) => x.assignmentId !== id) }
@@ -1847,6 +1894,11 @@ export class TalonApp extends LitElement {
             estimates: [...this.state.estimates.filter((x) => x.assignmentId !== id), estimate],
           };
         if (this.live) this.showEstimates();
+        // Another file came while the model was still thinking.
+        if (this.refiled.has(id)) {
+          this.rating.add(id);
+          waiting.push(a);
+        }
       }
     };
     await Promise.all([rateNext(), rateNext(), rateNext(), rateNext()]);
@@ -2042,7 +2094,8 @@ export class TalonApp extends LitElement {
     const due = this.state.assignments.find((a) => a.id === assignmentId)?.dueAt;
     return this.live && Date.parse(due ?? "") <= this.clock.now().getTime();
   }
-  doAction(action: Action, breakAssignment?: string) {
+  /** `arranged` fits the rest of the evening around the change, instead of only making room. */
+  doAction(action: Action, breakAssignment?: string, arranged = false) {
     if (!this.runner) return;
     this.account.acted();
     try {
@@ -2051,10 +2104,11 @@ export class TalonApp extends LitElement {
           ? (breakAssignment ??
             this.runner.flight.blocks.find((b) => b.state === "running")?.assignmentId)
           : undefined;
-      const r = act(this.runner, action, this.clock);
+      const r = act(this.runner, action, this.clock, arranged);
       if (action.type === "break" && interrupted)
         this.breakAssignments = { ...this.breakAssignments, [action.id]: interrupted };
       this.runner = r.state;
+      this.movedNote = "";
       this.state = {
         ...this.state,
         flights: this.state.flights.map((f) =>
@@ -2082,6 +2136,7 @@ export class TalonApp extends LitElement {
             ],
           };
       }
+      if (action.type === "done") this.findArticles();
       if (r.state.deferred.length) this.message = "Some work no longer fits. Choose what to defer.";
       // A finished block gets its check mark, and the next page's title would sit under the note.
       else if (action.type !== "done") this.flash("Plan updated.");
@@ -2139,11 +2194,20 @@ export class TalonApp extends LitElement {
       return;
     }
     const at = this.clock.now();
-    this.doAction(askAction(checked, blocks, at, (time) => nextTime(time, at)));
+    const before = this.runner.flight.blocks;
+    const action = askAction(checked, blocks, at, (time) => nextTime(time, at));
+    this.doAction(action, undefined, true);
     if (this.error) return;
     input.value = "";
     input.blur();
-    if (!this.runner?.deferred.length) this.flash(this.changed(checked));
+    if (this.runner?.deferred.length) return;
+    const asked = "blockId" in checked ? checked.blockId : undefined;
+    this.flash(this.changed(checked));
+    const moved = movedText(before, this.runner!, asked, this.state.assignments);
+    this.movedNote = moved;
+    setTimeout(() => {
+      if (this.movedNote === moved) this.movedNote = "";
+    }, 20_000);
   }
   /** Says what the plan holds now, read back from the plan itself. */
   private changed(ask: Ask): string {
@@ -2225,6 +2289,31 @@ export class TalonApp extends LitElement {
     );
     return this.state.assignments.filter((a) => done.has(a.id));
   }
+  private lookedUp = new Set<string>();
+  /**
+   * Looks up an article for finished work with nothing to quiz on. It starts as soon as work is
+   * done, so the quiz is usually ready to offer by the time the report opens.
+   */
+  private findArticles() {
+    if (!this.live || !this.helper?.ai) return;
+    const done = new Set(
+      (this.runner?.flight ?? this.draft).blocks
+        .filter((b) => b.kind === "homework" && b.state === "done")
+        .map((b) => b.assignmentId),
+    );
+    for (const a of this.state.assignments) {
+      if (!done.has(a.id) || a.course === EXTERNAL || this.lookedUp.has(a.id)) continue;
+      if (!needsArticle(a, this.state.sources)) continue;
+      this.lookedUp.add(a.id);
+      void askArticle(a).then((source) => {
+        // The student may have signed out, or added notes, while it was being found.
+        const work = this.state.assignments.find((x) => x.id === a.id);
+        if (!source || !this.live || !work || !needsArticle(work, this.state.sources)) return;
+        this.state = { ...this.state, sources: [...this.state.sources, source] };
+        this.save();
+      });
+    }
+  }
   /** What a quiz could ask about, each with the text it would come from. */
   get quizWork(): { work: Assignment; source: Source }[] {
     return this.finishedTonight.flatMap((work) => {
@@ -2232,9 +2321,12 @@ export class TalonApp extends LitElement {
       return source ? [{ work, source }] : [];
     });
   }
-  /** Finished work with nothing to study from, which the student's own notes would fix. */
+  /** Finished work with no study text of its own, which the student's notes would fix. */
   get needsNotes(): Assignment[] {
-    return this.finishedTonight.filter((a) => !chooseSource(a, this.state.sources));
+    return this.finishedTonight.filter((a) => {
+      const source = chooseSource(a, this.state.sources);
+      return !source || source.kind === "wikipedia";
+    });
   }
   get quizAnswered(): boolean {
     return this.state.quizAttempts.some((a) => a.flightId === this.draft.roundId);
@@ -2352,6 +2444,7 @@ export class TalonApp extends LitElement {
   nextDay() {
     if (this.live) {
       this.screen = "next-day";
+      this.findArticles();
       void this.loadReport(true);
       this.save();
       scrollTo(0, 0);

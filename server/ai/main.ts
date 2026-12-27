@@ -3,6 +3,7 @@ import { createAsker } from "../ask/ask.ts";
 import { createRater, DEFAULT_ESTIMATE_MODEL } from "../estimates/rate.ts";
 import { createHomeworkChecker } from "../homework-check/check.ts";
 import { createQuestionGenerator, DEFAULT_QUIZ_MODEL } from "../quiz/generate.ts";
+import { createResearcher } from "../quiz/research.ts";
 import { createReportWriter } from "../report/report.ts";
 import { createPlanChecker } from "../plan-check/check.ts";
 import { startHosted } from "../start.ts";
@@ -19,6 +20,10 @@ startHosted(
         model: process.env.ESTIMATE_MODEL ?? DEFAULT_ESTIMATE_MODEL,
       }),
       generate: createQuestionGenerator({
+        apiKey,
+        model: process.env.QUIZ_MODEL ?? DEFAULT_QUIZ_MODEL,
+      }),
+      findArticle: createResearcher({
         apiKey,
         model: process.env.QUIZ_MODEL ?? DEFAULT_QUIZ_MODEL,
       }),

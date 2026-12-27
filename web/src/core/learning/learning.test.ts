@@ -6,6 +6,8 @@ import {
   answerQuiz,
   assignmentQuestions,
   chooseSource,
+  httpArticle,
+  needsArticle,
   differentReviewQuestion,
   dueReviews,
   enoughText,
@@ -384,4 +386,46 @@ test("a topic from an assignment's directions is dropped, and a studied one stay
   } as unknown as Parameters<typeof studyTopics>[0];
   expect(studyTopics(state).map((t) => t.name)).toEqual(["irony", "older"]);
   expect(practiceFor(state, "English").map((x) => x.id)).toEqual(["2"]);
+});
+
+test("an article is only looked up for a subject with nothing else to quiz on", () => {
+  const work = { ...sampleState("planning").assignments[2]!, id: "sheet" };
+  const notes: Source = {
+    id: "notes",
+    assignmentId: "sheet",
+    kind: "pasted",
+    text: "Acids give protons to bases in water. ".repeat(25),
+  };
+  expect(needsArticle(work, [])).toBe(true);
+  expect(needsArticle(work, [notes])).toBe(false);
+  expect(needsArticle({ ...work, instructions: notes.text }, [])).toBe(false);
+  expect(needsArticle({ ...work, type: "writing" }, [])).toBe(false);
+  expect(needsArticle({ ...work, type: "project" }, [])).toBe(false);
+});
+test("an article must be from Wikipedia and for this assignment, and only the assignment is sent", async () => {
+  const work = { ...sampleState("planning").assignments[2]!, instructions: "x".repeat(9000) };
+  const good = {
+    id: "w",
+    assignmentId: work.id,
+    kind: "wikipedia",
+    link: "https://en.wikipedia.org/wiki/Quadratic_formula",
+    credit: "Quadratic formula, Wikipedia contributors, CC BY-SA",
+    text: "Text.",
+  };
+  let body: Record<string, string> = {};
+  const ask = (source: unknown, status = 200) =>
+    httpArticle(
+      (async (_url: unknown, init: RequestInit) => {
+        body = JSON.parse(String(init.body));
+        return Response.json({ source }, { status });
+      }) as unknown as typeof fetch,
+      "/quiz/article",
+    )(work);
+  expect(await ask(good)).toEqual(good as Source);
+  expect(Object.keys(body).sort()).toEqual(["course", "id", "instructions", "title", "type"]);
+  expect(body.instructions).toHaveLength(4000);
+  expect(await ask({ ...good, link: "javascript:alert(1)" })).toBeNull();
+  expect(await ask({ ...good, assignmentId: "other" })).toBeNull();
+  expect(await ask(null)).toBeNull();
+  expect(await ask(good, 404)).toBeNull();
 });
