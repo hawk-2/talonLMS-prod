@@ -115,6 +115,8 @@ const parse = (body = ""): unknown => {
 export interface StudentsOptions {
   store: Store;
   identify: Identify;
+  /** Who a note signed by Google is about. Without it, only Blackbaud can vouch for a student. */
+  identifyGoogle?: Identify;
   origins: readonly string[];
   /** The public half of the key that signs alerts. Without it, alerts are off. */
   alertKey?: string;
@@ -124,6 +126,7 @@ export interface StudentsOptions {
 export function studentsHandler({
   store,
   identify,
+  identifyGoogle,
   origins,
   alertKey,
   now = Date.now,
@@ -137,7 +140,11 @@ export function studentsHandler({
     return mine();
   };
   const who = async (login?: string) =>
-    !login ? null : login.startsWith(DEVICE) ? store.deviceStudent(login) : identify(login);
+    !login ? null : login.startsWith(DEVICE) ? store.deviceStudent(login) : school(login);
+  const school = async (session: string) => {
+    const account = await identify(session);
+    return account && store.studentOf(account);
+  };
   const signedIn =
     (run: (student: string, c: RequestContext) => Reply) =>
     async (c: RequestContext): Promise<Reply> => {
@@ -164,13 +171,32 @@ export function studentsHandler({
       route(
         "POST",
         "/students/device",
-        signedIn((student, c) => {
-          // Only the school can vouch for a new device.
-          if (c.session!.startsWith(DEVICE)) return bad();
+        async (c) => {
+          const v = (parse(c.body) ?? {}) as {
+            google?: unknown;
+            before?: unknown;
+            others?: unknown;
+            join?: unknown;
+          };
+          // Only a school account can vouch for a new device.
+          if (c.session?.startsWith(DEVICE)) return bad();
+          const account = text(v.google, 4096)
+            ? ((await identifyGoogle?.(v.google)) ?? null)
+            : c.session
+              ? await identify(c.session)
+              : null;
+          if (!account) return { status: 401, body: { error: "Link your school first." } };
+          if (!mayAsk(account)) return { status: 429, body: { error: "Too many requests." } };
+          const before = text(v.before, 200) && v.before.startsWith(DEVICE) ? v.before : undefined;
           const token = DEVICE + randomBytes(32).toString("hex");
-          store.addDevice(student, token);
-          return { status: 200, body: { token } };
-        }),
+          const how = store.linkDevice(account, token, before, {
+            join: v.join === true,
+            ask: v.others === true && v.join === undefined,
+          });
+          if (how === "ask") return { status: 200, body: { ask: true } };
+          return { status: 200, body: { token: how === "same" ? before : token, how } };
+        },
+        8192,
       ),
       route("DELETE", "/students/device", async (c) => {
         if (c.session?.startsWith(DEVICE)) store.removeDevice(c.session);

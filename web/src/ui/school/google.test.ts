@@ -314,6 +314,17 @@ test("Google's answer has to grant everything Talon asked for", () => {
     token: "a.b-c",
     until: NOW + 3540_000,
   });
+  // Google's note about who linked is kept only if it was made for this sign-in.
+  const made = (nonce: string) =>
+    `x.${Buffer.from(JSON.stringify({ sub: "1", nonce })).toString("base64url")}.y`;
+  const noted = (id_token: string) =>
+    readAnswer(
+      new URLSearchParams({ access_token: "a", scope: SCOPES.join(" "), id_token }),
+      NOW,
+      "mine",
+    ).note;
+  expect(noted(made("mine"))).toBe(made("mine"));
+  for (const other of [made("other"), "", "x", "x.!.y"]) expect(noted(other)).toBeUndefined();
   // Google's other name for the coursework access counts, but nothing wider does.
   const renamed = (name: string) => SCOPES.join(" ").replace("coursework.me.readonly", name);
   expect(answer({ scope: renamed("student-submissions.me.readonly") }).token).toBe("a.b-c");

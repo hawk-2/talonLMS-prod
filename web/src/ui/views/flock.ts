@@ -2,6 +2,8 @@ import { html, nothing, svg, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import type { TalonApp } from "../main.ts";
 import type { Bird, Flock } from "../account.ts";
+import { ACCOUNT_NAMES } from "../live.ts";
+import { list } from "./shared.ts";
 import { LOOKS, picture, wide } from "../hawk/looks.ts";
 import { nightBackdrop } from "../scene/backdrop.ts";
 
@@ -94,7 +96,11 @@ const percent = (b: Bird) => `${Math.round(b.height * 100)}% of the plan done`;
 
 function join(app: TalonApp, flock: Flock): TemplateResult {
   if (!app.account.usable)
-    return html`<p class="join-note">Link Blackbaud in Settings to join.</p>`;
+    return html`<p class="join-note">
+      Link Blackbaud or Google
+      Classroom${app.linkedAccounts.some((a) => a.id === "google") ? " again" : ""} in Settings to
+      join.
+    </p>`;
   return html`<form
     class="join"
     @submit=${async (e: SubmitEvent) => {
@@ -314,5 +320,27 @@ export function otherPlanView(app: TalonApp): TemplateResult | typeof nothing {
       Keep this device's plan
     </button>
     <button @click=${() => app.account.settle("other")}>Use the other device's plan</button>
+  </dialog>`;
+}
+
+/** Shown when a newly linked account isn't known to belong to whoever used this device before. */
+export function whoseView(app: TalonApp): TemplateResult | typeof nothing {
+  const { whose } = app;
+  if (!whose) return nothing;
+  const others = list(whose.others.map((id) => ACCOUNT_NAMES[id]));
+  return html`<dialog
+    class="install other-plan"
+    aria-labelledby="whose-title"
+    @cancel=${(e: Event) => e.preventDefault()}
+  >
+    <h2 id="whose-title">Are these accounts both yours?</h2>
+    <p class="install-note">
+      You linked ${ACCOUNT_NAMES[whose.by]}. This device already uses ${others}. If they're both
+      yours, Talon keeps one plan for them on every device.
+    </p>
+    <button class="primary" @click=${() => app.account.answerWhose(whose, true)}>
+      Yes, keep one plan
+    </button>
+    <button @click=${() => app.account.answerWhose(whose, false)}>No, sign out of ${others}</button>
   </dialog>`;
 }

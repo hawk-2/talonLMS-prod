@@ -32,6 +32,7 @@ beforeEach(async () => {
       store,
       alertKey: "public-key",
       identify: async (s) => (s.startsWith("student-") ? s : null),
+      identifyGoogle: async (note) => (note.startsWith("google-") ? note : null),
       origins: [],
       now: () => now,
     }),
@@ -110,6 +111,130 @@ describe("device logins", () => {
     }
     now += 61 * 86_400_000;
     expect((await using(token, "GET", "plan")).status).toBe(401);
+  });
+});
+
+describe("Google Classroom without Blackbaud", () => {
+  const ask = async (method: string, path: string, login = "", body?: unknown) => {
+    const reply = await fetch(`${url}/students/${path}`, {
+      method,
+      headers: login ? { "x-talon-blackbaud-session": login } : {},
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: reply.status, body: (await reply.json()) as any };
+  };
+  const google = (who: string, more: object = {}) =>
+    ask("POST", "device", "", { google: `google-${who}`, ...more });
+  const blackbaud = (who: string, more: object = {}) =>
+    ask("POST", "device", `student-${who}`, more);
+  const plan = async (login: string) => (await ask("GET", "plan", login)).body;
+  const save = (login: string, owner: string, data: object) =>
+    ask("PUT", "plan", login, { base: 0, data, owner });
+
+  test("saves a plan, sets alerts and joins the Flock on two devices", async () => {
+    const phone = (await google("g")).body.token;
+    const laptop = (await google("g")).body.token;
+    await save(phone, "google-g", { from: "phone" });
+    expect(await plan(laptop)).toMatchObject({ owner: "google-g", data: { from: "phone" } });
+    expect((await ask("PUT", "flock", laptop, flying)).body.you.name).toBe("Quiet Heron");
+    const address = {
+      endpoint: "https://fcm.googleapis.com/fcm/send/g",
+      keys: { p256dh: "p".repeat(87), auth: "a".repeat(22) },
+    };
+    expect((await ask("PUT", "alerts", phone, address)).status).toBe(200);
+    expect((await google("h")).body.token).toMatch(/^talon_/);
+    expect(await plan((await google("h")).body.token)).toMatchObject({ data: null });
+  });
+  test("a note Google didn't sign gets nothing, even beside a good session", async () => {
+    expect((await ask("POST", "device", "", { google: "made up" })).status).toBe(401);
+    expect((await ask("POST", "device", "student-a", { google: "made up" })).status).toBe(401);
+    expect((await ask("GET", "plan", "google-g")).status).toBe(401);
+  });
+  test("adding Google keeps a Blackbaud student's plan, bird and log, on a new phone too", async () => {
+    const before = (await blackbaud("a")).body.token;
+    await save(before, "student-a", { from: "blackbaud" });
+    await call("a", "PUT", "flock", flying);
+    await call("a", "POST", "log", { device: "x", rows: [row(0)] });
+    expect((await google("g", { before, others: true })).body).toEqual({ ask: true });
+    // Asking changes nothing.
+    expect(db.query("SELECT * FROM joined").all()).toEqual([]);
+    const { token, how } = (await google("g", { before, others: true, join: true })).body;
+    expect(how).toBe("joined");
+    expect(await plan(token)).toMatchObject({ owner: "student-a", data: { from: "blackbaud" } });
+    expect((await ask("GET", "plan", before)).status).toBe(401);
+    const phone = (await google("g")).body.token;
+    expect(await plan(phone)).toMatchObject({ owner: "student-a", data: { from: "blackbaud" } });
+    expect(store.readFlock("student-a").you?.name).toBe("Quiet Heron");
+    // Google's login ends every hour, and linking it again doesn't make another device.
+    expect((await google("g", { before: phone, others: true })).body).toEqual({
+      token: phone,
+      how: "same",
+    });
+  });
+  test("adding Blackbaud keeps a Google student's plan, bird and log", async () => {
+    const before = (await google("g")).body.token;
+    await save(before, "google-g", { from: "google" });
+    await ask("PUT", "flock", before, flying);
+    await ask("POST", "log", before, { device: "x", rows: [row(0)] });
+    const { token } = (await blackbaud("a", { before, others: true, join: true })).body;
+    expect(await plan(token)).toMatchObject({ owner: "google-g", data: { from: "google" } });
+    // The school session opens it as well.
+    expect((await call("a", "GET", "plan")).body).toMatchObject({ owner: "google-g" });
+    expect((await call("a", "GET", "flock")).body.you.name).toBe("Quiet Heron");
+  });
+  test("when both have a plan, the linked account's is used and the other row isn't erased", async () => {
+    const before = (await blackbaud("a")).body.token;
+    await save(before, "student-a", { from: "blackbaud" });
+    await call("a", "PUT", "flock", flying);
+    await call("a", "POST", "log", { device: "x", rows: [row(0)] });
+    const other = (await google("g")).body.token;
+    await save(other, "google-g", { from: "google" });
+    await ask("PUT", "flock", other, { ...flying, name: "Night Owl" });
+    const { token } = (await google("g", { before, others: true, join: true })).body;
+    expect(await plan(token)).toMatchObject({ owner: "google-g", data: { from: "google" } });
+    expect((await call("a", "GET", "plan")).body.owner).toBe("google-g");
+    expect(db.query("SELECT student FROM plan ORDER BY student").all()).toEqual([
+      { student: "google-g" },
+      { student: "student-a" },
+    ]);
+    // One student is one bird, and the log follows them.
+    expect(db.query("SELECT name FROM flock").all()).toEqual([{ name: "Night Owl" }]);
+    expect(db.query("SELECT student FROM log").all()).toEqual([{ student: "google-g" }]);
+  });
+  test("a third account joins the same student", async () => {
+    const first = (await google("g")).body.token;
+    await save(first, "google-g", { from: "google" });
+    const second = (await blackbaud("a", { before: first, others: true, join: true })).body.token;
+    const third = (await google("h", { before: second, others: true, join: true })).body.token;
+    expect((await plan(third)).owner).toBe("google-g");
+    // Joining into someone with a plan of their own moves every account.
+    const own = (await google("z")).body.token;
+    await save(own, "google-z", { from: "z" });
+    await google("z", { before: third, others: true, join: true });
+    for (const login of [
+      (await google("g")).body.token,
+      (await google("h")).body.token,
+      (await blackbaud("a")).body.token,
+    ])
+      expect((await plan(login)).owner).toBe("google-z");
+  });
+  test("someone else on a shared computer gets their own plan and ends the last login", async () => {
+    const before = (await google("g")).body.token;
+    await save(before, "google-g", { from: "google" });
+    for (const reply of [
+      await google("h", { before, others: false }),
+      await blackbaud("b", { before, others: true, join: false }),
+    ])
+      expect(await plan(reply.body.token)).toMatchObject({ data: null });
+    expect((await ask("GET", "plan", before)).status).toBe(401);
+    expect(await plan((await google("g")).body.token)).toMatchObject({ data: { from: "google" } });
+  });
+  test("nobody can join a student without that student's login", async () => {
+    await save((await blackbaud("a")).body.token, "student-a", { from: "blackbaud" });
+    for (const before of ["student-a", `talon_${"0".repeat(64)}`]) {
+      const { token } = (await google("g", { before, others: true, join: true })).body;
+      expect((await plan(token)).owner).toBe("google-g");
+    }
   });
 });
 
