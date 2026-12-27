@@ -19,6 +19,9 @@ const ACCOUNTS: Record<string, { id: AccountId; name: string }> = {
   merlin: { id: "google", name: "Google Classroom" },
   canvas: { id: "canvas", name: "Canvas" },
 };
+export const ACCOUNT_NAMES = Object.fromEntries(
+  Object.values(ACCOUNTS).map((a) => [a.id, a.name]),
+) as Record<AccountId, string>;
 /** The account some homework came from. Every id starts with its source. */
 export const accountOf = (id: string) => ACCOUNTS[id.split(":")[0]!];
 export interface AccountStatus {
@@ -27,6 +30,8 @@ export interface AccountStatus {
   /** False when this copy of Talon hasn't been set up for it. */
   ready: boolean;
   linked: boolean;
+  /** It can tell Talon's server who the student is, so their plan can be saved there. */
+  vouches?: boolean;
   /** The school username that last worked in this browser. */
   username?: string;
   /** The school's own address, for an account that needs one. */
