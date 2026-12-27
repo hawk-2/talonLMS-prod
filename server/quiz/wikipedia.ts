@@ -21,8 +21,8 @@ export function openingText(extract: string): string {
   return text;
 }
 
-/** Wikipedia asks a busy address to wait, usually under 30 seconds. Nobody is watching this load. */
-const MAX_WAIT_SECONDS = 35;
+/** Wikipedia asks a busy address to wait, up to a minute. Nobody is watching this load. */
+const MAX_WAIT_SECONDS = 60;
 
 /** The caller chooses the matching article title; never send student information in it. */
 export async function wikipediaSource(
