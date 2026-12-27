@@ -10,10 +10,11 @@ import { topicsView } from "./views/topics.ts";
 import { workDetailsStyles } from "./views/work-details.styles.ts";
 import type { Source } from "../core/records/index.ts";
 import { quizOfferView } from "./views/quiz-offer.ts";
-import { flockView, otherPlanView } from "./views/flock.ts";
+import { flockView, otherPlanView, whoseView } from "./views/flock.ts";
 import { WrittenReports } from "./written-report.ts";
 import { PlanChecks } from "./plan-check.ts";
 import { isSavedReason, sampleRater } from "../sample/written.ts";
+import type { Claim } from "./device.ts";
 import { StudentAccount, type Flock, type OtherPlan } from "./account.ts";
 import { dayStyles } from "./views/day.styles.ts";
 import { homeworkStyles } from "./views/homework.styles.ts";
@@ -271,6 +272,7 @@ export class TalonApp extends LitElement {
     look: { state: true },
     unveiling: { state: true },
     otherPlan: { state: true },
+    whose: { state: true },
     openedClass: { state: true },
     practice: { state: true },
     readingPage: { state: true },
@@ -291,6 +293,7 @@ export class TalonApp extends LitElement {
   declare unveiling: boolean;
   /** Set while the student picks between this device's plan and another's. */
   declare otherPlan: OtherPlan | null;
+  declare whose: Claim | null;
   /** The class open in Topics. */
   declare openedClass: string;
   /** Questions being practiced in Topics. `answer` is null until the current one is answered. */
@@ -414,6 +417,7 @@ export class TalonApp extends LitElement {
     this.flockError = "";
     this.flockProblem = "";
     this.otherPlan = null;
+    this.whose = null;
     this.openedClass = "";
     this.practice = null;
     this.readingPage = "";
@@ -2526,7 +2530,7 @@ export class TalonApp extends LitElement {
       </main>
       ${bottomNav(this)} ${this.installing ? installView(this) : nothing}
       ${this.gettingExtension ? getExtensionView(this) : nothing} ${askToRecord(this)}
-      ${this.offeringAlerts ? alertsView(this) : nothing} ${otherPlanView(this)}
+      ${this.offeringAlerts ? alertsView(this) : nothing} ${otherPlanView(this)} ${whoseView(this)}
       ${quizOfferView(this)}
     </div>`;
   }
