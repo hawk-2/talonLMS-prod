@@ -19,10 +19,12 @@ const ease = (a: number, b: number, x: number) => {
 
 /**
  * In the air a foot has the logo's plain shape. On a perch its toes are thinner and rounder and end in
- * talons. This gives how far each point moves for that, and which points are talon.
+ * talons. This gives how far each point moves for that, and which points are talon. `triangles` joins the points.
  */
-export function gripOf(at: Float32Array, leg: Uint8Array) {
+export function gripOf(at: Float32Array, leg: Uint8Array, triangles: Uint16Array) {
   const shift = new Float32Array(at.length);
+  /** How much of a toe each point is: 0 at the ankle, and 1 from a third of the way along. */
+  const toe = new Float32Array(leg.length);
   const talon = new Uint8Array(leg.length * 2);
   for (const n of [0, 1]) {
     const side = n ? -1 : 1;
@@ -49,6 +51,7 @@ export function gripOf(at: Float32Array, leg: Uint8Array) {
       for (const { i, t, across, z } of points) {
         const share = ease(0.1, 0.36, t);
         if (!share) continue;
+        toe[i] = share;
         // Which way out from the middle of the old toe this point is. It stays that way on the new one.
         const near = points.filter((p) => Math.abs(p.t - t) < 0.09);
         const span = (of: (p: (typeof near)[0]) => number) => {
@@ -78,5 +81,32 @@ export function gripOf(at: Float32Array, leg: Uint8Array) {
       }
     });
   }
+  untangle(at, shift, toe, triangles);
   return { shift, talon };
+}
+
+/** Thin toes squeeze their points together until some cross. Each one moves toward its neighbors, which sorts them out. */
+function untangle(
+  at: Float32Array,
+  shift: Float32Array,
+  toe: Float32Array,
+  triangles: Uint16Array,
+) {
+  const near = Array.from(toe, () => new Set<number>());
+  triangles.forEach((i, k) => {
+    const first = k - (k % 3);
+    for (let j = first; j < first + 3; j++) if (j !== k) near[i]!.add(triangles[j]!);
+  });
+  for (let round = 0; round < 4; round++) {
+    const from = shift.slice();
+    toe.forEach((share, i) => {
+      if (!share) return;
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (const j of near[i]!) sum += at[j * 3 + c]! + from[j * 3 + c]!;
+        const here = at[i * 3 + c]! + from[i * 3 + c]!;
+        shift[i * 3 + c]! += (sum / near[i]!.size - here) * 0.6 * share;
+      }
+    });
+  }
 }
