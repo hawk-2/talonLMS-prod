@@ -13,7 +13,7 @@ import { quizOfferView } from "./views/quiz-offer.ts";
 import { flockView, otherPlanView, whoseView } from "./views/flock.ts";
 import { WrittenReports } from "./written-report.ts";
 import { PlanChecks } from "./plan-check.ts";
-import { sampleRater } from "../sample/written.ts";
+import { isSavedReason, sampleRater } from "../sample/written.ts";
 import type { Claim } from "./device.ts";
 import { StudentAccount, type Flock, type OtherPlan } from "./account.ts";
 import { dayStyles } from "./views/day.styles.ts";
@@ -117,6 +117,7 @@ import {
   helperStatus,
   keepLiveAi,
   liveAiChosen,
+  modelFetch,
   openMode,
   readHomework,
   readPage,
@@ -305,7 +306,7 @@ export class TalonApp extends LitElement {
     answer: number | null;
     right: number;
   } | null;
-  /** Mock data only: Talon AI answers live, and the saved replies are kept for when it can't. */
+  /** Mock data only: Talon AI answers live unless it's turned off. Saved replies stand in for it. */
   declare liveAi: boolean;
   /** The assignment whose page is being read for its details. */
   declare readingPage: string;
@@ -497,6 +498,8 @@ export class TalonApp extends LitElement {
             this.clock.set(saved.clock);
             this.clockText = localValue(this.clock.now());
             if (this.screen === "next-day") void this.loadReport();
+            // Closed while Talon AI was still working some out.
+            void this.rateWork();
           }
         }
       } catch {
@@ -520,28 +523,27 @@ export class TalonApp extends LitElement {
     // The model service sleeps when nobody's using it, so this wakes it early.
     if (on) void this.planCheck.lookForAi();
     if (this.screen === "goal" || this.screen === "estimate") {
-      // Numbers the student hasn't changed are worked out again, along with their blocks.
-      const { state } = this;
-      const again = new Set(
-        state.estimates.flatMap(({ assignmentId: id }) => {
-          const { talon, finalMinutes } = estimateView(state, id);
-          return finalMinutes === undefined || finalMinutes === talon?.shownMinutes ? [id] : [];
-        }),
-      );
-      const kept = (id?: string) => !id || !again.has(id);
-      this.state = {
-        ...state,
-        estimates: state.estimates.filter((e) => kept(e.assignmentId)),
-      };
-      this.unplaced = this.unplaced.filter((u) => kept(u.block.assignmentId));
-      this.draft = {
-        ...this.draft,
-        blocks: this.draft.blocks.filter((b) => kept(b.assignmentId)),
-      };
+      this.forgetEstimates();
       this.rating.clear();
       void this.rateWork();
     } else if (this.screen === "next-day") void this.loadReport(on);
     this.save();
+  }
+  /** Clears numbers the student hasn't changed, along with their blocks, so they're worked out again. */
+  private forgetEstimates(which = (_reason: string) => true) {
+    const { state } = this;
+    const again = new Set(
+      state.estimates.flatMap(({ assignmentId: id }) => {
+        const { talon, finalMinutes } = estimateView(state, id);
+        const changed = finalMinutes !== undefined && finalMinutes !== talon?.shownMinutes;
+        return !changed && which(talon?.reason ?? "") ? [id] : [];
+      }),
+    );
+    if (!again.size) return;
+    const kept = (id?: string) => !id || !again.has(id);
+    this.state = { ...state, estimates: state.estimates.filter((e) => kept(e.assignmentId)) };
+    this.unplaced = this.unplaced.filter((u) => kept(u.block.assignmentId));
+    this.draft = { ...this.draft, blocks: this.draft.blocks.filter((b) => kept(b.assignmentId)) };
   }
   /** The work this plan covers: all of it in the demo, tonight's picks in live mode. */
   get work(): Assignment[] {
@@ -1727,6 +1729,7 @@ export class TalonApp extends LitElement {
     this.screen = "estimate";
     this.save();
     scrollTo(0, 0);
+    if (this.liveAi) this.forgetEstimates((reason) => isSavedReason(reason));
     void this.rateWork();
   }
   /** Live only, from Settings: a class the student finds difficult. */
@@ -1830,7 +1833,7 @@ export class TalonApp extends LitElement {
     if (this.live) await this.model;
     if (this.screen !== (this.live ? "planning" : "estimate")) return;
     const liveAi = this.liveAi;
-    const ask = this.asksAi ? httpRater(fetch.bind(globalThis), "/estimate") : undefined;
+    const ask = this.asksAi ? httpRater(modelFetch(!this.live), "/estimate") : undefined;
     const rater = this.live ? ask : ask ? this.ratedOrSaved(ask) : sampleRater;
     const waiting = this.work.filter(
       (a) =>
@@ -2147,7 +2150,7 @@ export class TalonApp extends LitElement {
     const flight = this.runner.flight.roundId;
     const now = localValue(this.clock.now()).slice(11);
     const ask = await httpAsker(
-      fetch.bind(globalThis),
+      modelFetch(!this.live),
       "/ask",
     )({
       text,
@@ -2354,12 +2357,11 @@ export class TalonApp extends LitElement {
   private keepRating({ confirmedAt }: Flight, report: Report) {
     const rating = report.rating?.value;
     const kept = this.state.flights.find((f) => f.confirmedAt === confirmedAt);
-    const { ranked, streak } = report;
-    if (!kept || (kept.rating === rating && kept.ranked === ranked && kept.streak === streak))
-      return;
+    const { streak } = report;
+    if (!kept || (kept.rating === rating && kept.streak === streak)) return;
     this.state = {
       ...this.state,
-      flights: this.state.flights.map((f) => (f === kept ? { ...f, rating, ranked, streak } : f)),
+      flights: this.state.flights.map((f) => (f === kept ? { ...f, rating, streak } : f)),
     };
     this.save();
   }

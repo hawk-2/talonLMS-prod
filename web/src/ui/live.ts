@@ -95,18 +95,18 @@ export function rememberMode(mode: Mode | "connect"): boolean {
   }
 }
 const LIVE_AI_KEY = "talon-live-ai";
-/** Whether mock data asks Talon AI live. It lasts as long as mock data does: for that tab. */
+/** Mock data asks Talon AI live, unless that was turned off in this tab. */
 export function liveAiChosen(): boolean {
   try {
-    return sessionStorage.getItem(LIVE_AI_KEY) === "1";
+    return sessionStorage.getItem(LIVE_AI_KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 export function keepLiveAi(on: boolean) {
   try {
-    if (on) sessionStorage.setItem(LIVE_AI_KEY, "1");
-    else sessionStorage.removeItem(LIVE_AI_KEY);
+    if (on) sessionStorage.removeItem(LIVE_AI_KEY);
+    else sessionStorage.setItem(LIVE_AI_KEY, "0");
   } catch {
     /* It still works until the page is reloaded. */
   }
@@ -120,10 +120,19 @@ export function rememberLinked(linked: boolean) {
   }
 }
 
-const post = (path: string, body: object, ms: number) =>
+/** Marks what mock data asks, so the model service keeps most of its daily limit for students. */
+const SAMPLE = { "x-talon-sample": "1" };
+export const modelFetch = (sample: boolean) =>
+  ((url, init) =>
+    fetch(
+      url,
+      sample ? { ...init, headers: { ...init?.headers, ...SAMPLE } } : init,
+    )) as typeof fetch;
+
+const post = (path: string, body: object, ms: number, headers = {}) =>
   fetch(path, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(ms),
   });
@@ -268,19 +277,21 @@ export async function readPage(
   }
 }
 
-export const askQuestions: GenerateQuestions = async (input) => {
-  const { questions } = (await (await post("/quiz", input, 60_000)).json()) as {
-    questions?: unknown;
-  };
+const quizFrom = async (reply: Promise<Response>): Promise<unknown[]> => {
+  const { questions } = (await (await reply).json()) as { questions?: unknown };
   return Array.isArray(questions) ? questions : [];
 };
+export const askQuestions: GenerateQuestions = (input) => quizFrom(post("/quiz", input, 60_000));
 
-/** For mock data, which has saved questions: one empty or failed reply ends the asking. */
+const SAMPLE_QUIZ_MS = 30_000;
+/** For mock data, which has saved questions: an empty or failed reply, or half a minute, ends the asking. */
 export function askOrStop(): GenerateQuestions {
   let down = false;
+  const end = Date.now() + SAMPLE_QUIZ_MS;
   return async (input) => {
-    if (down) return [];
-    const questions = await askQuestions(input).catch(() => []);
+    const left = end - Date.now();
+    if (down || left <= 0) return [];
+    const questions = await quizFrom(post("/quiz", input, left, SAMPLE)).catch(() => []);
     down = !questions.length;
     return questions;
   };

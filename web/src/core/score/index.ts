@@ -29,9 +29,6 @@ export const BREAK_CHARGE = 2;
 /** What keeps a streak going: this share of the quiz right, or this much of the predicted time. */
 export const STREAK_QUIZ = 0.6;
 export const STREAK_PACE = 1.25;
-/** A rating is compared with others' after this many finished assignments of at least this long. */
-export const RANKED_AFTER = 3;
-export const RANKED_MINUTES = 10;
 /** Shortest quiz that counts, since one lucky guess moves a shorter one too far. */
 export const MIN_QUIZ_QUESTIONS = 3;
 /** A quiz is extra credit only, so a weak one counts the same as skipping it. */
@@ -172,7 +169,7 @@ export interface ScoreContext {
 }
 export interface AssignmentScore {
   assignmentId: string;
-  /** T_default, the starter minutes every student is ranked against. */
+  /** T_default, the starter minutes every student is rated against. */
   baselineMinutes: number;
   /** T̂. */
   expectedMinutes: number;

@@ -82,8 +82,6 @@ export interface Flight {
   confirmedPlan?: ConfirmedPlan;
   /** From the report. Kept so Flock still has it once the report is put away. */
   rating?: number;
-  /** Whether the rating may be compared with other students'. */
-  ranked?: boolean;
   /** The streak after this Flight, which the next one starts from. */
   streak?: number;
   /** What Talon AI wrote about it, kept so it's only asked once. */
@@ -310,7 +308,6 @@ const checks: Record<Exclude<keyof State, "goal">, Check> = {
     confirmedAt: optional(date),
     confirmedPlan: optional(object({ blocks: array(block), breaks: array(breakCheck) })),
     rating: optional((v) => typeof v === "number" && Number.isFinite(v)),
-    ranked: optional(bool),
     streak: optional((v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 5),
     written: optional(written),
   }),
