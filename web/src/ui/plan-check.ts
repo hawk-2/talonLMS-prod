@@ -11,7 +11,7 @@ import {
   type PlanFacts,
 } from "../core/plan-check/index.ts";
 import { difficulty } from "../core/score/index.ts";
-import { helperStatus } from "./live.ts";
+import { helperStatus, modelFetch } from "./live.ts";
 import type { TalonApp } from "./main.ts";
 import { localValue, parts } from "./time.ts";
 import { title } from "./views/shared.ts";
@@ -114,7 +114,7 @@ export class PlanChecks {
     if (this.answer?.plan !== plan || !this.answer.check) {
       this.asking = plan;
       this.app.requestUpdate();
-      const check = await httpPlanChecker(fetch.bind(globalThis), "/plan-check")(facts);
+      const check = await httpPlanChecker(modelFetch(!this.app.live), "/plan-check")(facts);
       this.asking = "";
       this.answer = { plan, check };
       this.app.requestUpdate();

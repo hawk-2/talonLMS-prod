@@ -1,5 +1,5 @@
 // What Talon AI answered for the made-up homework on December 25, 2026, saved word for word. Mock
-// data shows these replies until Talon AI is turned on there, and whenever the model is down.
+// data shows these replies when Talon AI is turned off there, and whenever the model doesn't answer.
 import type { Rater, Rating } from "../core/estimates/index.ts";
 import type { WrittenReport } from "../core/records/index.ts";
 import { sampleState } from "./index.ts";
@@ -44,6 +44,10 @@ export const sampleRater: Rater = async ({ title, instructions }) => {
   );
   return (work && RATINGS[work.id]) ?? null;
 };
+
+/** Whether a rating's reason is one of the saved ones. */
+export const isSavedReason = (reason: string) =>
+  Object.values(RATINGS).some((rating) => rating.reason === reason);
 
 /** The report on the sample evening. `facts` names that evening, so it never shows on another one. */
 export const SAMPLE_REPORT: WrittenReport = {

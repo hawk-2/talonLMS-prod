@@ -145,7 +145,7 @@ test("the route has its own limit, shares the daily one, and a failure is an emp
   expect(await send(JSON.stringify(facts))).toEqual({ status: 200, body: { report: null } });
   expect(await send("{}")).toEqual({ status: 400, body: { report: null } });
   expect(route.bodyLimit).toBe(32_000);
-  const allow = () => route.limiter!({} as never);
+  const allow = () => route.limiter!({ headers: {} });
   expect([allow(), allow(), allow()]).toEqual([true, true, false]);
 
   const none = async () => null;
@@ -162,6 +162,6 @@ test("the route has its own limit, shares the daily one, and a failure is an emp
     },
     2,
   );
-  const at = (path: string) => routes.find((r) => r.path === path)!.limiter!({} as never);
+  const at = (path: string) => routes.find((r) => r.path === path)!.limiter!({ headers: {} });
   expect([at("/ask"), at("/report"), at("/report")]).toEqual([true, true, false]);
 });

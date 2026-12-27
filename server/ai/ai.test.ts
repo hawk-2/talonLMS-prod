@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createGatewayServer } from "@hawk2/rook";
 import type { AddressInfo } from "node:net";
 import { remoteAi } from "../live/remote.ts";
-import { aiHandler, type AiServices } from "./service.ts";
+import { aiHandler, aiRoutes, type AiServices } from "./service.ts";
 
 const rating = { complexity: 5, volume: 4, reason: "Six questions at the end of the chapter." };
 const assignment = {
@@ -46,6 +46,19 @@ describe("model service", () => {
     } finally {
       await s.close();
     }
+  });
+
+  test("mock data can't use up what students need", () => {
+    const sample = { "x-talon-sample": "1" };
+    const allowed = (perDay: number, headers = {}) => {
+      const estimate = aiRoutes(fake([]), perDay).find((r) => r.path === "/estimate")!;
+      const ask = (sent: object) => estimate.limiter!({ headers: { ...sent } });
+      const count = (sent: object) => Array.from({ length: 40 }, () => ask(sent)).filter(Boolean);
+      return [count(headers).length, count({}).length];
+    };
+    // 30 in a minute, then 40% of the day. Refused ones leave the rest to students.
+    expect(allowed(1500, sample)[0]).toBe(30);
+    expect(allowed(50, sample)).toEqual([20, 30]);
   });
 
   test("a local copy with no key reaches it through remoteAi", async () => {

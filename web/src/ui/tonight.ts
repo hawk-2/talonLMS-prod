@@ -44,8 +44,7 @@ export function tonightEntry(
     state: landed ? "landed" : "flying",
     done: Math.min(100, done),
     planned: Math.min(100, blocks.length),
-    // Flights from before `ranked` was kept still show theirs.
-    ...(landed && flight.rating !== undefined && flight.ranked !== false
+    ...(landed && flight.rating !== undefined
       ? { rating: Math.max(0, Math.round(flight.rating)) }
       : {}),
   };

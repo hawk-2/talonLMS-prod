@@ -145,13 +145,12 @@ export function nextDayView(app: TalonApp): TemplateResult {
   const report = app.report;
   const rating = report?.rating ? report.rating.value : null;
   // The other names are made up, so they stay out of a real report.
-  const place =
-    rating !== null && report?.ranked && !app.live ? standing(rating, SAMPLE_GROUP.members) : null;
+  const place = rating !== null && !app.live ? standing(rating, SAMPLE_GROUP.members) : null;
   const group = app.live
     ? []
     : [
         ...SAMPLE_GROUP.members.map((m) => ({ ...m, you: false })),
-        ...(rating !== null && report?.ranked ? [{ name: "You", rating, you: true }] : []),
+        ...(rating !== null ? [{ name: "You", rating, you: true }] : []),
       ].sort((a, b) => b.rating - a.rating);
   const asked = app.state.topics.filter((t) => t.history.length);
   const weak = weakTopics(asked, app.state.goal?.courses);

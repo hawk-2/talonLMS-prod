@@ -29,9 +29,17 @@ export interface AiServices {
   report: ReportAsker;
 }
 
+/** Mock data's part of the daily budget, and what it may ask in a minute. Students keep the rest. */
+const SAMPLE_SHARE = 0.4;
+const SAMPLE_PER_MINUTE = 30;
+
 /** Every route is open to anyone who can reach it, so all of them share one daily budget. */
 export function aiRoutes(ai: AiServices, perDay = 1500, now = Date.now): Route[] {
   const today = limiter({ max: perDay, windowMs: 86_400_000, now });
+  const sampleToday = limiter({ max: perDay * SAMPLE_SHARE, windowMs: 86_400_000, now });
+  const sampleMinute = limiter({ max: SAMPLE_PER_MINUTE, windowMs: 60_000, now });
+  // Checked first, so a refused look around uses up nothing a student needs.
+  const sampleFits = () => sampleMinute() && sampleToday();
   return [
     planCheckRoute(ai.planCheck),
     estimateRoute(ai.rater),
@@ -44,7 +52,10 @@ export function aiRoutes(ai: AiServices, perDay = 1500, now = Date.now): Route[]
   ].map((route) => ({
     ...route,
     public: true,
-    limiter: (context) => (route.limiter ? route.limiter(context) : true) && today(),
+    limiter: (context) =>
+      (context.headers["x-talon-sample"] === undefined || sampleFits()) &&
+      (route.limiter ? route.limiter(context) : true) &&
+      today(),
   }));
 }
 
