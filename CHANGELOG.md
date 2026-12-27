@@ -11,6 +11,7 @@ What changed in each published version of [Talon](https://talon-lms.vercel.app).
 - Tap an event from a linked Apple or Google calendar on the plan page to free its time for homework, and tap it again to block it. Events removed in an earlier version show as switched off.
 - When a calendar event has a place, Talon asks once how many minutes it is from home and keeps the trip there and back free. It doesn't ask for an address, and places stay in the browser.
 - Quiz answers sit next to their letter again. On wide screens they had moved to the right edge.
+- When finished homework has nothing to make a quiz from, Talon AI picks a Wikipedia article on its topic, and the quiz links to it. The student's own material and notes still come first. Essays and projects are never looked up.
 
 ## 1.8.0 (December 27, 2026)
 

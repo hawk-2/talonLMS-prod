@@ -44,7 +44,7 @@ The model never makes the plan, and there's no chat to do homework in. It has se
 | Check plan | Names one strength and up to two risks | Drops replies that say where to move a block or use a number that isn't in the plan | Warnings about overlaps and burnout still show |
 | Typed changes | Picks more time, a break or a new start time | Checks it against tonight's plan, makes the change, then rearranges the work that's left with breaks and due times in mind | The buttons make the same changes, but only move work out of the way |
 | Homework check | Says if a visit to a listed site could have been for homework | Accepts only yes, not sure, or no with a reason | The student's word counts |
-| Quiz | Writes questions from the student's own material | Checks each question against its source and skips directions | No quiz, and no lost points |
+| Quiz | Writes questions from the student's own material, or names a Wikipedia article on the topic when there isn't any | Gets the article, checks each question against its source and skips directions | No quiz, and no lost points |
 | Report | Writes a summary and next steps | Drops text with a number that isn't in the student's data | The page's own sentences |
 | Test dates | Finds tests in what teachers post | Checks that the date is in the sentence it came from | No dates are suggested |
 
@@ -184,7 +184,7 @@ The browser extension has its own number in `extension/manifest.json`, because s
 
 ## Hosted model service
 
-The web app checks `/ai/healthz` before enabling model features. Vercel forwards that check to `/healthz` on the Fly service and forwards `/estimate`, `/quiz`, `/test-dates`, `/ask`, `/report` and `/plan-check` unchanged. These endpoints share a daily request limit. A rough estimate can be retried when the service becomes available. A student's own adjustment takes precedence.
+The web app checks `/ai/healthz` before enabling model features. Vercel forwards that check to `/healthz` on the Fly service and forwards `/estimate`, `/quiz`, `/quiz/article`, `/test-dates`, `/ask`, `/report` and `/plan-check` unchanged. These endpoints share a daily request limit. A rough estimate can be retried when the service becomes available. A student's own adjustment takes precedence.
 
 Keep `MODEL_KEY` in the service secrets and list trusted web origins in `AI_ORIGINS`. Build from the repository root with `bun build server/ai/main.ts --target=bun --outfile server/ai/dist/main.js`. The Docker build context is `server/ai/`.
 

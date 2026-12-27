@@ -2,7 +2,7 @@ import type { AssignmentContent } from "@hawk2/osprey";
 import { shareSpace } from "../core/files/index.ts";
 import type { AttachedFile } from "../core/records/index.ts";
 import type { SchoolHomework } from "../core/live/index.ts";
-import type { GenerateQuestions } from "../core/learning/index.ts";
+import { httpArticle, type GenerateQuestions } from "../core/learning/index.ts";
 import type { Candidate, Proposer } from "../core/test-dates/index.ts";
 
 /** Canvas is only offered on the website. */
@@ -259,6 +259,8 @@ const quizFrom = async (reply: Promise<Response>): Promise<unknown[]> => {
   return Array.isArray(questions) ? questions : [];
 };
 export const askQuestions: GenerateQuestions = (input) => quizFrom(post("/quiz", input, 60_000));
+
+export const askArticle = httpArticle(fetch.bind(globalThis), "/quiz/article");
 
 const SAMPLE_QUIZ_MS = 30_000;
 /** For mock data, which has saved questions: an empty or failed reply, or half a minute, ends the asking. */

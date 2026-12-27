@@ -756,3 +756,74 @@ test("work with nothing to study offers no quiz until notes are added", async ({
   await quiz.getByRole("button", { name: "Not now" }).click();
   await expect(page.getByRole("button", { name: /^Take the quiz/ })).toBeVisible();
 });
+
+for (const width of [390, 1280])
+  test(`work with nothing to study is quizzed from an article that's shown at ${width}`, async ({
+    page,
+  }) => {
+    const FACT = "A river is a natural stream of fresh water that flows on land.";
+    const LINK = "https://en.wikipedia.org/wiki/River";
+    let asked = 0;
+    await page.route("**/quiz/article", (r) => {
+      asked++;
+      const { id } = r.request().postDataJSON() as { id: string };
+      return r.fulfill({
+        json: {
+          source: {
+            id: `wikipedia:${id}:River`,
+            assignmentId: id,
+            kind: "wikipedia",
+            link: LINK,
+            credit: "River, Wikipedia contributors, CC BY-SA",
+            text: `${FACT} ${"Water in a river moves downhill from its source to its mouth. ".repeat(20)}`,
+          },
+        },
+      });
+    });
+    await page.route("**/quiz", (r) => {
+      const { source } = r.request().postDataJSON() as { source: { id: string } };
+      const question = {
+        id: "r1",
+        topic: "rivers",
+        sourceId: source.id,
+        sourceSentence: FACT,
+        question: "What kind of water does a river carry?",
+        choices: ["Fresh water", "Salt water", "Melted rock", "Steam"],
+        rightChoice: 0,
+        explanation: "Rivers are streams of fresh water.",
+      };
+      return r.fulfill({ json: { questions: [question] } });
+    });
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(() => localStorage.setItem("talon-alerts-asked", "1"));
+    await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
+    await page.goto(HOME);
+    await link(page, "Blackbaud");
+    await page.getByRole("checkbox", { name: /Goggles form/ }).uncheck();
+    await page.getByRole("checkbox", { name: /Map quiz practice/ }).check();
+    await page.getByRole("button", { name: "Plan 1 assignment", exact: true }).click();
+    await setTimes(page, ["Map quiz practice"], 20);
+    await place(page, "Map quiz practice", 2);
+    await page.getByRole("button", { name: "Confirm Flight" }).click();
+    await page.getByRole("button", { name: "Start now" }).click();
+    await page.clock.fastForward("05:00");
+    expect(asked).toBe(0);
+    await holdToFinish(page);
+    await expect.poll(() => asked).toBe(1);
+    if (await page.getByRole("button", { name: "End Flight" }).isHidden()) await openSchedule(page);
+    await page.getByRole("button", { name: "End Flight" }).click();
+    const quiz = page.getByRole("dialog", { name: "Want a quick quiz?" });
+    await expect(quiz.getByText("From Wikipedia: River")).toBeVisible();
+    await expect(quiz.getByRole("link", { name: "River" })).toHaveAttribute("href", LINK);
+    await page.screenshot({ path: test.info().outputPath("offer.png") });
+    await quiz.getByRole("button", { name: "Take the quiz" }).click();
+    await page.getByRole("button", { name: /Fresh water/ }).click();
+    await expect(page.getByRole("heading", { name: "Quiz review" })).toBeVisible();
+    await expect(page.getByText(`Source: ${FACT}`)).toBeVisible();
+    await expect(page.getByRole("link", { name: /River, Wikipedia/ })).toHaveAttribute(
+      "href",
+      LINK,
+    );
+    await page.screenshot({ path: test.info().outputPath("review.png") });
+    expect(asked).toBe(1);
+  });

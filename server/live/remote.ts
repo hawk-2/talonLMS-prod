@@ -5,6 +5,7 @@ import { httpRater } from "../../web/src/core/estimates/rater.ts";
 import { httpAsker } from "../../web/src/core/ask/index.ts";
 import { httpHomeworkChecker } from "../../web/src/core/homework-check/index.ts";
 import { httpReportAsker } from "../../web/src/core/written-report/index.ts";
+import { httpArticle } from "../../web/src/core/learning/index.ts";
 import type { Candidate } from "../../web/src/core/test-dates/index.ts";
 
 export function remoteAi(base: string, send: typeof fetch = fetch): AiServices {
@@ -29,6 +30,7 @@ export function remoteAi(base: string, send: typeof fetch = fetch): AiServices {
         { questions?: unknown } | undefined;
       return Array.isArray(reply?.questions) ? reply.questions : [];
     },
+    findArticle: httpArticle(send, `${root}/quiz/article`),
     propose: async (source, timeZone) => {
       const reply = (await post("/test-dates", { ...source, timeZone }, 30_000).catch(
         () => undefined,

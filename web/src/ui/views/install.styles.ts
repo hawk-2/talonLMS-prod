@@ -120,6 +120,9 @@ export const installStyles = css`
     font-size: 15px;
     color: var(--ink-muted);
   }
+  .quiz-offer li a {
+    color: inherit;
+  }
   .install-note {
     font-size: 14px;
     color: var(--ink-muted);

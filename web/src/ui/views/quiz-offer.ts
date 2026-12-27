@@ -2,11 +2,16 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import type { Source } from "../../core/records/index.ts";
 
+/** Opens in a new tab, so the quiz stays where it is. */
+export const articleLink = (source: Source, text: string) =>
+  html`<a href=${source.link!} target="_blank" rel="noopener noreferrer">${text}</a>`;
+
 const from = (source: Source) =>
   source.kind === "pasted"
     ? "From your notes"
     : source.kind === "wikipedia"
-      ? "From Wikipedia"
+      ? html`From Wikipedia:
+        ${articleLink(source, source.credit!.split(", Wikipedia contributors")[0]!)}`
       : source.id.startsWith("file:")
         ? "From the attached file"
         : "From the assignment page";

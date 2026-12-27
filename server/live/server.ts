@@ -18,7 +18,7 @@ import type { PlanChecker } from "../../web/src/core/plan-check/index.ts";
 import { planCheckRoute } from "../plan-check/server.ts";
 import { estimateRoute } from "../estimates/server.ts";
 import type { Rater } from "../estimates/rating.ts";
-import { quizRoute } from "../quiz/server.ts";
+import { articleRoute, quizRoute } from "../quiz/server.ts";
 import type { Asker } from "../../web/src/core/ask/index.ts";
 import type { HomeworkChecker } from "../../web/src/core/homework-check/index.ts";
 import type { ReportAsker } from "../../web/src/core/written-report/index.ts";
@@ -26,7 +26,7 @@ import { askRoute } from "../ask/server.ts";
 import { homeworkCheckRoute } from "../homework-check/server.ts";
 import { reportRoute } from "../report/server.ts";
 import { testDatesRoute } from "../test-dates/server.ts";
-import type { GenerateQuestions } from "../../web/src/core/learning/index.ts";
+import type { FindArticle, GenerateQuestions } from "../../web/src/core/learning/index.ts";
 import type { Proposer } from "../../web/src/core/test-dates/index.ts";
 import type { OpenSignIn } from "./chrome.ts";
 import { LoginExpired, type Classroom } from "./google.ts";
@@ -92,6 +92,7 @@ export interface LiveOptions {
     planCheck?: PlanChecker;
     rater: Rater;
     generate: GenerateQuestions;
+    findArticle?: FindArticle;
     propose: Proposer;
     ask?: Asker;
     checkHomework?: HomeworkChecker;
@@ -407,6 +408,7 @@ export function liveRoutes(options: LiveOptions): Route[] {
           planCheckRoute(options.ai.planCheck ?? (async () => null)),
           estimateRoute(options.ai.rater),
           quizRoute(options.ai.generate),
+          articleRoute(options.ai.findArticle ?? (async () => null)),
           testDatesRoute(options.ai.propose),
           askRoute(options.ai.ask ?? (async () => null)),
           homeworkCheckRoute(options.ai.checkHomework ?? (async () => null)),
