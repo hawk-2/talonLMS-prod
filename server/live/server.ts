@@ -253,8 +253,11 @@ export function liveRoutes(options: LiveOptions): Route[] {
     };
   }
 
-  const status = async () =>
-    ({
+  const status = async () => {
+    // Read before the logins, so a sign-in that ends meanwhile never shows as over but not linked.
+    const blackbaud = signIns.blackbaud.status;
+    const google = signIns.google.status;
+    return {
       helper: true,
       ai: Boolean(options.ai),
       accounts: [
@@ -263,17 +266,18 @@ export function liveRoutes(options: LiveOptions): Route[] {
           name: "Blackbaud",
           ready: Boolean(gateway),
           linked: Boolean(gateway && (await session.read())),
-          signIn: signIns.blackbaud.status,
+          signIn: blackbaud,
         },
         {
           id: "google",
           name: "Google Classroom",
           ready: Boolean(await classroom?.ready()),
           linked: Boolean(await classroom?.linked()),
-          signIn: signIns.google.status,
+          signIn: google,
         },
       ],
-    }) satisfies LiveStatus;
+    } satisfies LiveStatus;
+  };
   const starts = limiter({ max: 6, windowMs: 60_000 });
   const fields = (
     body: string | undefined,
