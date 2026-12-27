@@ -17,6 +17,8 @@ const handler = studentsHandler({
     const { sub } = JSON.parse(atob(note.split(".")[1]!)) as { sub: string };
     return `google-${sub}`;
   },
+  // A token like "1234~nina.phone" belongs to nina. canvas.test.ts covers asking Canvas.
+  identifyCanvas: async (_, token) => `canvas-${token.split("~")[1]!.split(".")[0]}`,
   origins: [],
 });
 createGatewayServer((request, response) => {

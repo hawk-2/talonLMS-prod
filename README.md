@@ -72,7 +72,7 @@ flowchart LR
 
 Estimates, planning, burnout warnings, scoring and reports are plain TypeScript in [`web/src/core`](web/src/core) and don't depend on any screen. The screens are in [`web/src/ui`](web/src/ui) and the services are in [`server`](server).
 
-**Privacy.** Blackbaud's sign-in and Canvas traffic are encrypted in the browser, so the relay passes them on without being able to read a password or token. The report and Check plan never get the student's name, notes or calendar event names. Other students in the Flock never see anyone's homework.
+**Privacy.** Blackbaud's sign-in and Canvas traffic are encrypted in the browser, so the relay passes them on without being able to read a password or token. Talon's student service uses a Canvas token to ask Canvas who linked, and doesn't save it. The report and Check plan never get the student's name, notes or calendar event names. Other students in the Flock never see anyone's homework.
 
 ## Run it
 
@@ -152,7 +152,9 @@ The student only needs their school account. The school login is kept in that br
 
 ### Canvas on a website
 
-Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both stay in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off. Saving the plan on the server, alerts on a locked phone and joining the Flock still need Blackbaud or Google Classroom.
+Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both are kept in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off.
+
+Canvas has no signed note like Google's. So when a device is linked, Talon's student service gets the token, asks that school's Canvas whose it is, and keeps only a scrambled form of the answer. It doesn't save or log the token. That's what lets a student with only Canvas save a plan, get alerts on a locked phone and join the Flock. A token linked before version 1.11.0 is never sent there, so those students link once more.
 
 ### Files, scans and photos
 
@@ -195,7 +197,7 @@ Keep `MODEL_KEY` in the service secrets and list trusted web origins in `AI_ORIG
 
 ## Student service
 
-`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A Blackbaud session or a note signed by Google proves who the student is once. The service checks the signature with Google's public keys, and saves only a scrambled form of the account's number. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session. A student who links both accounts is asked if both are theirs, and then either one opens the same plan. Each night it puts students in Flock into groups of up to 8 by the kinds of work in their Flight and how hard they are. The app sends only those shares and an average difficulty, and no student's are shown to another.
+`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A Blackbaud session, a note signed by Google or a Canvas token proves who the student is once. The service checks the signature with Google's public keys, and saves only a scrambled form of the account's number. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session. A student who links a second account is asked if both are theirs, and then either one opens the same plan. Each night it puts students in Flock into groups of up to 8 by the kinds of work in their Flight and how hard they are. The app sends only those shares and an average difficulty, and no student's are shown to another.
 
 It also sends an alert when each block starts and ends, so a locked phone hears about it. Set `ALERT_PUBLIC_KEY`, `ALERT_PRIVATE_KEY` (a VAPID key pair) and `ALERT_SITE` to turn alerts on. The machine has to stay on, because alerts go out while nobody has Talon open. On an iPhone, alerts work only after Talon is added to the Home Screen.
 

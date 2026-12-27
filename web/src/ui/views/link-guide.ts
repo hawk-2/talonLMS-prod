@@ -95,7 +95,7 @@ function progress(app: TalonApp, { id, signIn }: AccountStatus): string {
 /** What happens to the login. */
 const privacy = (app: TalonApp, id: AccountStatus["id"]) =>
   id === "canvas"
-    ? "Keep the token private, like a password. It stays in this browser, and Talon's servers can't read it. Some schools turn tokens off, so you may not see that button."
+    ? "Keep the token private. Talon's server uses it only to ask Canvas who you are, and doesn't save it. Some schools turn tokens off, so you may not see that button."
     : id === "google"
       ? "You sign in on Google's own page. Talon never sees your password."
       : app.helper?.hosted

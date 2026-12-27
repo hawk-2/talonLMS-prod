@@ -91,12 +91,19 @@ test("only https addresses on instructure.com count as Canvas", () => {
     expect(canvasHost(bad)).toBeUndefined();
 });
 
+test("a token linked before Talon's server checked them is never offered to it", () => {
+  const { reader } = fake(self);
+  expect(reader.linked()).toBe(true);
+  expect(reader.proof()).toBeUndefined();
+});
+
 test("linking checks the token first, and never puts it in an address", async () => {
   const { reader, asked, kept } = fake(self, { saved: false });
   expect(reader.linked()).toBe(false);
   await reader.link("https://school.instructure.com/profile", ` ${TOKEN}\n`);
   expect(reader.linked()).toBe(true);
-  expect(JSON.parse(kept[CANVAS_KEY]!)).toEqual({ address: HOST, token: TOKEN });
+  expect(JSON.parse(kept[CANVAS_KEY]!)).toEqual({ address: HOST, token: TOKEN, vouches: true });
+  expect(reader.proof()).toEqual({ address: HOST, token: TOKEN });
   expect(asked).toEqual([{ url: `https://${HOST}/api/v1/users/self`, token: true }]);
   await reader.unlink();
   expect(kept).toEqual({});

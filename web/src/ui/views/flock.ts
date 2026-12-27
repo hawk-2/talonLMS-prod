@@ -97,9 +97,11 @@ const percent = (b: Bird) => `${Math.round(b.height * 100)}% of the plan done`;
 function join(app: TalonApp, flock: Flock): TemplateResult {
   if (!app.account.usable)
     return html`<p class="join-note">
-      Link Blackbaud or Google
-      Classroom${app.linkedAccounts.some((a) => a.id === "google") ? " again" : ""} in Settings to
-      join.
+      ${
+        app.linkedAccounts.length
+          ? `Link ${list(app.linkedAccounts.map((a) => a.name)).replace(" and ", " or ")} again in Settings to join.`
+          : "Link your school in Settings to join."
+      }
     </p>`;
   return html`<form
     class="join"
