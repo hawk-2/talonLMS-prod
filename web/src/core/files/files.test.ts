@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  addFiles,
   FILE_CHARS,
   UNREAD,
   filesWaiting,
@@ -79,6 +80,35 @@ describe("attached files", () => {
         }),
       ),
     ).toBe(false);
+  });
+  test("a file the student adds stands in for the teacher's unread copy, and stays", () => {
+    const teacher = [{ name: "Cell notes" }, { name: "Lab.pdf", text: "Wear goggles." }];
+    const notes = { name: "cell notes (1).docx", text: "Two kinds of cell.", added: true };
+    const files = addFiles(teacher, [notes]);
+    expect(files).toEqual([notes, teacher[1]!]);
+    expect(filesWaiting(work({ files }))).toBe(false);
+    // One Talon already read isn't replaced, and adding the same file twice keeps the newer one.
+    const lab = { name: "Lab.pdf", text: "My answers.", added: true };
+    expect(addFiles(teacher, [lab])).toHaveLength(3);
+    expect(addFiles([lab], [{ ...lab, text: "Better scan." }])).toEqual([
+      { ...lab, text: "Better scan." },
+    ]);
+    // The teacher's own page still has to be read when only the student's files are there.
+    expect(filesWaiting(work({ files: [notes] }))).toBe(true);
+    const state = { ...emptyState(), assignments: [work({ files })] };
+    expect(readState(JSON.parse(serializeState(state))).assignments[0]!.files).toEqual(files);
+  });
+  test("a scan that was read partway says how far", () => {
+    const file = {
+      name: "ch4.pdf",
+      pages: 30,
+      words: 4,
+      read: 6,
+      text: "Pirates took many ships.",
+    };
+    expect(withFiles(work({ files: [file] }), NONE).instructions).toEndWith(
+      "[Only the first 6 pages could be read.]",
+    );
   });
   test("broken lines become sentences and numbered items stay apart", () => {
     expect(

@@ -3,12 +3,14 @@ import { calendarName } from "./index.ts";
 import {
   MAX_CALENDARS,
   allBusy,
+  calendarEvents,
   calendarLabels,
   eventsOf,
   parseCalendars,
   withRead,
   withoutCalendar,
-  withoutEvent,
+  withEvent,
+  withPlace,
   type Calendars,
 } from "./links.ts";
 
@@ -33,7 +35,10 @@ const linked = (): Calendars => {
     { key: "aaaa", url: GOOGLE, name: "", events: [] },
     { key: "bbbb", url: APPLE, name: "", events: [] },
   ];
-  const one = withRead({ links, removed: [] }, "aaaa", { name: "", events: [swim, club] });
+  const one = withRead({ links, removed: [], places: {} }, "aaaa", {
+    name: "",
+    events: [swim, club],
+  });
   return withRead(one, "bbbb", { name: "Family", events: [choir, swim] });
 };
 const titles = (c: Calendars) => allBusy([typed], c).map((e) => e.title);
@@ -52,7 +57,7 @@ describe("what's saved", () => {
     expect(parseCalendars(JSON.stringify(again))).toEqual(again);
   });
   test("anything unreadable is left out", () => {
-    const none = { links: [], removed: [] };
+    const none = { links: [], removed: [], places: {} };
     for (const raw of [null, "", "{", "3", "[]", '{"url":"https://example.com/a.ics"}'])
       expect(parseCalendars(raw)).toEqual(none);
     const good = { key: "aaaa", url: GOOGLE, name: "", events: [] };
@@ -63,7 +68,11 @@ describe("what's saved", () => {
       { ...good, events: [null, { id: "busy-1" }, swim] },
       { ...good, key: "cccc" },
     ];
-    expect(parseCalendars(JSON.stringify({ links }))).toEqual({ links: [good], removed: [] });
+    expect(parseCalendars(JSON.stringify({ links }))).toEqual({
+      links: [good],
+      removed: [],
+      places: {},
+    });
   });
   test("the list has a limit", () => {
     const links = Array.from({ length: 9 }, (_, i) => ({ key: `k${i}`, url: `${APPLE}${i}` }));
@@ -95,9 +104,33 @@ describe("busy times from several calendars", () => {
     const left = withoutCalendar(linked(), "aaaa");
     expect(withRead(left, "aaaa", { name: "", events: [club] })).toEqual(left);
   });
-  test("a removed event stays out of every calendar, and through an unlink", () => {
+  test("a switched off event comes back when it's switched on", () => {
+    const { id } = allBusy([], linked()).find((e) => e.title === "swim")!;
+    const off = withEvent(linked(), id, false);
+    expect(calendarEvents(off).map((e) => [e.title, e.on])).toEqual([
+      ["choir", true],
+      ["swim", false],
+      ["club", true],
+    ]);
+    expect(withEvent(off, id, true)).toEqual(linked());
+  });
+  test("a trip follows its event, and no place is handed on", () => {
+    const away = withRead(linked(), "aaaa", { name: "", events: [{ ...swim, place: "Pool" }] });
+    const calendars = withPlace(away, "Pool", 15);
+    expect(parseCalendars(JSON.stringify(calendars))).toEqual(calendars);
+    expect(titles(calendars)).toEqual(["dinner", "choir", "Trip to swim", "swim", "Trip home"]);
+    expect(JSON.stringify(allBusy([], calendars))).not.toContain("Pool");
+    const { id } = allBusy([], calendars).find((e) => e.title === "swim")!;
+    expect(titles(withEvent(calendars, id, false))).toEqual(["dinner", "choir"]);
+    // Typed busy times and trips from an earlier look aren't doubled.
+    const again = allBusy(allBusy([typed], calendars), calendars);
+    expect(again).toEqual(allBusy([typed], calendars));
+    const wrong = JSON.stringify({ ...calendars, places: { pool: -1, gym: "9", far: 9999 } });
+    expect(parseCalendars(wrong).places).toEqual({});
+  });
+  test("a switched off event stays out of every calendar, and through an unlink", () => {
     const shown = allBusy([], linked()).find((e) => e.title === "swim")!;
-    const calendars = withoutEvent(linked(), shown.id);
+    const calendars = withEvent(linked(), shown.id, false);
     expect(titles(calendars)).toEqual(["dinner", "choir", "club"]);
     expect(eventsOf(calendars, calendars.links[1]!).map((e) => e.title)).toEqual(["choir"]);
     expect(titles(withoutCalendar(calendars, "aaaa"))).toEqual(["dinner", "choir"]);

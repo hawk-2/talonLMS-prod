@@ -11,14 +11,18 @@ export interface Assignment {
   /** Missing until the assignment's page has been read. */
   files?: AttachedFile[];
 }
-/** A file the teacher attached, with the words Talon found in it. */
+/** A file the teacher attached or the student added, with the words Talon found in it. */
 export interface AttachedFile {
   name: string;
   pages?: number;
   /** In the whole file, though a long one keeps only the start of its text. */
   words?: number;
   text?: string;
-  /** A picture, a scan or a damaged file. One without text or this mark still has to be read. */
+  /** How many pages Talon read, when that isn't all of them. */
+  read?: number;
+  /** The student added this one, so it stays when the assignment's page is read again. */
+  added?: boolean;
+  /** Handwriting, a picture or a damaged file. One without text or this mark still has to be read. */
   unreadable?: boolean;
 }
 export interface Estimate {
@@ -220,6 +224,8 @@ const files = optional(
       pages: optional(minutes),
       words: optional(minutes),
       text: optional(str),
+      read: optional(minutes),
+      added: optional(bool),
       unreadable: optional(bool),
     }),
   ),

@@ -153,6 +153,49 @@ export type GenerateQuestions = (input: {
   count: number;
   previous: Question[];
 }) => Promise<unknown[]>;
+/** Finds an article on what an assignment covers, or null when there isn't a clear one. */
+export type FindArticle = (
+  assignment: Pick<Assignment, "id" | "title" | "course" | "type" | "instructions">,
+) => Promise<Source | null>;
+const ARTICLE = "https://en.wikipedia.org/wiki/";
+
+/** Asks a Talon server for the article. Any failure counts as not finding one. */
+export function httpArticle(send: typeof fetch, url: string): FindArticle {
+  return async ({ id, title, course, type, instructions }) => {
+    try {
+      const response = await send(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        // The server reads no further than this.
+        body: JSON.stringify({
+          id,
+          title,
+          course,
+          type,
+          instructions: instructions.slice(0, 4000),
+        }),
+        // Wikipedia can ask the server to wait up to a minute first.
+        signal: AbortSignal.timeout(90_000),
+      });
+      if (!response.ok) return null;
+      const { source: s } = (await response.json()) as { source?: Partial<Source> | null };
+      return s?.kind === "wikipedia" &&
+        s.assignmentId === id &&
+        typeof s.id === "string" &&
+        typeof s.text === "string" &&
+        typeof s.credit === "string" &&
+        typeof s.link === "string" &&
+        s.link.startsWith(ARTICLE)
+        ? (s as Source)
+        : null;
+    } catch {
+      return null;
+    }
+  };
+}
+/** Whether to look up an article: only for class subjects, and never for an essay or a project. */
+export const needsArticle = (assignment: Assignment, sources: Source[]) =>
+  pageCanTeach(assignment) && !chooseSource(assignment, sources);
 export interface QuizOffer {
   questions: Question[];
   sources: Source[];

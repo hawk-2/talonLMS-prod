@@ -1,3 +1,4 @@
+import { isTrip } from "../calendar-feed/places.ts";
 import type { FixedEvent, State } from "../records/index.ts";
 
 /** One hour of the day, such as 19 for 7 to 8 PM, added up over every finished Flight. 24 is midnight. */
@@ -122,7 +123,7 @@ const before = (events: FixedEvent[], start: number) => [
     events
       .filter((e) => {
         const wait = start - Date.parse(e.end);
-        return wait >= 0 && wait <= SOON;
+        return wait >= 0 && wait <= SOON && !isTrip(e);
       })
       .map((e) => e.title.trim()),
   ),

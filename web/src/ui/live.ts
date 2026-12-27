@@ -2,8 +2,9 @@ import type { AssignmentContent } from "@hawk2/osprey";
 import { shareSpace } from "../core/files/index.ts";
 import type { AttachedFile } from "../core/records/index.ts";
 import type { SchoolHomework } from "../core/live/index.ts";
-import type { GenerateQuestions } from "../core/learning/index.ts";
+import { httpArticle, type GenerateQuestions } from "../core/learning/index.ts";
 import type { Candidate, Proposer } from "../core/test-dates/index.ts";
+import type { FoundFile } from "./school/google-picker.ts";
 
 /** Canvas is only offered on the website. */
 export type AccountId = "blackbaud" | "google" | "canvas";
@@ -30,6 +31,8 @@ export interface AccountStatus {
   /** False when this copy of Talon hasn't been set up for it. */
   ready: boolean;
   linked: boolean;
+  /** Whether the student can pick this account's files for Talon to read. Only Google needs it. */
+  files?: boolean;
   /** It can tell Talon's server who the student is, so their plan can be saved there. */
   vouches?: boolean;
   /** The school username that last worked in this browser. */
@@ -215,6 +218,26 @@ async function fileBytes(id: string): Promise<Uint8Array | undefined> {
     : undefined;
 }
 
+/** The files the student picks in Google's own list. */
+export const googleFiles = async (id: string): Promise<FoundFile[]> =>
+  hosted ? hosted.pickGoogleFiles(id) : [];
+
+/** Reads files the student added. One without text couldn't be read. */
+export async function readFiles(found: FoundFile[]): Promise<AttachedFile[]> {
+  const { readFile } = await import("./attachments.ts");
+  const read: AttachedFile[] = [];
+  // One at a time, since a phone can't hold several photos at once.
+  for (const { name, as, bytes } of found) {
+    const contents = bytes
+      ? await readFile(as ?? name, bytes).catch(() => {
+          throw new Error("Talon's page reader didn't load. Check your connection and try again.");
+        })
+      : {};
+    read.push({ name: name.trim().slice(0, 200) || "Added file", ...contents, added: true });
+  }
+  return read;
+}
+
 /** A teacher rarely attaches more, and each one is a download on the student's phone. */
 const MAX_FILES = 6;
 
@@ -259,6 +282,8 @@ const quizFrom = async (reply: Promise<Response>): Promise<unknown[]> => {
   return Array.isArray(questions) ? questions : [];
 };
 export const askQuestions: GenerateQuestions = (input) => quizFrom(post("/quiz", input, 60_000));
+
+export const askArticle = httpArticle(fetch.bind(globalThis), "/quiz/article");
 
 const SAMPLE_QUIZ_MS = 30_000;
 /** For mock data, which has saved questions: an empty or failed reply, or half a minute, ends the asking. */

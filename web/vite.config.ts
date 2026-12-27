@@ -19,12 +19,14 @@ function signInFiles(): Plugin {
       ...["controller.api.js", "controller.inject.js", "controller.sw.js"].map(
         (name) => [`signin/proxy/${name}`, readFileSync(join(controller, name))] as const,
       ),
-      // Empty means this copy can't link that service from a hosted page. Both values are public.
+      // Empty means this copy can't link that service from a hosted page, or show Google's list of
+      // files. All three values are public.
       [
         "signin/config.json",
         JSON.stringify({
           relay: process.env.TALON_RELAY ?? "",
           google: process.env.TALON_GOOGLE_CLIENT ?? "",
+          picker: process.env.TALON_GOOGLE_PICKER ?? "",
         }),
       ],
     ]);

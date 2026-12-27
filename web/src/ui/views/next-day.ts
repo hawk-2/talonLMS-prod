@@ -125,7 +125,9 @@ function nextSteps(app: TalonApp): TemplateResult {
               (a) =>
                 html`<form @submit=${(e: SubmitEvent) => app.addNotes(e, a.id)}>
                   <label
-                    >Add notes on ${a.title} to get a quiz (${MIN_WORDS} words or more)
+                    >Add notes on ${a.title} to
+                    ${quiz.some((q) => q.work.id === a.id) ? "be quizzed on them" : "get a quiz"}
+                    (${MIN_WORDS} words or more)
                     <textarea name="notes" rows="4" maxlength="20000" required></textarea>
                   </label>
                   <button>Save notes</button>

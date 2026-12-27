@@ -13,6 +13,14 @@ What changed in each published version of [Talon](https://talon-lms.vercel.app).
 - Mock data asks Talon AI live by default. Untick "Run Talon AI live" on its first page or in Sample controls to use only the saved replies in that tab. If Talon AI doesn't answer, the saved replies show and the page says so.
 - Mock data can use at most 40% of the daily AI limit, so students keep the rest.
 - In mock data with live AI on, the bar at the bottom of a Flight no longer covers the end of Sample controls.
+- Tap an event from a linked Apple or Google calendar on the plan page to free its time for homework, and tap it again to block it. Events removed in an earlier version show as switched off.
+- When a calendar event has a place, Talon asks once how many minutes it is from home and keeps the trip there and back free. It doesn't ask for an address, and places stay in the browser.
+- Quiz answers sit next to their letter again. On wide screens they had moved to the right edge.
+- When finished homework has nothing to make a quiz from, Talon AI picks a Wikipedia article on its topic, and the quiz links to it. The student's own material and notes still come first. Essays and projects are never looked up.
+- Talon reads scanned pages and photos of printed English, on the student's own device. The first one downloads a reader of about 4 MB. Handwriting still can't be read.
+- "Add a file or photo" lets a student give Talon a file it can't open, or photos of a textbook's pages. It's in the pop-up for an assignment on the plan, and in Assignment details.
+- If only the first pages of a long file were read, Talon says so.
+- When a student types a change to Talon AI during a Flight, the rest of the evening rearranges around it. It keeps due times where it can, adds a 10-minute break before a stretch passes 90 minutes, and says what moved.
 
 ## 1.8.0 (December 27, 2026)
 

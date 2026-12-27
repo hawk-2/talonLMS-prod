@@ -10,19 +10,19 @@ const arrow = svg`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" st
 function choice(app: TalonApp, a: AccountStatus): TemplateResult {
   const problem = a.signIn.message ?? a.stopped;
   if (a.linked)
-    return html`<li class="choice done">
+    return html`<li class="school done">
       <b>${a.name}</b>
       <span role="status">Linked</span>
     </li>`;
   if (!a.ready)
-    return html`<li class="choice off">
+    return html`<li class="school off">
       <b>${a.name}</b>
       <span>
         ${a.id !== "google" ? "Not set up in this copy of Talon." : app.helper?.hosted ? "Can't be linked on this site yet." : "Not available yet. It still needs a Google app file on this computer."}
       </span>
     </li>`;
   return html`<li>
-    <button class="choice" ?disabled=${app.linking} @click=${() => app.openLinking(a.id)}>
+    <button class="school" ?disabled=${app.linking} @click=${() => app.openLinking(a.id)}>
       <b>${a.name}</b>${arrow}
     </button>
     ${problem ? html`<p role="alert" class="warning">${problem}</p>` : nothing}
@@ -46,14 +46,14 @@ export function connectView(app: TalonApp): TemplateResult {
         !app.helperChecked
           ? html`<p class="note" role="status">Checking your accounts…</p>`
           : canLink
-            ? html`<ul class="choices">
+            ? html`<ul class="schools">
                   ${accounts.map((a) => choice(app, a))}
                 </ul>
                 ${app.helper?.hosted ? html`<p class="note"><a href="/privacy/">Privacy</a></p>` : nothing}`
-            : html`<ul class="choices">
+            : html`<ul class="schools">
                   ${["Blackbaud", "Google Classroom", "Canvas"].map(
                     (name) =>
-                      html`<li class="choice off">
+                      html`<li class="school off">
                         <b>${name}</b>
                         <span>Can't be linked on this site yet.</span>
                       </li>`,

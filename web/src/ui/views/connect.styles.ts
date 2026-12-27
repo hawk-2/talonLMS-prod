@@ -49,24 +49,25 @@ export const connectStyles = css`
     outline: none;
   }
   /* One button for each school service */
-  .choices {
+  .schools {
     display: grid;
     gap: 12px;
+    max-width: 750px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .choices + .note {
+  .schools + .note {
     margin-top: 16px;
   }
-  .choices + .note a {
+  .schools + .note a {
     display: inline-block;
     padding: 8px 0;
   }
-  .choices .warning {
+  .schools .warning {
     margin: 8px 0 4px;
   }
-  .choice {
+  .school {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -76,25 +77,40 @@ export const connectStyles = css`
     min-height: 68px;
     margin: 0;
     padding: 12px 20px;
+    font: 700 var(--quiz-answer-size) / 1.3 var(--font-body);
     text-align: left;
+    overflow-wrap: anywhere;
     border-radius: var(--radius);
   }
-  .choice b {
+  .school:hover {
+    background: var(--fixed);
+  }
+  .school:active {
+    background: var(--band);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .school {
+      transition:
+        background-color 0.15s,
+        border-color 0.15s;
+    }
+  }
+  .school b {
     font-size: var(--heading-size);
     font-weight: 600;
   }
-  .choice svg {
+  .school svg {
     flex: none;
   }
-  .choice:is(.done, .off) {
+  .school:is(.done, .off) {
     flex-wrap: wrap;
     color: var(--fg-muted);
     border: 1px dashed var(--rule);
   }
-  .choice.off span {
+  .school.off span {
     flex-basis: 100%;
   }
-  .choice.done b {
+  .school.done b {
     color: var(--fg);
   }
   .settings button,
@@ -396,7 +412,7 @@ export const connectStyles = css`
     .app[data-front] .paste-guide .note {
       margin-bottom: 0;
     }
-    .app[data-front] .choice {
+    .app[data-front] .school {
       min-height: 76px;
     }
     .app[data-front] .connect-side button {

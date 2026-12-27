@@ -108,6 +108,8 @@ export interface BlockDetail {
   suggested?: number;
   reason?: string;
   instructions?: string;
+  /** Shown under the instructions, such as buttons for adding a file. */
+  more?: unknown;
 }
 export interface CalendarChange {
   blocks: Block[];
@@ -185,6 +187,8 @@ export class TalonCalendar extends LitElement {
     unplaced: { attribute: false },
     assignments: { attribute: false },
     fixedEvents: { attribute: false },
+    offEvents: { attribute: false },
+    switchable: { attribute: false },
     now: { attribute: false },
     details: { attribute: false },
     announcement: { state: true },
@@ -198,6 +202,10 @@ export class TalonCalendar extends LitElement {
   declare unplaced: UnplacedBlock[];
   declare assignments: Assignment[];
   declare fixedEvents: FixedEvent[];
+  /** Calendar events the student switched off. They're drawn, and nothing overlaps them. */
+  declare offEvents: FixedEvent[];
+  /** The events, on or off, that a tap switches. */
+  declare switchable: string[];
   /** Time shown by the current-time line (ISO string or epoch ms). Defaults to the real clock. */
   declare now: string | number | undefined;
   /** Shown in a block's pop-up, by assignment id. */
@@ -216,6 +224,8 @@ export class TalonCalendar extends LitElement {
     this.unplaced = [];
     this.assignments = [];
     this.fixedEvents = [];
+    this.offEvents = [];
+    this.switchable = [];
     this.announcement = "";
     this.sheet = undefined;
     this.now = undefined;
@@ -346,6 +356,18 @@ export class TalonCalendar extends LitElement {
       })),
     ];
   }
+  /** Everything drawn side by side, which counts the events that are off. */
+  private drawn(spans = this.spans()): Span[] {
+    return [
+      ...spans,
+      ...this.offEvents.map((e) => ({
+        key: `f:${e.id}`,
+        start: Date.parse(e.start),
+        end: Date.parse(e.end),
+        fixed: true,
+      })),
+    ];
+  }
   private get nowMs() {
     const given = typeof this.now === "string" ? Date.parse(this.now) : this.now;
     return typeof given === "number" && Number.isFinite(given) ? given : this.clock;
@@ -362,7 +384,7 @@ export class TalonCalendar extends LitElement {
     const now = this.nowMs;
     return shownEnd(this.start, this.stop, [
       ...this.blocks.map((b) => Date.parse(b.end)),
-      ...this.fixedEvents
+      ...[...this.fixedEvents, ...this.offEvents]
         .filter((e) => Date.parse(e.start) < this.stop)
         .map((e) => Date.parse(e.end)),
       ...this.unplaced.map((u) => this.start + u.minutes * 60_000),
@@ -485,7 +507,7 @@ export class TalonCalendar extends LitElement {
   private crowded() {
     return (
       !this.unplaced.length &&
-      [...layoutLanes(this.spans()).values()].some((lane) => lane.lanes > 1)
+      [...layoutLanes(this.drawn()).values()].some((lane) => lane.lanes > 1)
     );
   }
   /** True while a block is being dragged, moved by keyboard, or open in the pop-up. */
@@ -908,6 +930,7 @@ export class TalonCalendar extends LitElement {
           }
           ${detail.reason ? html`<p class="reason">${detail.reason}</p>` : nothing}
           ${detail.instructions ? html`<p class="given" tabindex="0" role="region" aria-label="Instructions">${detail.instructions}</p>` : nothing}
+          ${detail.more ?? nothing}
           <button class="primary" @click=${() => this.saveSheet()}>Done</button>
           <div class="pair">
             ${
@@ -1056,13 +1079,16 @@ export class TalonCalendar extends LitElement {
       this.assignments.find((a) => a.id === block.assignmentId)?.course ?? block.topic ?? "Review"
     );
   }
-  private fixedTemplate(event: FixedEvent, layout: Layout) {
+  private switchEvent(id: string, on: boolean) {
+    this.dispatchEvent(new CustomEvent("event-switch", { detail: { id, on } }));
+  }
+  private fixedTemplate(event: FixedEvent, layout: Layout, on = true) {
     const start = Date.parse(event.start),
       end = Date.parse(event.end);
     const lane = layout.lanes.get(`f:${event.id}`) ?? { lane: 0, lanes: 1 };
     const heightPx = Math.max(MIN_BLOCK_PX, ((end - start) / 60_000) * PX_PER_MINUTE) - 2;
     const self: Span = { key: `f:${event.id}`, start, end, fixed: true };
-    const shades = overlapRanges(self, layout.spans);
+    const shades = on ? overlapRanges(self, layout.spans) : [];
     const style = [
       `--top:${((start - this.start) / this.duration) * 100}%`,
       `--height:${((end - start) / this.duration) * 100}%`,
@@ -1070,7 +1096,7 @@ export class TalonCalendar extends LitElement {
       `--width:${100 / lane.lanes}%`,
       `--lines:${linesThatFit(heightPx, 18, 8)}`,
     ].join(";");
-    return html`<div class="fixed" style=${style} data-fixed=${event.id}>
+    return html`<div class="fixed ${on ? "" : "off"}" style=${style} data-fixed=${event.id}>
       ${shades.map(
         (range) =>
           html`<span
@@ -1078,7 +1104,17 @@ export class TalonCalendar extends LitElement {
             style=${`top:${((range.start - start) / (end - start)) * 100}%;height:${((range.end - range.start) / (end - start)) * 100}%`}
           ></span>`,
       )}
-      ${lockIcon}
+      ${on ? lockIcon : nothing}
+      ${
+        this.switchable.includes(event.id)
+          ? html`<button
+              class="switch"
+              aria-label=${`Block out ${event.title}`}
+              aria-pressed=${on}
+              @click=${() => this.switchEvent(event.id, !on)}
+            ></button>`
+          : nothing
+      }
       ${shades.length ? html`<span class="fixed-warning">${warningIcon}</span>` : nothing}
       <span class="name">${event.title}</span>
     </div>`;
@@ -1098,7 +1134,7 @@ export class TalonCalendar extends LitElement {
     const spans = this.spans();
     const layout: Layout = {
       spans,
-      lanes: layoutLanes(spans),
+      lanes: layoutLanes(this.drawn(spans)),
       order: courseOrder(this.assignments.map((a) => a.course)),
     };
     const crowded = this.edit?.crowded ?? this.crowded();
@@ -1114,6 +1150,14 @@ export class TalonCalendar extends LitElement {
               Drag a block onto the timeline.
               <span class="for-touch">Tap</span><span class="for-mouse">Click</span> it to change
               its length.
+            </p>`
+          : nothing
+      }
+      ${
+        this.switchable.length
+          ? html`<p class="hint">
+              <span class="for-touch">Tap</span><span class="for-mouse">Click</span> a calendar
+              event to free up its time.
             </p>`
           : nothing
       }
@@ -1135,6 +1179,7 @@ export class TalonCalendar extends LitElement {
                   </div>`,
               )}
               ${this.fixedEvents.map((event) => this.fixedTemplate(event, layout))}
+              ${this.offEvents.map((event) => this.fixedTemplate(event, layout, false))}
               ${this.blocks.map((block) => this.blockTemplate(block, true, layout))}
               ${
                 showNow

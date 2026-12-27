@@ -1,8 +1,7 @@
 import ICAL from "ical.js";
 import { MADE_BY_TALON } from "../calendar-file/index.ts";
-import type { FixedEvent } from "../records/index.ts";
-
 import { FEED_ID } from "./address.ts";
+import { placeIn, type CalendarEvent } from "./places.ts";
 
 export { feedAddress, readFeed, type GetPage } from "./address.ts";
 
@@ -14,10 +13,10 @@ const MAX_TURNS = 20_000;
  * The timed events between two moments. All-day events, events marked free, canceled events and
  * the blocks Talon added to the calendar itself don't make the student busy, so they're left out.
  */
-export function busyTimes(text: string, from: Date, to: Date): FixedEvent[] {
+export function busyTimes(text: string, from: Date, to: Date): CalendarEvent[] {
   const calendar = new ICAL.Component(ICAL.parse(text));
   const events = calendar.getAllSubcomponents("vevent").map((c) => new ICAL.Event(c));
-  const found = new Map<string, FixedEvent>();
+  const found = new Map<string, CalendarEvent>();
   const at = (time: ICAL.Time) => time.toJSDate().getTime();
 
   /** Turns of a repeating event that were moved or changed. Each of those is an event of its own. */
@@ -29,11 +28,13 @@ export function busyTimes(text: string, from: Date, to: Date): FixedEvent[] {
     // A trip that lasts a day or more would leave no evening to plan.
     if (length <= 0 || length >= DAY || end <= from.getTime() || start >= to.getTime()) return;
     const id = `${FEED_ID}${event.uid}-${start}`;
+    const place = placeIn(event.location ?? "");
     found.set(id, {
       id,
       title: (event.summary ?? "").trim().slice(0, 100) || "Busy",
       start: new Date(start).toISOString(),
       end: new Date(end).toISOString(),
+      ...(place ? { place } : {}),
     });
   };
   for (const event of events) {
