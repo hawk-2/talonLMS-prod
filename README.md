@@ -18,7 +18,7 @@ Talon is for high school students with several assignments a night. The student 
 
 After a student's first visit, Talon opens on Home unless they're in the middle of something. It shows what's due next and one button for the next step.
 
-1. **Bring in homework.** Pick Blackbaud, Google Classroom or Canvas on the first screen, and follow the four steps on its page. Or add homework by hand. Some schools [block Google Classroom apps](#google-classroom-on-a-website) or have to approve them for students under 18. Google and Apple calendars add the events that can't move.
+1. **Bring in homework.** Pick Blackbaud, Google Classroom or Canvas on the first screen, and follow the four steps on its page. Or add homework by hand. Some schools [block Google Classroom apps](#google-classroom-on-a-website) or have to approve them for students under 18. Google and Apple calendars add the student's events, which can be switched off if their time is free.
 2. **See an estimate.** Talon says how long each assignment should take and why. The student can change it.
 3. **Make the plan.** The student drags each block into the evening. Talon never places one for them. It warns about overlaps, late work and burnout, and **Check plan** names one thing that works and up to two risks.
 4. **Fly it.** A confirmed plan is called a Flight. Alerts mark each start and end. If something runs over, the student asks for more time and the rest moves around dinner and practice.
@@ -140,7 +140,7 @@ Deploy this repository from its root. [vercel.json](vercel.json) builds `web/dis
 
 A website can't open a separate Chrome window, so Blackbaud's sign-in page opens in a new tab on Talon's own address. [Scramjet](https://github.com/MercuryWorkshop/scramjet) loads the page there, and [Epoxy](https://github.com/MercuryWorkshop/epoxy-tls) encrypts its traffic inside the browser and checks Blackbaud's certificate. A relay in `server/relay` passes the encrypted bytes along using the Wisp protocol, so it can see which servers the browser talks to but can't read the password. A relay that swaps in its own certificate is refused before anything is sent. The page runs on Talon's address, so you still have to trust the site that hosts it.
 
-A student can also paste private links from Google Calendar or iCloud, up to five, and Talon brings in the events for the next day and a half as busy times. The links stay in their browser. Google and Apple don't let web pages read those links, so the request takes the same encrypted route through the relay.
+A student can also paste private links from Google Calendar or iCloud, up to five, and Talon brings in the events for the next day and a half as busy times. A tap on an event frees its time for homework, and another tap keeps it again. When an event has a place, Talon asks once how many minutes it is from home and keeps the trip there and back free. It skips meeting links and never asks for an address. Places and minutes stay in that browser. The links stay in their browser. Google and Apple don't let web pages read those links, so the request takes the same encrypted route through the relay.
 
 It needs three things:
 

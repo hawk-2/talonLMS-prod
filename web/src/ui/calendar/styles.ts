@@ -134,6 +134,27 @@ export const calendarStyles = css`
     background: var(--_fixed);
     color: var(--_muted);
   }
+  .fixed.off {
+    background: transparent;
+    border: 1px dashed var(--_muted);
+    box-sizing: border-box;
+    font-weight: 400;
+    text-decoration: line-through;
+  }
+  .switch {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: inherit;
+    cursor: pointer;
+  }
+  .switch:focus-visible {
+    outline: 3px solid var(--_gold);
+    outline-offset: -3px;
+  }
   .block.editing {
     box-shadow:
       0 0 0 2px var(--_ink),

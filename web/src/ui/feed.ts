@@ -6,10 +6,12 @@ import {
   parseCalendars,
   withRead,
   withoutCalendar,
-  withoutEvent,
+  withEvent,
+  withPlace,
   type Calendars,
   type LinkedCalendar,
 } from "../core/calendar-feed/links.ts";
+import type { CalendarEvent } from "../core/calendar-feed/places.ts";
 import type { FixedEvent } from "../core/records/index.ts";
 import { openRelay } from "./relay.ts";
 
@@ -40,7 +42,9 @@ export function openCalendars(current: FixedEvent[]): Calendars {
   }
 }
 export const forgetCalendar = (key: string) => save(withoutCalendar(savedCalendars(), key));
-export const leaveOut = (id: string) => save(withoutEvent(savedCalendars(), id));
+export const switchEvent = (id: string, on: boolean) => save(withEvent(savedCalendars(), id, on));
+export const keepPlace = (place: string, minutes: number) =>
+  save(withPlace(savedCalendars(), place, minutes));
 
 /**
  * Google and Apple don't let a web page read these links. On the website the request goes through
@@ -67,7 +71,7 @@ async function throughHelper(url: string): Promise<string> {
 }
 
 const OWN = /^(That|This copy)/;
-async function read(url: string, now: Date): Promise<{ name: string; events: FixedEvent[] }> {
+async function read(url: string, now: Date): Promise<{ name: string; events: CalendarEvent[] }> {
   try {
     const local = ["127.0.0.1", "localhost"].includes(location.hostname);
     const text = await (local ? throughHelper(url) : throughRelay(url));

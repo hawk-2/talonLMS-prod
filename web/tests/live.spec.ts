@@ -360,16 +360,19 @@ test.describe("on an Android phone", () => {
     await expect(page.getByText("2 events coming up.")).toBeVisible();
     await fits(page, 412);
 
-    // One that's taken out stays out after the calendar is read again.
-    await page.getByRole("button", { name: "Remove Swim practice" }).last().click();
+    // One that's switched off stays off after the calendar is read again.
+    await page
+      .getByRole("checkbox", { name: /Swim practice/ })
+      .last()
+      .uncheck();
     await page.getByRole("button", { name: "Refresh" }).last().click();
     await expect(page.getByText("1 event coming up.")).toBeVisible();
     await page.reload();
     await page.getByRole("button", { name: "Plan tonight" }).click();
     await expect(page.getByText("Busy times (1)")).toBeVisible();
 
-    // A second calendar adds its own event. The practice they share shows once, or not at all if
-    // it was taken out.
+    // A second calendar adds its own event. The practice they share shows once, and stays off if
+    // it was switched off.
     await page.getByText("Busy times").click();
     await page.getByText("Add another calendar").click();
     await page.evaluate((text) => navigator.clipboard.writeText(text), PHONE_LINK);
@@ -379,7 +382,9 @@ test.describe("on an Android phone", () => {
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(1)).toContainText("iPhone: Family");
     await expect(rows.nth(1)).toContainText("2 events coming up.");
-    await expect(page.getByRole("button", { name: "Remove Swim practice" })).toHaveCount(1);
+    await expect(page.getByRole("checkbox", { name: /Swim practice/, checked: true })).toHaveCount(
+      1,
+    );
     await expect(page.getByText("Busy times (2)")).toBeVisible();
     await expect(page.getByRole("button", { name: "Paste my link" })).toBeHidden();
     await fits(page, 412);
@@ -389,7 +394,7 @@ test.describe("on an Android phone", () => {
     await expect(calendars.getByRole("alert")).toHaveCount(1);
     await expect(calendars.getByRole("alert")).toContainText("iPhone: Family wasn't updated.");
     await expect(rows.nth(0)).toContainText("1 event coming up.");
-    await expect(page.getByRole("button", { name: "Remove Dentist" })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /Dentist/ })).toBeVisible();
     await expect(page.getByText(/icloud\.com|basic\.ics/)).toHaveCount(0);
     await fits(page, 412);
 
@@ -403,11 +408,14 @@ test.describe("on an Android phone", () => {
     await expect(page.getByText("Import from my calendar")).toBeVisible();
     await expect(page.getByText("Busy times (")).toHaveCount(0);
 
-    // Linked again, with nothing taken out this time.
+    // Linked again, with nothing switched off this time.
     await page.getByText("Import from my calendar").click();
     await page.evaluate((text) => navigator.clipboard.writeText(text), LINK("me"));
     await page.getByRole("button", { name: "Paste my link" }).click();
-    await page.getByRole("button", { name: "Remove Swim practice" }).last().click();
+    await page
+      .getByRole("checkbox", { name: /Swim practice/ })
+      .last()
+      .uncheck();
     await expect(page.getByText("Busy times (1)")).toBeVisible();
 
     // Goggles form is due today, so it's already ticked.
