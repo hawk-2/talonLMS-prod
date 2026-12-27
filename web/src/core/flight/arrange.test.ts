@@ -128,6 +128,15 @@ describe("arranging the rest of the evening", () => {
     expect([30, 200]).toContain(times(onto.state).c![0]!);
   });
 
+  test("the rest of a block that's already late doesn't wait behind everything else", () => {
+    const start = evening([block("a", 0, 30), block("b", 90, 120), block("c", 150, 180)], 5, {
+      events: [event(30, 90)],
+      work: [due("a", 60)],
+    });
+    const { state } = act(start, { type: "more", blockId: "a", minutes: 20 }, clock(5), true);
+    expect(times(state)).toMatchObject({ "a~1": [90, 110], b: [110, 140], c: [150, 180] });
+  });
+
   test("what can't fit whole is still split and reported by the simpler rules", () => {
     const start = evening([block("a", 0, 60), block("b", 60, 120)], 5, { stop: 130 });
     const action = { type: "more", blockId: "a", minutes: 30 } as const;
@@ -158,7 +167,7 @@ describe("arranging the rest of the evening", () => {
     expect(performance.now() - began).toBeLessThan(1000);
   });
 
-  test("no evening loses minutes, overlaps, or ends later than it has to be", () => {
+  test("no evening loses minutes, overlaps, or gets later work than the simpler rules give", () => {
     let seed = 7;
     const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
     let arranged = 0;
@@ -205,6 +214,14 @@ describe("arranging the rest of the evening", () => {
       const clashes = (s: FlightState) =>
         checkPlan(s.flight, [], [], s.fixedEvents).filter((p) => p.kind !== "underplanned").length;
       expect(clashes(state)).toBeLessThanOrEqual(clashes(plain));
+      const late = (s: FlightState) =>
+        s.flight.blocks.reduce((n, b) => {
+          const by = work.find((a) => a.id === b.assignmentId)?.dueAt;
+          return b.state === "planned" && b.id !== pick.id && by
+            ? n + Math.max(0, minutes(b.end) - minutes(by))
+            : n;
+        }, 0);
+      expect(late(state)).toBeLessThanOrEqual(late(plain) + 1e-6);
       if (JSON.stringify(times(state)) !== JSON.stringify(times(plain))) arranged++;
     }
     expect(arranged).toBeGreaterThan(50);

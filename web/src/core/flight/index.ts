@@ -479,8 +479,12 @@ function arrangeAll(
     now,
     stop: time(state.flight.stopTime),
     waiting: candidates.map((b) => {
-      const due = state.assignments.find((a) => a.id === b.assignmentId)?.dueAt;
-      return { id: b.id, ...span(b), ...(due ? { due: time(due) } : {}) };
+      const dueAt = state.assignments.find((a) => a.id === b.assignmentId)?.dueAt;
+      if (!dueAt) return { id: b.id, ...span(b) };
+      // The rest of the running block may already be late here. It still shouldn't wait its turn.
+      const rest = !before.some((x) => x.id === b.id);
+      const due = rest ? Math.max(time(dueAt), time(b.end)) : time(dueAt);
+      return { id: b.id, ...span(b), due };
     }),
     taken: [...state.fixedEvents.map(span), ...staying.map(span), ...pauses],
     settled: [
@@ -500,6 +504,32 @@ function arrangeAll(
     ...(vacated ? { vacated: span(vacated) } : {}),
   });
   if (!starts) return false;
+  // The simpler rules may split a block, which can get more of it in before it's due.
+  const simpler = structuredClone(state);
+  const ids = candidates.map((b) => b.id);
+  place(
+    simpler,
+    simpler.flight.blocks.filter((b) => ids.includes(b.id)),
+    now,
+    [],
+  );
+  const late = (blocks: { assignmentId?: string; end: number }[]) =>
+    blocks.reduce((total, { assignmentId, end }) => {
+      const due = state.assignments.find((a) => a.id === assignmentId)?.dueAt;
+      return total + (due ? Math.max(0, end - time(due)) : 0);
+    }, 0);
+  const split = simpler.flight.blocks.filter(
+    (b) => ids.includes(b.id) || !state.flight.blocks.some((x) => x.id === b.id),
+  );
+  const whole = candidates.map((b) => ({
+    ...b,
+    end: starts.get(b.id)! + time(b.end) - time(b.start),
+  }));
+  if (
+    !simpler.deferred.length &&
+    late(split.map((b) => ({ ...b, end: time(b.end) }))) < late(whole) - 1
+  )
+    return false;
   for (const block of candidates) {
     const start = starts.get(block.id)!;
     if (start === time(block.start)) continue;
