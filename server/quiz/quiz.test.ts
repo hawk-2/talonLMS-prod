@@ -183,6 +183,12 @@ test("article text drops headings and stops between paragraphs", () => {
     `Opening.\n${long}`,
   );
 });
+test("paragraphs whose formulas lost their powers or fractions are left out", () => {
+  const text = openingText(
+    "A parabola is a curve.\nx=−b±b2−4ac2a,\nHere \u2060a\u2060 is not zero.\nA mole is 6.022×1023 particles.\nWater is H2O.",
+  );
+  expect(text).toBe("A parabola is a curve.\nWater is H2O.");
+});
 test("only an article source adds the article rule to the prompt", () => {
   const source = { ...input.source, kind: "wikipedia" as const };
   expect(questionMessages({ ...input, source })[0]!.content).toContain(ARTICLE_MESSAGE);
@@ -198,4 +204,26 @@ test("the article route checks its input and survives a failed lookup", async ()
     status: 200,
     body: { source: null },
   });
+});
+test("a busy Wikipedia is asked once more after the wait it names, and never after a long one", async () => {
+  const waits: number[] = [];
+  const lookup = (retryAfter: string, busyFor: number) => {
+    let calls = 0;
+    const fetchFn = (async () =>
+      calls++ < busyFor
+        ? new Response("", { status: 429, headers: { "retry-after": retryAfter } })
+        : Response.json({
+            query: {
+              pages: [
+                { title: "River", fullurl: "https://en.wikipedia.org/wiki/River", extract: "Wet." },
+              ],
+            },
+          })) as unknown as typeof fetch;
+    return wikipediaSource("a", "River", fetchFn, async (ms) => void waits.push(ms));
+  };
+  expect(await lookup("29", 1)).toMatchObject({ text: "Wet." });
+  expect(await lookup("29", 2)).toBeUndefined();
+  expect(waits).toEqual([30_000, 30_000]);
+  expect(await lookup("600", 1)).toBeUndefined();
+  expect(waits).toHaveLength(2);
 });

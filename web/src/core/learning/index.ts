@@ -174,7 +174,8 @@ export function httpArticle(send: typeof fetch, url: string): FindArticle {
           type,
           instructions: instructions.slice(0, 4000),
         }),
-        signal: AbortSignal.timeout(30_000),
+        // Wikipedia can ask the server to wait half a minute first.
+        signal: AbortSignal.timeout(75_000),
       });
       if (!response.ok) return null;
       const { source: s } = (await response.json()) as { source?: Partial<Source> | null };
