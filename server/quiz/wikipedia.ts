@@ -46,7 +46,7 @@ export async function wikipediaSource(
   try {
     const get = () =>
       fetchFn(url, {
-        headers: { "User-Agent": "Talon learning app (educational source lookup)" },
+        headers: { "User-Agent": "Talon/1.0 (https://talon-lms.vercel.app)" },
         signal: AbortSignal.timeout(5000),
       });
     let response = await get();
