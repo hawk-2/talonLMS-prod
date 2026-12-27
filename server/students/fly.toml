@@ -6,6 +6,8 @@ primary_region = "iad"
   SCHOOL_SERVER = "https://talon-hawk2.fly.dev"
   STUDENT_DB = "/data/students.sqlite"
   STUDENT_ORIGINS = "https://talon-lms.vercel.app"
+  # The same public ID as TALON_GOOGLE_CLIENT in the site's build.
+  GOOGLE_CLIENT = "1060955083747-fev59ba1oeovrdj9lpmo0g1fjrdnfb8b.apps.googleusercontent.com"
   ALERT_SITE = "https://talon-lms.vercel.app"
 
 [mounts]
