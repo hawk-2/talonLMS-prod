@@ -71,7 +71,7 @@ test("the replayed sample report and score use its recorded work, breaks and qui
   // The break and the 15-minute overrun each end the streak. Spanish was finished
   // before literature, which moved past dinner.
   expect(direct.assignments.map((a) => a.streak)).toEqual([1, 0, 0, 2, 1]);
-  expect([report.streak, report.ranked]).toEqual([2, true]);
+  expect(report.streak).toBe(2);
   expect(report.rating?.value).toBeCloseTo(direct.rating!, 10);
   expect(report.rating?.sources).toContain("quizAttempts[0]");
   // Chemistry's quiz is 2 of 3 right (M_quiz 1.025) and History's is 3 of 3 (1.15), so the quiz lifts

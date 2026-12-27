@@ -25,11 +25,18 @@ test("a finished Flight stays landed once nothing on screen holds it", () => {
   });
 });
 
-test("a rating stays out of Flock until the student is ranked", () => {
-  const rating = (ranked: boolean) =>
-    tonightEntry([{ ...landed, ranked }], undefined, evening).rating;
-  expect(rating(false)).toBeUndefined();
-  expect(rating(true)).toBe(1235);
+test("a finished Flight without a rating sends none", () => {
+  const unrated = flight("2026-12-22T19:00:00-05:00", ["done"]);
+  expect(tonightEntry([unrated], undefined, evening)).toEqual({
+    state: "landed",
+    done: 1,
+    planned: 1,
+  });
+});
+
+test("a Flight saved before every rating was shared still shows its rating", () => {
+  const older = { ...landed, ranked: false };
+  expect(tonightEntry([older], undefined, evening).rating).toBe(1235);
 });
 
 test("it lasts until 8 AM in New York, and not the next evening", () => {
