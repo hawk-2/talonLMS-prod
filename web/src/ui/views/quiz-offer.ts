@@ -13,7 +13,7 @@ const from = (source: Source) =>
 
 /** Says what the quiz covers before the student decides. Opens by itself once for each Flight. */
 export function quizOfferView(app: TalonApp): TemplateResult | typeof nothing {
-  if (app.screen !== "next-day" || app.panel || app.otherPlan) return nothing;
+  if (app.screen !== "next-day" || app.panel || app.otherPlan || app.whose) return nothing;
   if (app.quizAnswered && !app.quizOpen) return nothing;
   const work = app.quizWork;
   if (!work.length) return nothing;

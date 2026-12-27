@@ -171,7 +171,9 @@ for (const [width, height] of [
     await page.clock.runFor(120_000);
     expect(world.talon).toEqual([]);
     await page.getByRole("button", { name: "Flock" }).click();
-    await expect(page.getByText("Link Blackbaud in Settings to join.")).toBeVisible();
+    await expect(
+      page.getByText("Link Blackbaud or Google Classroom in Settings to join."),
+    ).toBeVisible();
 
     // The link lasts across visits and stays out of the plan, the address bar and the console.
     await page.goto(HOME);

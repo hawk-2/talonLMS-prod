@@ -2,10 +2,10 @@
 // Everything here can fail without getting in the way. The browser's own copy is always complete.
 import type { TalonApp } from "./main.ts";
 import { deleteChoices, forgetChoices, uploadChoices } from "./choices.ts";
-import { deviceLogin } from "./device.ts";
+import { deviceLogin, vouchedBy, type Claim } from "./device.ts";
 import { connectAlerts, disconnectAlerts } from "./notifications.ts";
 import { keepSignedIn } from "./live.ts";
-import { students } from "./students.ts";
+import { newDevice, students, WhoseError } from "./students.ts";
 import { tonightEntry, tonightFlight } from "./tonight.ts";
 import { workProfile, type Common } from "../core/flock/index.ts";
 import { isLook, saveLook } from "./hawk/looks.ts";
@@ -24,6 +24,8 @@ interface Meta {
   revision: number;
   /** The student changed something the server doesn't have. */
   dirty: boolean;
+  /** Two accounts were just made one, so a different owner is the same student. */
+  joined?: boolean;
 }
 export interface OtherPlan {
   owner: string;
@@ -86,14 +88,15 @@ export class StudentAccount {
   /** Whether this copy of Talon can keep anything on the server. */
   get usable() {
     const { app } = this;
-    return app.live && !!app.helper?.hosted && (this.linked || !!deviceLogin());
+    const known = app.linkedAccounts.some((account) => account.vouches) || !!deviceLogin();
+    return app.live && !!app.helper?.hosted && known;
   }
   private get linked() {
     return this.app.linkedAccounts.some((account) => account.id === "blackbaud");
   }
   /** Blackbaud ended its login. Everything but reading new homework still works. */
   get lapsed() {
-    return this.usable && !this.linked;
+    return this.usable && !this.linked && !!deviceLogin() && vouchedBy().includes("blackbaud");
   }
 
   listen() {
@@ -154,9 +157,11 @@ export class StudentAccount {
 
   /** Finds out whose plan is on the server and settles it with this device's. Never throws. */
   start(): Promise<void> {
-    if (!this.usable) return Promise.resolve();
+    if (!this.usable || this.app.whose) return Promise.resolve();
     return (this.starting ??= this.pull()
-      .catch(() => {})
+      .catch((error: unknown) => {
+        if (error instanceof WhoseError) this.app.whose = error.claim;
+      })
       .finally(() => (this.starting = undefined)));
   }
   stop() {
@@ -164,7 +169,28 @@ export class StudentAccount {
     disconnectAlerts();
     this.news = "";
     this.app.otherPlan = null;
+    this.app.whose = null;
     this.app.flock = null;
+  }
+  /** Whether the account just linked and the ones already here belong to one student. */
+  async answerWhose(claim: Claim, same: boolean) {
+    this.ready = false;
+    if (!same) {
+      for (const id of claim.others) await this.app.unlink(id);
+      this.app.whose = null;
+      return this.app.sync();
+    }
+    try {
+      if (!(await newDevice(true))) throw new Error();
+    } catch {
+      this.app.error = "Talon couldn't save that. Try again.";
+      return;
+    }
+    const mine = readMeta();
+    if (mine) writeMeta({ ...mine, joined: true });
+    this.app.error = "";
+    this.app.whose = null;
+    await this.start();
   }
 
   private async pull() {
@@ -177,8 +203,14 @@ export class StudentAccount {
     this.work = JSON.stringify(
       (theirs.data as { state?: { assignments?: unknown } } | null)?.state?.assignments ?? null,
     );
-    const mine = readMeta();
+    let mine = readMeta();
     const first = !this.ready;
+    if (mine?.joined) {
+      const same = mine.owner === theirs.owner;
+      const dirty = mine.dirty || (!same && (app.hasWork || app.hasSettings));
+      writeMeta({ owner: theirs.owner, revision: same ? mine.revision : 0, dirty });
+      mine = readMeta();
+    }
     if (mine && mine.owner !== theirs.owner) {
       // A shared computer. The last student's plans are put aside, never sent.
       app.setPlanAside(mine.owner, theirs.owner);

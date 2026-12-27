@@ -5,6 +5,7 @@ import type { Report } from "../core/report/index.ts";
 import { httpReportAsker, type Written } from "../core/written-report/index.ts";
 import { factsKey, reportFacts } from "../core/written-report/facts.ts";
 import { SAMPLE_REPORT } from "../sample/written.ts";
+import { modelFetch } from "./live.ts";
 import type { TalonApp } from "./main.ts";
 import { zone } from "./time.ts";
 
@@ -112,7 +113,7 @@ export class WrittenReports {
     this.asking.add(ask);
     this.held = true;
     this.app.requestUpdate();
-    const text = await httpReportAsker(fetch.bind(globalThis), "/report")(this.facts(open));
+    const text = await httpReportAsker(modelFetch(!this.app.live), "/report")(this.facts(open));
     this.asking.delete(ask);
     if (text) {
       this.answers.set(ask, text);

@@ -71,7 +71,7 @@ Rating = 1000 · ΣScore_LB / ΣT_default. The top sum covers finished work. The
 
 - **Which work counts.** The period is one Flight. Its pool is the homework in the confirmed plan, so taking something out later doesn't help. Unfinished work counts as zero if it's due within 24 hours of confirming the plan. If it's due later, it's left out.
 - **Nothing to score.** An evening with no finished, timed work has no rating (shown as "No rating yet") rather than 0.
-- **Ranking.** A student's rating isn't compared with anyone's, or sent to the Flock, until they've finished three assignments with a T_default of at least 10 minutes. Earlier evenings count toward the three. The student sees their own rating from the first Flight.
+- **Comparing.** A rating goes to the Flock as soon as a Flight has one, from the first finished assignment. A student who hasn't earned one shows as "Flight done", with no number. Early ratings rest on little work, so they can swing a lot from one evening to the next.
 
 Three assignments at difficulty 5, on time, with no breaks and no quiz, would be 1120 with no streak, as in the spec's benchmark. A streak that starts at 0 makes them 1156, 1192 and 1228, so the rating is 1192. With the quiz floor at 1, a finished assignment is worth between 0.2 and 2.50125 times its T_default.
 
@@ -106,10 +106,11 @@ A proposal for the team: make urgency depend on the slot, for example FitScore =
 
 ## 7. Where Talon differs from the spec
 
-Two on purpose:
+Three on purpose:
 
 - **A quiz can't lower a score.** The spec's floor for M_quiz is 0.85, and a quiz under 3 in 5 ends a streak there. In Talon a weak quiz counts the same as skipping it, in both places.
 - **No automatic scheduler (21 to 23).** Students place their own blocks. The one exception is a typed change during a Flight, which rearranges the work that's left (`web/src/core/flight/arrange.ts`). It doesn't use D · μ or the work windows. It keeps work on time first, then weighs finishing early against 10-minute breaks, the student's order and how far blocks are pushed.
+- **No wait before comparing.** The spec ranks a student only after three finished assignments of at least 10 minutes. Talon shows a rating in the Flock from the first one.
 
 The rest because of what Talon knows:
 

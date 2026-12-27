@@ -51,6 +51,8 @@ async function model(page: Page, up = true) {
     await page.route(`**/${name}`, (route) => {
       const body = route.request().postDataJSON();
       asked[name]!.push(body);
+      // The service keeps most of its daily limit for students.
+      expect(route.request().headers()["x-talon-sample"]).toBe("1");
       return up ? route.fulfill({ json: answer(body) }) : route.fulfill({ status: 503 });
     });
   return asked;
@@ -77,7 +79,7 @@ for (const width of [390, 1280])
     test("rates the sample homework live, and again after it's turned off", async ({ page }) => {
       const asked = await model(page);
       await openMock(page);
-      await page.getByLabel(LIVE).first().check();
+      await expect(page.getByLabel(LIVE).first()).toBeChecked();
       expect(await fits(page)).toBe(true);
       await page.screenshot({ path: test.info().outputPath("choice.png") });
       await goOn(page);
@@ -132,13 +134,12 @@ for (const width of [390, 1280])
     test("writes the report live", async ({ page }) => {
       const asked = await model(page);
       await openMock(page);
-      await page.getByLabel(LIVE).first().check();
       await page.getByText("Sample controls", { exact: true }).click();
       await page.getByRole("button", { name: "Jump to next-day" }).click();
       const report = page.getByRole("region", { name: "Written report" });
       await expect(report).toContainText("A live summary: you worked on 5 assignments.");
       expect(asked.report).toHaveLength(1);
-      // The choice lasts for the tab, and the text is kept with the plan.
+      // The text is kept with the plan.
       await page.reload();
       await expect(report).toContainText("A live summary");
       expect(asked.report).toHaveLength(1);
@@ -149,7 +150,6 @@ for (const width of [390, 1280])
     test("shows the saved replies and says so when the model is down", async ({ page }) => {
       await model(page, false);
       await openMock(page);
-      await page.getByLabel(LIVE).first().check();
       await goOn(page);
       await expect(
         page.getByText("Talon AI didn't answer, so some of these are saved replies."),
@@ -170,9 +170,13 @@ for (const width of [390, 1280])
     });
   });
 
-test("mock data asks nothing until it's turned on", async ({ page }) => {
+test("mock data asks nothing once it's turned off", async ({ page }) => {
   const asked = await model(page);
   await openMock(page);
+  await page.getByLabel(LIVE).first().uncheck();
+  // The choice lasts for the tab.
+  await page.reload();
+  await expect(page.getByLabel(LIVE).first()).not.toBeChecked();
   await goOn(page);
   await expect(page.getByText("Estimating…")).toHaveCount(0);
   await page.getByText("Sample controls", { exact: true }).click();
@@ -184,11 +188,48 @@ test("mock data asks nothing until it's turned on", async ({ page }) => {
   expect(count(asked)).toBe(0);
 });
 
-test("a scene link opens as it always has", async ({ page }) => {
+test("saved estimates from before, or from a time without an answer, are asked for again", async ({
+  page,
+}) => {
+  const asked = await model(page);
+  await openMock(page);
+  let up = false;
+  await page.route("**/estimate", (route) => (up ? route.fallback() : route.abort()));
+  await goOn(page);
+  await expect(page.getByText(/some of these are saved replies/)).toBeVisible();
+  await goOn(page);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  up = true;
+  await goOn(page);
+  await page.getByRole("button", { name: /Titration reading/ }).click();
+  await expect(page.getByText("A live reason about Titration reading.")).toBeVisible();
+  expect(asked.estimate).toHaveLength(5);
+});
+
+test("a reload while estimates are on their way picks them up again", async ({ page }) => {
   await model(page);
+  await page.route("**/estimate", () => {});
+  await openMock(page);
+  await goOn(page);
+  await expect(page.getByText("Estimating…").first()).toBeVisible();
+  await page.unroute("**/estimate");
+  await model(page);
+  await page.reload();
+  await expect(page.getByText("Estimating…")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
+});
+
+test("a scene link opens as it always has", async ({ page }) => {
+  const asked = await model(page);
   await page.goto("/?scene=planning");
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
   await expect(page.locator(".goal").getByLabel(LIVE)).toHaveCount(0);
+  await goOn(page);
+  await expect(page.getByText("Estimating…")).toHaveCount(0);
+  await page.goto("/?scene=next-day");
+  await expect(page.getByText("You planned 140 minutes")).toBeVisible();
+  expect(count(asked)).toBe(0);
 });
 
 test("skipping the quiz while it's being written stays skipped", async ({ page }) => {

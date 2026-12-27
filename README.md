@@ -2,7 +2,7 @@
 
 **Plan your own homework evening, see how it really went, and plan the next one better.**
 
-[Open Talon](https://talon-lms.vercel.app) and choose **Turn on mock data**, under the three school buttons, to look around as a made-up student. You don't need an account. Tick **Run Talon AI live** on the first page to have the AI answer live. To skip ahead, open **Sample controls** and press **Jump to next-day** for the report.
+[Open Talon](https://talon-lms.vercel.app) and choose **Turn on mock data**, under the three school buttons, to look around as a made-up student. You don't need an account. Talon AI answers live there, and saved replies show if it doesn't. To skip ahead, open **Sample controls** and press **Jump to next-day** for the report.
 
 ![Dragging homework blocks into an evening around music practice and dinner](docs/images/plan.webp)
 
@@ -115,7 +115,7 @@ bun run build && bun server/live/main.ts
 
 This serves the app at `http://127.0.0.1:4190/`, on this computer only. It opens with a button for each school service, and each button leads to a page with the steps for linking it. This copy can link Blackbaud and Google Classroom. You can also add homework by hand, or turn on mock data to look around as a made-up student. Mock data only lasts for the tab you turned it on in. Once a school is linked, mock data is only available after you sign out in Settings. Mock data and your own plans are saved separately.
 
-Mock data's estimates and written report are the model's own replies, saved with the made-up homework in `web/src/sample/written.ts`. **Run Talon AI live**, on mock data's first page and in **Sample controls**, asks the model for the estimates, the quiz and the report instead, and turns on typed changes during a Flight. It's off until it's ticked and lasts for the tab. If the model doesn't answer, the saved replies show and the page says so. Test dates are always found without the model. **Check plan** is always live: once every block is placed, it sends the plan's titles, classes, times and due dates to the model and shows one thing that works and up to two risks. Calendar event names and notes aren't sent. The button only appears when the model service answers.
+Mock data asks the model live for the estimates, typed changes, the quiz and the report. If the model doesn't answer, the model's own replies saved in `web/src/sample/written.ts` and the saved questions show, and the page says so. Untick **Run Talon AI live**, on mock data's first page or in **Sample controls**, to use only the saved ones in that tab. Pages opened from a `?scene=` link start with the saved ones. Mock data can use at most 40% of the model service's daily limit and 30 requests a minute, so students keep the rest. Test dates are always found without the model. **Check plan** is always live: once every block is placed, it sends the plan's titles, classes, times and due dates to the model and shows one thing that works and up to two risks. Calendar event names and notes aren't sent. The button only appears when the model service answers.
 
 A copy of the app hosted as plain files offers mock data and adding homework by hand. It can link Blackbaud too, with the setup under [Put it on a website](#put-it-on-a-website).
 
@@ -152,19 +152,20 @@ The student only needs their school account. The school login is kept in that br
 
 ### Canvas on a website
 
-Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both stay in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off. Saving the plan on the server and joining Flock still need Blackbaud.
+Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both stay in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off. Saving the plan on the server, alerts on a locked phone and joining the Flock still need Blackbaud or Google Classroom.
 
 ### Google Classroom on a website
 
-Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because opening them would need access to the student's Drive.
+Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. Google also signs a note that says which account linked, and Talon's student service gets only that. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because opening them would need access to the student's Drive.
 
 To turn it on, use the [Google Cloud console](https://console.cloud.google.com/):
 
 1. Create or pick a project and enable the Google Classroom API.
 2. Set up the OAuth consent screen with an External audience. While it's in testing, only the Google addresses you add as test users can sign in, up to 100. Publish the app to let in any Google account.
-3. Add these scopes: `classroom.courses.readonly`, `classroom.coursework.me.readonly` and `classroom.announcements.readonly`.
+3. Add these scopes: `openid`, `classroom.courses.readonly`, `classroom.coursework.me.readonly` and `classroom.announcements.readonly`.
 4. Create an OAuth client of type Web application, with `https://<site>/google/` as an authorized redirect URI. Include the last slash. Each address the site is served from needs its own entry.
 5. Build with the client's ID: `TALON_GOOGLE_CLIENT=<id>.apps.googleusercontent.com bun run build`. The ID is public. Talon doesn't use the client secret, so don't put it in the build.
+6. Set `GOOGLE_CLIENT` to the same ID in `server/students/fly.toml`, so plans, alerts and the Flock work for students without Blackbaud. The service refuses a note made for any other ID.
 
 A school can block apps for its accounts, and accounts for students under 18 need the school's approval. A student there sees Google's own message, and only the school's Google administrator can allow Talon.
 
@@ -189,7 +190,7 @@ Keep `MODEL_KEY` in the service secrets and list trusted web origins in `AI_ORIG
 
 ## Student service
 
-`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A school session proves who the student is once. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session. Each night it puts students in Flock into groups of up to 8 by the kinds of work in their Flight and how hard they are. The app sends only those shares and an average difficulty, and no student's are shown to another.
+`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A Blackbaud session or a note signed by Google proves who the student is once. The service checks the signature with Google's public keys, and saves only a scrambled form of the account's number. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session. A student who links both accounts is asked if both are theirs, and then either one opens the same plan. Each night it puts students in Flock into groups of up to 8 by the kinds of work in their Flight and how hard they are. The app sends only those shares and an average difficulty, and no student's are shown to another.
 
 It also sends an alert when each block starts and ends, so a locked phone hears about it. Set `ALERT_PUBLIC_KEY`, `ALERT_PRIVATE_KEY` (a VAPID key pair) and `ALERT_SITE` to turn alerts on. The machine has to stay on, because alerts go out while nobody has Talon open. On an iPhone, alerts work only after Talon is added to the Home Screen.
 

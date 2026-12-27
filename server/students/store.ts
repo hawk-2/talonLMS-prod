@@ -173,6 +173,10 @@ export function createStore(db: Database, now: () => number = Date.now) {
     CREATE TABLE IF NOT EXISTS placement (
       student TEXT PRIMARY KEY, night TEXT NOT NULL, flock INTEGER NOT NULL, work TEXT NOT NULL
     );
+    -- School accounts that share another account's plan. An account that isn't here has its own.
+    CREATE TABLE IF NOT EXISTS joined (
+      account TEXT PRIMARY KEY, student TEXT NOT NULL
+    );
   `);
   /** 0 when nothing is saved. */
   const planRevision = (student: string): number =>
@@ -385,32 +389,81 @@ export function createStore(db: Database, now: () => number = Date.now) {
     return true;
   });
 
+  /** Whose plan a school account opens. */
+  const studentOf = (account: string): string =>
+    db
+      .query<{ student: string }, [string]>("SELECT student FROM joined WHERE account = ?")
+      .get(account)?.student ?? account;
+  /** Only a hash of each device's login is kept, so this table can't sign anyone in. */
+  const addDevice = (student: string, token: string) => {
+    db.query("DELETE FROM device WHERE used < ?").run(now() - DEVICE_MS);
+    db.query("INSERT INTO device VALUES (?, ?, ?)").run(hash(token), student, now());
+    db.query(
+      `DELETE FROM device WHERE student = ?1 AND hash NOT IN
+       (SELECT hash FROM device WHERE student = ?1 ORDER BY used DESC, rowid DESC LIMIT ?2)`,
+    ).run(student, MAX_DEVICES);
+  };
+  const deviceStudent = (token: string): string | null => {
+    const key = hash(token);
+    const row = db
+      .query<{ student: string; used: number }, [string]>(
+        "SELECT student, used FROM device WHERE hash = ?",
+      )
+      .get(key);
+    if (!row || row.used < now() - DEVICE_MS) return null;
+    if (row.used < now() - DAY)
+      db.query("UPDATE device SET used = ? WHERE hash = ?").run(now(), key);
+    return row.student;
+  };
+  const removeDevice = (token: string) => {
+    db.query("DELETE FROM device WHERE hash = ?").run(hash(token));
+    db.query("DELETE FROM push WHERE device = ?").run(hash(token));
+  };
+  /**
+   * Makes two students one. A plan `from` saved stays in its row, which nothing reads any more, so
+   * joining never destroys one.
+   */
+  const join = (from: string, into: string) => {
+    db.query("UPDATE joined SET student = ? WHERE student = ?").run(into, from);
+    db.query("INSERT OR REPLACE INTO joined VALUES (?, ?)").run(from, into);
+    db.query("UPDATE device SET student = ? WHERE student = ?").run(into, from);
+    for (const table of ["log", "flock", "placement"]) {
+      db.query(`UPDATE OR IGNORE ${table} SET student = ? WHERE student = ?`).run(into, from);
+      db.query(`DELETE FROM ${table} WHERE student = ?`).run(from);
+    }
+    db.query("DELETE FROM alert WHERE student = ?").run(from);
+  };
+  /**
+   * Gives a device its login once a school account has vouched for it. `before` is the login the
+   * device had until this account was linked. "same": it already opens this student's plan, so it
+   * stays. "ask": it opens another student's, and only the person there knows if both are theirs.
+   */
+  const linkDevice = db.transaction(
+    (
+      account: string,
+      token: string,
+      before: string | undefined,
+      may: { join: boolean; ask: boolean },
+    ): "new" | "same" | "joined" | "ask" => {
+      const student = studentOf(account);
+      const last = before ? deviceStudent(before) : null;
+      if (last === student) return "same";
+      if (last && may.ask) return "ask";
+      if (before) removeDevice(before);
+      const both = !!last && may.join;
+      // A plan stays where it is. When both have one, the device's own copy is compared with it.
+      const kept = both && !planRevision(student) ? last : student;
+      if (both) join(kept === last ? student : last, kept);
+      addDevice(kept, token);
+      return both ? "joined" : "new";
+    },
+  );
+
   return {
-    /** Only a hash of each device's login is kept, so this table can't sign anyone in. */
-    addDevice: db.transaction((student: string, token: string) => {
-      db.query("DELETE FROM device WHERE used < ?").run(now() - DEVICE_MS);
-      db.query("INSERT INTO device VALUES (?, ?, ?)").run(hash(token), student, now());
-      db.query(
-        `DELETE FROM device WHERE student = ?1 AND hash NOT IN
-         (SELECT hash FROM device WHERE student = ?1 ORDER BY used DESC, rowid DESC LIMIT ?2)`,
-      ).run(student, MAX_DEVICES);
-    }),
-    deviceStudent(token: string): string | null {
-      const key = hash(token);
-      const row = db
-        .query<{ student: string; used: number }, [string]>(
-          "SELECT student, used FROM device WHERE hash = ?",
-        )
-        .get(key);
-      if (!row || row.used < now() - DEVICE_MS) return null;
-      if (row.used < now() - DAY)
-        db.query("UPDATE device SET used = ? WHERE hash = ?").run(now(), key);
-      return row.student;
-    },
-    removeDevice(token: string) {
-      db.query("DELETE FROM device WHERE hash = ?").run(hash(token));
-      db.query("DELETE FROM push WHERE device = ?").run(hash(token));
-    },
+    studentOf,
+    deviceStudent,
+    removeDevice,
+    linkDevice: (...asked: Parameters<typeof linkDevice>) => linkDevice.immediate(...asked),
     /** Alerts belong to a device's login, so they stop when it signs out or someone else signs in. */
     setPush: db.transaction((token: string, a: PushAddress) => {
       db.query("DELETE FROM push WHERE device = ?").run(hash(token));

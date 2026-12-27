@@ -25,6 +25,8 @@ async function hideSampleControls(page: Page) {
 }
 
 async function open(page: Page, path: string) {
+  // The clips show the saved replies.
+  await page.addInitScript(() => sessionStorage.setItem("talon-live-ai", "0"));
   await page.goto(path);
   await page.locator("talon-app").waitFor();
   await hideSampleControls(page);

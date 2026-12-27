@@ -154,14 +154,12 @@ test("planned work left unfinished counts as zero once it's due, and not before"
   expect(await rated("2026-12-21T13:00:00.000Z")).toBeCloseTo(749.4, 0);
   expect(await rated("2026-12-23T13:00:00.000Z")).toBeCloseTo(868.2, 0);
 });
-test("the rating isn't ranked until three assignments of ten minutes are finished", async () => {
+test("one finished assignment is enough for a rating, and none leaves it empty", async () => {
   const sample = await sampleEvening();
   const { state, flight } = sample;
   state.finishedWork = [];
-  flight.flight.blocks.slice(2).forEach((b) => (b.state = "unconfirmed"));
-  const report = await makeReport(sample);
-  expect(report.rating).not.toBeNull();
-  expect(report.ranked).toBe(false);
-  flight.flight.blocks[2]!.state = "done";
-  expect((await makeReport(sample)).ranked).toBe(true);
+  flight.flight.blocks.slice(1).forEach((b) => (b.state = "unconfirmed"));
+  expect((await makeReport(sample)).rating!.value).toBeGreaterThan(0);
+  flight.flight.blocks[0]!.state = "unconfirmed";
+  expect((await makeReport(sample)).rating).toBeNull();
 });
