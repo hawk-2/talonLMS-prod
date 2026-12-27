@@ -41,7 +41,10 @@ test.afterEach(async () => {
 
 /** A browser with nothing linked, or with a Blackbaud session. `google.who` signs in to Google. */
 async function device(browser: Browser, { session = "", width = 390 } = {}) {
-  const context = await browser.newContext({ viewport: { width, height: 844 } });
+  const context = await browser.newContext({
+    viewport: { width, height: 844 },
+    timezoneId: "America/New_York",
+  });
   open.push(context);
   const google = { who: "gina", note: true, asked: new URLSearchParams() };
   await context.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
@@ -278,10 +281,18 @@ test("when both accounts have a plan, the student picks one", async ({ browser }
   await expect.poll(() => saved(phone.page)).toMatchObject(synced);
 
   const { page } = await device(browser, { session: "alice.laptop" });
+  await page.route("**/estimate", async (r) => {
+    await new Promise((done) => setTimeout(done, 1000));
+    await r.fulfill({ status: 503, json: {} });
+  });
   await box(page, "Acids reading").check();
   await page.getByRole("button", { name: "Plan 1 assignment" }).click();
-  await page.getByRole("button", { name: /Acids reading.*unplaced/ }).focus();
+  // A block can't be placed until its first number is in, and without one there's no plan to ask about.
+  const waiting = page.getByRole("button", { name: /Acids reading.*unplaced/ });
+  await expect(waiting).toBeEnabled();
+  await waiting.focus();
   for (const key of ["Enter", "ArrowDown", "ArrowDown", "Enter"]) await page.keyboard.press(key);
+  await expect(page.getByRole("button", { name: /^Acids reading, editable/ })).toBeVisible();
   await expect.poll(() => saved(page)).toMatchObject({ dirty: false, owner: "alice" });
   await linkAnother(page);
   await whose(page).getByRole("button", { name: "Yes, keep one plan" }).click();
@@ -291,7 +302,15 @@ test("when both accounts have a plan, the student picks one", async ({ browser }
     .poll(() => saved(page))
     .toMatchObject({ dirty: false, owner: "google-gina", revision: 2 });
   await phone.page.reload();
-  await expect(phone.page.getByText("Acids reading").first()).toBeVisible();
+  // Home only lists the next day something is due, so this looks at the plan itself.
+  await phone.page.getByRole("button", { name: "Finish your plan" }).click();
+  await expect(phone.page.getByRole("button", { name: /Acids reading/ }).first()).toBeVisible();
+  await expect(phone.page.getByRole("button", { name: /Cells worksheet/ })).toHaveCount(0);
+  expect(await saved(phone.page)).toMatchObject({
+    dirty: false,
+    owner: "google-gina",
+    revision: 2,
+  });
 });
 
 test("homework still loads when Google sends no note about who linked", async ({ browser }) => {
