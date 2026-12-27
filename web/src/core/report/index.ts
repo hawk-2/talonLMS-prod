@@ -2,9 +2,6 @@ import type { FlightState } from "../flight/index.ts";
 import type { Estimate, Flight, Question, State } from "../records/index.ts";
 import { kindOfAssignment } from "../estimates/kinds.ts";
 import {
-  RANKED_AFTER,
-  RANKED_MINUTES,
-  defaultMinutes,
   difficulty,
   difficultyFor,
   scoringMinutes,
@@ -28,8 +25,6 @@ export interface AssignmentReport {
 export interface Report {
   flightId: string;
   rating: NumberWithSources | null;
-  /** Enough work is finished to compare the rating with other students'. */
-  ranked: boolean;
   /** Assignments in a row, up to 5, that kept the streak. The next Flight starts from it. */
   streak: number;
   assignments: AssignmentReport[];
@@ -112,7 +107,6 @@ export async function makeReport(input: {
   const history: HistoryPoint[] = [];
   const historySeen = new Set<string>();
   const historySources: string[] = [];
-  let longEnough = 0;
   for (const [index, work] of state.finishedWork.entries()) {
     if (
       ids.includes(work.assignmentId) ||
@@ -123,7 +117,6 @@ export async function makeReport(input: {
       continue;
     historySeen.add(work.assignmentId);
     const e = state.estimates.find((item) => item.assignmentId === work.assignmentId);
-    if (defaultMinutes(difficultyOf(e, work.reportedMinutes)) >= RANKED_MINUTES) longEnough++;
     if (e?.complexity == null || e.volume == null) continue;
     history.push({
       difficulty: difficulty(e.complexity, e.volume),
@@ -223,8 +216,7 @@ export async function makeReport(input: {
     attempt,
     courseOfQuestion,
   });
-  for (const { assignmentId, baselineMinutes, focus, personalPace, quiz } of score.assignments) {
-    if (baselineMinutes >= RANKED_MINUTES) longEnough++;
+  for (const { assignmentId, focus, personalPace, quiz } of score.assignments) {
     const item = assignments.find((a) => a.assignmentId === assignmentId);
     if (item) item.parts = { focus, pace: personalPace, quiz };
   }
@@ -275,7 +267,6 @@ export async function makeReport(input: {
   return {
     flightId: id,
     rating: traced(score.rating),
-    ranked: score.rating !== null && longEnough >= RANKED_AFTER,
     streak: score.streak,
     assignments,
     holding,

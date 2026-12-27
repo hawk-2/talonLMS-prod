@@ -1,12 +1,13 @@
+import { deviceLogin } from "./device.ts";
 import { students } from "./students.ts";
 
 // Android Chrome and installed iPhone apps refuse `new Notification()`, so a service worker shows
 // it. Its scope is a folder with no pages, which keeps it out of the way of the sign-in's worker.
 const SCOPE = "/notify/";
 
-/** Set once the server can reach this device, so a locked phone hears about each block. */
-let reachable = false;
-export const serverAlerts = () => reachable;
+/** The login the server can reach this device under, so a locked phone hears about each block. */
+let reachable: string | undefined;
+export const serverAlerts = () => !!reachable && reachable === deviceLogin();
 
 const register = async () => navigator.serviceWorker?.register("/notify-sw.js", { scope: SCOPE });
 
@@ -23,7 +24,7 @@ async function activeWorker() {
 
 /** Gives the server an address for this device's alerts. Does nothing unless they're allowed. */
 export async function connectAlerts(): Promise<void> {
-  if (!canNotify() || reachable) return;
+  if (!canNotify() || serverAlerts()) return;
   try {
     const registration = await activeWorker();
     if (!registration?.pushManager) return;
@@ -42,12 +43,13 @@ export async function connectAlerts(): Promise<void> {
       userVisibleOnly: true,
       applicationServerKey: raw,
     });
-    reachable = (await students("PUT", "alerts", address.toJSON())).status === 200;
+    const { status } = await students("PUT", "alerts", address.toJSON());
+    reachable = status === 200 ? deviceLogin() : undefined;
   } catch {
     /* An open Talon still shows its own. */
   }
 }
-export const disconnectAlerts = () => (reachable = false);
+export const disconnectAlerts = () => (reachable = undefined);
 
 /** Whether the student already allowed notifications on an earlier visit. */
 export const canNotify = () =>

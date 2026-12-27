@@ -96,7 +96,7 @@ for (const [name, headers, cutOff] of [
     await expect(page.getByRole("status")).toHaveText("Linked: merlin:1:10 Cells");
     await expect.poll(() => popup.isClosed()).toBe(true);
     expect(openers).toEqual([!cutOff]);
-    expect(asked[0]!.get("response_type")).toBe("token");
+    expect(asked[0]!.get("response_type")).toBe("token id_token");
     expect(asked[0]!.get("redirect_uri")).toBe(`${ORIGIN}/google/`);
     expect(new Set(tokens)).toEqual(new Set(["Bearer pretend-token"]));
     // A reload keeps the link, and only this key holds the login.

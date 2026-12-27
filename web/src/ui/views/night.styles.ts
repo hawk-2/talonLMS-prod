@@ -86,6 +86,9 @@ export const nightStyles = css`
   .app:has(.flight-scene) .sample-controls {
     margin-bottom: 60px;
   }
+  .app:has(.flight-scene.asks) .sample-controls {
+    margin-bottom: 118px;
+  }
   .night-scene {
     --hold-h: 51px;
     --dock-h: calc(var(--hold-h) + 10px + var(--action-bar-height) + var(--bottom-nav-height));

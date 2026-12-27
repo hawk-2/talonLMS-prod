@@ -363,8 +363,8 @@ test("a finished Flight stays landed after the report is put away, on any device
   const laptop = await device(browser, "alice.laptop", undefined, false);
   await expect.poll(() => saved(laptop.page)).toMatchObject({ owner: "alice" });
   expect(await sent(laptop.page)).toMatchObject(landed);
-  // One finished assignment is too few to be ranked, so the Flock doesn't get the rating yet.
-  await expect.poll(row).toMatchObject({ ...landed, rating: null });
+  // One finished assignment is enough for the Flock to get the rating.
+  await expect.poll(row).toMatchObject({ ...landed, rating: expect.any(Number) });
 });
 
 test("a block finished with the mouse on a computer ends on the phone too", async ({ browser }) => {
