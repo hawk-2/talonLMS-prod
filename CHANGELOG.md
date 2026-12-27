@@ -8,6 +8,8 @@ What changed in each published version of [Talon](https://talon-lms.vercel.app).
 - Mock data asks Talon AI live by default. Untick "Run Talon AI live" on its first page or in Sample controls to use only the saved replies in that tab. If Talon AI doesn't answer, the saved replies show and the page says so.
 - Mock data can use at most 40% of the daily AI limit, so students keep the rest.
 - In mock data with live AI on, the bar at the bottom of a Flight no longer covers the end of Sample controls.
+- Tap an event from a linked Apple or Google calendar on the plan page to free its time for homework, and tap it again to block it. Events removed in an earlier version show as switched off.
+- When a calendar event has a place, Talon asks once how many minutes it is from home and keeps the trip there and back free. It doesn't ask for an address, and places stay in the browser.
 
 ## 1.8.0 (December 27, 2026)
 
