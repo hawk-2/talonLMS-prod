@@ -36,6 +36,14 @@ export function controlsView(app: TalonApp): TemplateResult {
           <option value="600">600×</option>
         </select></label
       >
+      <label
+        ><input
+          type="checkbox"
+          .checked=${app.liveAi}
+          @change=${(e: Event) => app.setLiveAi((e.target as HTMLInputElement).checked)}
+        />
+        Run Talon AI live</label
+      >
       <div class="actions">
         <button @click=${() => app.setScene("planning")}>Reset sample</button
         >${(Object.keys(SCENES) as Scene[]).map((s) => html`<button @click=${() => app.setScene(s)}>Jump to ${s}</button>`)}

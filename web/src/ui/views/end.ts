@@ -33,13 +33,16 @@ export function endView(app: TalonApp): TemplateResult {
             </ul>`
           : nothing
       }
+      ${app.busy ? html`<p class="quiet" role="status">${app.busy}</p>` : nothing}
     </div>
     <div class="action-bar">
       ${
         app.live
           ? html`<button class="primary" @click=${app.nextDay}>See report</button>`
           : html`<button @click=${app.skip}>Skip quiz</button
-              ><button class="primary" @click=${app.quiz}>Take quiz</button>`
+              ><button class="primary" ?disabled=${!!app.busy} @click=${app.quiz}>
+                Take quiz
+              </button>`
       }
     </div>
   </section>`;

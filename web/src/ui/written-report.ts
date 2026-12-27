@@ -4,6 +4,7 @@ import type { Flight, State } from "../core/records/index.ts";
 import type { Report } from "../core/report/index.ts";
 import { httpReportAsker, type Written } from "../core/written-report/index.ts";
 import { factsKey, reportFacts } from "../core/written-report/facts.ts";
+import { SAMPLE_REPORT } from "../sample/written.ts";
 import type { TalonApp } from "./main.ts";
 import { zone } from "./time.ts";
 
@@ -73,6 +74,9 @@ export class WrittenReports {
     const id = `${roundId} ${confirmedAt}`;
     return { open, flight, key, id, ask: `${id} ${key}` };
   }
+  /** Mock data's saved report gives way to a live one, and stays if the model doesn't answer. */
+  private standIn = (flight: Flight) =>
+    this.app.liveAi && flight.written?.summary === SAMPLE_REPORT.summary;
   private find = (roundId: string, confirmedAt?: string): Flight | undefined =>
     this.app.state.flights.find((f) => f.roundId === roundId && f.confirmedAt === confirmedAt);
   private times = (flight: Flight, id: string) =>
@@ -83,19 +87,22 @@ export class WrittenReports {
     const now = this.current;
     if (!now) return null;
     const { written } = now.flight;
-    if (written?.facts === now.key) return written;
-    // Mock data only has the report that came with it.
-    if (!this.app.live || !this.app.helper?.ai) return null;
+    if (written?.facts === now.key && !(this.standIn(now.flight) && this.asking.has(now.ask)))
+      return written;
+    // Mock data only has the report that came with it, unless Talon AI was turned on.
+    if (!this.app.asksAi) return null;
     if (this.asking.has(now.ask)) return "writing";
     if (this.failed.has(now.ask)) return "failed";
-    return !this.settled && this.times(now.flight, now.id) < MOST_TIMES ? "writing" : null;
+    return this.app.live && !this.settled && this.times(now.flight, now.id) < MOST_TIMES
+      ? "writing"
+      : null;
   }
 
   private async write(allowed: boolean) {
     const now = this.current;
-    if (!now || !this.app.live || !this.settled || !this.app.helper?.ai) return;
+    if (!now || !this.app.asksAi || (this.app.live && !this.settled)) return;
     const { open, flight, key, id, ask } = now;
-    if (flight.written?.facts === key || this.asking.has(ask)) return;
+    if ((flight.written?.facts === key && !this.standIn(flight)) || this.asking.has(ask)) return;
     const known = this.answers.get(ask);
     if (known) return this.keep(flight, id, key, known);
     if (!allowed || this.times(flight, id) >= MOST_TIMES) return;
@@ -112,9 +119,12 @@ export class WrittenReports {
       // The Flight may be gone, changed or already written up by another device.
       const kept = this.find(flight.roundId, flight.confirmedAt);
       const shown = this.current;
-      if (kept && kept.written?.facts !== key && (shown?.id !== id || shown.key === key))
-        this.keep(kept, id, key, text);
-    } else this.failed.set(ask, Date.now());
+      const wanted = kept && (kept.written?.facts !== key || this.standIn(kept));
+      if (wanted && (shown?.id !== id || shown.key === key)) this.keep(kept, id, key, text);
+    } else {
+      this.failed.set(ask, Date.now());
+      if (this.standIn(flight)) this.app.flash("Talon AI didn't answer. This is a saved report.");
+    }
     this.app.requestUpdate();
   }
   private keep(flight: Flight, id: string, key: string, text: Written) {

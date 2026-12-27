@@ -426,6 +426,15 @@ export const styles = css`
   .sample-controls label {
     font-size: 13px;
   }
+  .sample-controls label:has([type="checkbox"]) {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .sample-controls [type="checkbox"] {
+    width: auto;
+    margin: 0;
+  }
   .sample-controls button {
     padding: 6px 10px;
     font-size: 13px;

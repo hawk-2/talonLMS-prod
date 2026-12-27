@@ -2,7 +2,7 @@
 
 **Plan your own homework evening, see how it really went, and plan the next one better.**
 
-[Open Talon](https://talon-lms.vercel.app) and choose **Turn on mock data**, under the three school buttons, to look around as a made-up student. You don't need an account. To skip ahead, open **Sample controls** and press **Jump to next-day** for the report.
+[Open Talon](https://talon-lms.vercel.app) and choose **Turn on mock data**, under the three school buttons, to look around as a made-up student. You don't need an account. Tick **Run Talon AI live** on the first page to have the AI answer live. To skip ahead, open **Sample controls** and press **Jump to next-day** for the report.
 
 ![Dragging homework blocks into an evening around music practice and dinner](docs/images/plan.webp)
 
@@ -115,7 +115,7 @@ bun run build && bun server/live/main.ts
 
 This serves the app at `http://127.0.0.1:4190/`, on this computer only. It opens with a button for each school service, and each button leads to a page with the steps for linking it. This copy can link Blackbaud and Google Classroom. You can also add homework by hand, or turn on mock data to look around as a made-up student. Mock data only lasts for the tab you turned it on in. Once a school is linked, mock data is only available after you sign out in Settings. Mock data and your own plans are saved separately.
 
-Mock data's estimates and written report are the model's own replies, saved with the made-up homework in `web/src/sample/written.ts`. **Check plan** is live: once every block is placed, it sends the plan's titles, classes, times and due dates to the model and shows one thing that works and up to two risks. Calendar event names and notes aren't sent. The button only appears when the model service answers.
+Mock data's estimates and written report are the model's own replies, saved with the made-up homework in `web/src/sample/written.ts`. **Run Talon AI live**, on mock data's first page and in **Sample controls**, asks the model for the estimates, the quiz and the report instead, and turns on typed changes during a Flight. It's off until it's ticked and lasts for the tab. If the model doesn't answer, the saved replies show and the page says so. Test dates are always found without the model. **Check plan** is always live: once every block is placed, it sends the plan's titles, classes, times and due dates to the model and shows one thing that works and up to two risks. Calendar event names and notes aren't sent. The button only appears when the model service answers.
 
 A copy of the app hosted as plain files offers mock data and adding homework by hand. It can link Blackbaud too, with the setup under [Put it on a website](#put-it-on-a-website).
 
