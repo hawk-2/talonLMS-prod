@@ -129,13 +129,19 @@ import {
   type Mode,
 } from "./live.ts";
 import { FEED_ID } from "../core/calendar-feed/address.ts";
-import { allBusy, type Calendars, type LinkedCalendar } from "../core/calendar-feed/links.ts";
+import {
+  allBusy,
+  isDistance,
+  type Calendars,
+  type LinkedCalendar,
+} from "../core/calendar-feed/links.ts";
 import {
   CALENDAR_KEY,
   addCalendar,
   checkLink,
   forgetCalendar,
-  leaveOut,
+  keepPlace,
+  switchEvent,
   openCalendars,
   refreshCalendar,
   savedCalendars,
@@ -403,7 +409,7 @@ export class TalonApp extends LitElement {
     this.installing = "";
     this.extensionLinked = false;
     this.gettingExtension = false;
-    this.calendars = { links: [], removed: [] };
+    this.calendars = { links: [], removed: [], places: {} };
     this.readingCalendars = [];
     this.addingCalendar = false;
     this.calendarFailures = {};
@@ -1041,11 +1047,19 @@ export class TalonApp extends LitElement {
     this.calendarError = "";
     this.showCalendars();
   }
+  /** Frees a calendar event's time for homework, or keeps it again. */
+  switchEvent(id: string, on: boolean) {
+    switchEvent(id, on);
+    this.showCalendars();
+  }
+  savePlace(e: SubmitEvent, place: string) {
+    e.preventDefault();
+    const minutes = Number(new FormData(e.target as HTMLFormElement).get("minutes"));
+    if (!isDistance(minutes)) return;
+    keepPlace(place, minutes);
+    this.showCalendars();
+  }
   removeEvent(id: string) {
-    if (id.startsWith(FEED_ID)) {
-      leaveOut(id);
-      this.calendars = savedCalendars();
-    }
     this.state = {
       ...this.state,
       fixedEvents: this.state.fixedEvents.filter((x) => x.id !== id),

@@ -100,6 +100,60 @@ for (const width of [390, 1280]) {
       await expect(said).toHaveCount(0);
     });
 
+    test("a tap frees an event's time, and trips are kept free too", async ({ page }) => {
+      await start(page, "18:00:30");
+      await plan(page);
+      await offer(page).click();
+      await page.evaluate((text) => navigator.clipboard.writeText(text), LINK("away"));
+      await page.getByRole("button", { name: "Paste my link" }).click();
+
+      // Practice is 7 to 8. Talon asks how far it is, and keeps the trip free once it knows.
+      const minutes = page.getByLabel("Minutes from home to Kellerman Pool");
+      await expect(minutes).toBeVisible();
+      await expect(page.getByText("Trip to Swim practice")).toHaveCount(0);
+      await minutes.fill("20");
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(minutes).toHaveCount(0);
+      await expect(page.getByText("Trip to Swim practice")).toBeVisible();
+      await expect(page.getByText("Trip home")).toBeVisible();
+
+      const practice = page.getByRole("button", { name: "Block out Swim practice" });
+      await expect(practice).toHaveAttribute("aria-pressed", "true");
+      await practice.click();
+      await expect(practice).toHaveAttribute("aria-pressed", "false");
+      await expect(page.getByText("Trip home")).toHaveCount(0);
+
+      // Homework fits over it now, with no warning.
+      const block = page.getByRole("button", { name: /Goggles form/ });
+      await block.focus();
+      await page.keyboard.press("Enter");
+      for (let i = 0; i < 13; i++) await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("button", { name: /Goggles form.*7:00/ })).toBeVisible();
+      await expect(page.getByText(/min overlap/)).toHaveCount(0);
+
+      // Back on, it's in the way again.
+      await practice.click();
+      await expect(page.getByText(/min overlap/).first()).toBeVisible();
+
+      // Nothing that's saved with the plan says where practice is.
+      const saved = await page.evaluate(() => [
+        localStorage.getItem("talon-live-ui"),
+        localStorage.getItem("talon-calendar"),
+      ]);
+      expect(saved[0]).toContain("Trip home");
+      expect(saved[0]).not.toContain("Kellerman");
+      expect(saved[1]).toContain("Kellerman");
+
+      // The homework page has the same switch, and the minutes can be changed.
+      await page.getByRole("button", { name: "Back" }).click();
+      await page.getByText("Busy times (2)").click();
+      await expect(minutes).toHaveValue("20");
+      await expect(page.getByRole("checkbox", { name: /Swim practice/ }).first()).toBeChecked();
+      const box = (await minutes.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    });
+
     test("stays away when tonight already has an event", async ({ page }) => {
       await start(page, "18:00:30");
       await page.getByText("Busy times").click();

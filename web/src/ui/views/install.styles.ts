@@ -30,6 +30,30 @@ export const installStyles = css`
     box-sizing: border-box;
     width: 100%;
   }
+  .place {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 6px 10px;
+    margin: 0 0 20px;
+  }
+  .place label {
+    flex: 1 1 200px;
+    max-width: 320px;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .place input {
+    box-sizing: border-box;
+    width: 100%;
+  }
+  .place button {
+    margin: 0;
+  }
+  .place .note {
+    flex-basis: 100%;
+    margin: 0;
+  }
   .feed {
     margin: 0 0 20px;
     padding-bottom: 20px;

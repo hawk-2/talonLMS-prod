@@ -1,7 +1,18 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
 import type { TalonApp } from "../main.ts";
 import type { FixedEvent } from "../../core/records/index.ts";
-import { MAX_CALENDARS, calendarLabels, eventsOf } from "../../core/calendar-feed/links.ts";
+import {
+  MAX_CALENDARS,
+  calendarEvents,
+  calendarLabels,
+  eventsOf,
+} from "../../core/calendar-feed/links.ts";
+import {
+  MOST_TRIP_MINUTES,
+  minutesTo,
+  placeName,
+  placesOf,
+} from "../../core/calendar-feed/places.ts";
 
 const pill = (x: number, y: number, width: number, text: string, on = false) =>
   svg`<rect x=${x} y=${y} width=${width} height="26" rx="8" fill=${on ? "#f2bd6b" : "#fcfdff"}/><text x=${x + width / 2} y=${y + 17.5} text-anchor="middle" font-size="12" font-weight="700" fill="#1a1830">${text}</text>`;
@@ -133,6 +144,40 @@ const guide = (app: TalonApp, after = () => {}) =>
       </label>
       <button ?disabled=${app.addingCalendar}>Import</button>
     </form>`;
+
+/** How far a place is. Talon asks for minutes, so it never needs the student's address. */
+export function placeForm(app: TalonApp, place: string): TemplateResult {
+  const minutes = minutesTo(app.calendars.places, place);
+  return html`<form class="place" @submit=${(e: SubmitEvent) => app.savePlace(e, place)}>
+    <label
+      >Minutes from home to ${placeName(place)}
+      <input
+        name="minutes"
+        type="number"
+        inputmode="numeric"
+        min="0"
+        max=${MOST_TRIP_MINUTES}
+        required
+        .value=${minutes === undefined ? "" : String(minutes)}
+      />
+    </label>
+    <button>Save</button>
+    <p class="note">Enter 0 if it's at home.</p>
+  </form>`;
+}
+
+/** Calendar events on tonight's timeline. */
+export const eventsTonight = (app: TalonApp) =>
+  calendarEvents(app.calendars).filter(
+    (e) =>
+      Date.parse(e.end) > Date.parse(app.opening()) &&
+      Date.parse(e.start) < Date.parse(app.draft.stopTime),
+  );
+/** Asks once about each place tonight that Talon doesn't know yet. */
+export const askPlaces = (app: TalonApp) =>
+  placesOf(eventsTonight(app).filter((e) => e.on))
+    .filter((place) => minutesTo(app.calendars.places, place) === undefined)
+    .map((place) => placeForm(app, place));
 
 const dialogOf = (e: Event) =>
   (e.currentTarget as HTMLElement).closest(".calendar-offer")?.querySelector("dialog");
