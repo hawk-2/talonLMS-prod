@@ -24,11 +24,11 @@ After a student's first visit, Talon opens on Home unless they're in the middle 
 4. **Fly it.** A confirmed plan is called a Flight. Alerts mark each start and end. If something runs over, the student asks for more time and the rest moves around dinner and practice.
 5. **Look back.** An optional quiz covers what they worked on. The next day, a report puts planned and real time side by side and gives two or three things to do next. After a few evenings, a chart shows whether their estimates are getting closer to the real times.
 
-| Home | During a Flight |
-| --- | --- |
-| ![Home, with a hawk on a rooftop, four assignments due tomorrow and a Plan tonight button](docs/images/home.webp) | ![A timer counting down while a hawk flies over a city at dusk](docs/images/flight.webp) |
-| **The report** | **Estimates against real times** |
-| ![A written report with three things to do today](docs/images/report.webp) | ![A chart with a dot for each assignment, above the line when it ran longer than the estimate](docs/images/chart.webp) |
+| Home                                                                                                              | During a Flight                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| ![Home, with a hawk on a rooftop, four assignments due tomorrow and a Plan tonight button](docs/images/home.webp) | ![A timer counting down while a hawk flies over a city at dusk](docs/images/flight.webp)                               |
+| **The report**                                                                                                    | **Estimates against real times**                                                                                       |
+| ![A written report with three things to do today](docs/images/report.webp)                                        | ![A chart with a dot for each assignment, above the line when it ran longer than the estimate](docs/images/chart.webp) |
 
 These pictures use the made-up student, and the chart's history is made up too.
 
@@ -38,15 +38,15 @@ There's also a [browser extension](extension/README.md) that notices time on dis
 
 The model never makes the plan, and there's no chat to do homework in. It has seven small jobs. Code checks each reply before a student sees it, and Talon still works when the model doesn't.
 
-| Job | What the model does | What code does | Without the model |
-| --- | --- | --- | --- |
-| Estimates | Rates difficulty and amount of work from 1 to 10 | Turns ratings into minutes, using the student's own past times | A fixed estimate for that kind of work |
-| Check plan | Names one strength and up to two risks | Drops replies that say where to move a block or use a number that isn't in the plan | Warnings about overlaps and burnout still show |
-| Typed changes | Picks more time, a break or a new start time | Checks it against tonight's plan, then makes the change | The buttons do the same things |
-| Homework check | Says if a visit to a listed site could have been for homework | Accepts only yes, not sure, or no with a reason | The student's word counts |
-| Quiz | Writes questions from the student's own material | Checks each question against its source and skips directions | No quiz, and no lost points |
-| Report | Writes a summary and next steps | Drops text with a number that isn't in the student's data | The page's own sentences |
-| Test dates | Finds tests in what teachers post | Checks that the date is in the sentence it came from | No dates are suggested |
+| Job            | What the model does                                           | What code does                                                                      | Without the model                              |
+| -------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Estimates      | Rates difficulty and amount of work from 1 to 10              | Turns ratings into minutes, using the student's own past times                      | A fixed estimate for that kind of work         |
+| Check plan     | Names one strength and up to two risks                        | Drops replies that say where to move a block or use a number that isn't in the plan | Warnings about overlaps and burnout still show |
+| Typed changes  | Picks more time, a break or a new start time                  | Checks it against tonight's plan, then makes the change                             | The buttons do the same things                 |
+| Homework check | Says if a visit to a listed site could have been for homework | Accepts only yes, not sure, or no with a reason                                     | The student's word counts                      |
+| Quiz           | Writes questions from the student's own material              | Checks each question against its source and skips directions                        | No quiz, and no lost points                    |
+| Report         | Writes a summary and next steps                               | Drops text with a number that isn't in the student's data                           | The page's own sentences                       |
+| Test dates     | Finds tests in what teachers post                             | Checks that the date is in the sentence it came from                                | No dates are suggested                         |
 
 The scoring is in [docs/scoring.md](docs/scoring.md), with every formula and edge case. A quiz can only raise a score.
 
@@ -83,12 +83,12 @@ bun install
 bun run dev
 ```
 
-| Command | What it does |
-| --- | --- |
-| `bun run test:unit` | Unit tests for the app, services, libraries and extension |
+| Command                | What it does                                                     |
+| ---------------------- | ---------------------------------------------------------------- |
+| `bun run test:unit`    | Unit tests for the app, services, libraries and extension        |
 | `bun run test:browser` | Builds the app and runs it in Chromium on phone and laptop sizes |
-| `bun run typecheck` | Type check |
-| `bun run build` | Production build |
+| `bun run typecheck`    | Type check                                                       |
+| `bun run build`        | Production build                                                 |
 
 Browser tests use Playwright's Chromium; install it with `bunx playwright install chromium`, or set `CHROMIUM_PATH` to an installed Chrome executable.
 
@@ -98,12 +98,12 @@ To jump into the made-up evening, add `?scene=planning`, `?scene=block-ending`, 
 
 Talon builds from checked-in snapshots so it can run without sibling repositories. Each package has its own entry point, tests and license. Use the standalone repositories for library changes and update the corresponding snapshot and revision together.
 
-| Library | Responsibility | Source revision |
-| --- | --- | --- |
-| [@hawk2/weaver](packages/weaver/README.md) | Schedule tasks around fixed events and replan | `4309dd1482dd7c5c7ca01be457ab17632d599e55` |
-| [@hawk2/myna](packages/myna/README.md) | Call AI models and validate replies | `165c43f8f7ac98b243f595f67388756705860988` |
-| [@hawk2/osprey](packages/osprey/README.md) | Link school accounts and load homework | `527a6fd39fb31616eaa7a7340da85f94acef339f` |
-| [@hawk2/rook](packages/rook/README.md) | Handle gateway requests, access checks and storage | `7de8356e179dca3cf1e79b74770003c5d0d79bdd` |
+| Library                                    | Responsibility                                     | Source revision                            |
+| ------------------------------------------ | -------------------------------------------------- | ------------------------------------------ |
+| [@hawk2/weaver](packages/weaver/README.md) | Schedule tasks around fixed events and replan      | `4309dd1482dd7c5c7ca01be457ab17632d599e55` |
+| [@hawk2/myna](packages/myna/README.md)     | Call AI models and validate replies                | `165c43f8f7ac98b243f595f67388756705860988` |
+| [@hawk2/osprey](packages/osprey/README.md) | Link school accounts and load homework             | `527a6fd39fb31616eaa7a7340da85f94acef339f` |
+| [@hawk2/rook](packages/rook/README.md)     | Handle gateway requests, access checks and storage | `7de8356e179dca3cf1e79b74770003c5d0d79bdd` |
 
 The [Alula theme](https://github.com/hawk-2/alula/blob/ea7f236a881e6dda6b174249fb8a07632ef3d4f3/packages/alula/src/talon.ts) supplies day and night colors, typography, responsive spacing and controls. Keep the source in Alula. The web build imports its copy from `web/vendor/alula/talon.ts`. Keep screen-specific layouts in `web/src/ui`.
 
@@ -152,7 +152,7 @@ The student only needs their school account. The school login is kept in that br
 
 ### Canvas on a website
 
-Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both stay in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off. Saving the plan on the server and joining Flock still need Blackbaud.
+Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both stay in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off. Saving the plan on the server, alerts on a locked phone and joining the Flock still need Blackbaud or Google Classroom.
 
 ### Files, scans and photos
 
@@ -160,16 +160,17 @@ Talon reads PDF, Word, PowerPoint and text files in the browser. Pages that are 
 
 ### Google Classroom on a website
 
-Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because reading all of a student's Drive would need Google's review. **Open files from Google** asks for a narrower permission (`drive.file`) in Google's own window, then shows that assignment's files in Google's picker. Talon can open only the ones the student picks. That login isn't saved.
+Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. Google also signs a note that says which account linked, and Talon's student service gets only that. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because reading all of a student's Drive would need Google's review. **Open files from Google** asks for a narrower permission (`drive.file`) in Google's own window, then shows that assignment's files in Google's picker. Talon can open only the ones the student picks. That login isn't saved.
 
 To turn it on, use the [Google Cloud console](https://console.cloud.google.com/):
 
 1. Create or pick a project and enable the Google Classroom API.
 2. Set up the OAuth consent screen with an External audience. While it's in testing, only the Google addresses you add as test users can sign in, up to 100. Publish the app to let in any Google account.
-3. Add these scopes: `classroom.courses.readonly`, `classroom.coursework.me.readonly` and `classroom.announcements.readonly`.
+3. Add these scopes: `openid`, `classroom.courses.readonly`, `classroom.coursework.me.readonly` and `classroom.announcements.readonly`.
 4. Create an OAuth client of type Web application, with `https://<site>/google/` as an authorized redirect URI. Include the last slash. Each address the site is served from needs its own entry.
 5. Build with the client's ID: `TALON_GOOGLE_CLIENT=<id>.apps.googleusercontent.com bun run build`. The ID is public. Talon doesn't use the client secret, so don't put it in the build.
-6. To let students open attached files, also enable the Google Drive and Google Picker APIs and add the `drive.file` scope, which Google counts as non-sensitive. Create an API key limited to the Google Picker API and to the sites `https://<site>/*` and `https://docs.google.com/*`, then add `TALON_GOOGLE_PICKER=<key>` to the build. The key can be seen in the page, so keep those limits on. Without it, the button doesn't show.
+6. Set `GOOGLE_CLIENT` to the same ID in `server/students/fly.toml`, so plans, alerts and the Flock work for students without Blackbaud. The service refuses a note made for any other ID.
+7. To let students open attached files, also enable the Google Drive and Google Picker APIs and add the `drive.file` scope, which Google counts as non-sensitive. Create an API key limited to the Google Picker API and to the sites `https://<site>/*` and `https://docs.google.com/*`, then add `TALON_GOOGLE_PICKER=<key>` to the build. The key can be seen in the page, so keep those limits on. Without it, the button doesn't show.
 
 A school can block apps for its accounts, and accounts for students under 18 need the school's approval. A student there sees Google's own message, and only the school's Google administrator can allow Talon.
 
@@ -194,7 +195,7 @@ Keep `MODEL_KEY` in the service secrets and list trusted web origins in `AI_ORIG
 
 ## Student service
 
-`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A school session proves who the student is once. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session. Each night it puts students in Flock into groups of up to 8 by the kinds of work in their Flight and how hard they are. The app sends only those shares and an average difficulty, and no student's are shown to another.
+`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A Blackbaud session or a note signed by Google proves who the student is once. The service checks the signature with Google's public keys, and saves only a scrambled form of the account's number. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session. A student who links both accounts is asked if both are theirs, and then either one opens the same plan. Each night it puts students in Flock into groups of up to 8 by the kinds of work in their Flight and how hard they are. The app sends only those shares and an average difficulty, and no student's are shown to another.
 
 It also sends an alert when each block starts and ends, so a locked phone hears about it. Set `ALERT_PUBLIC_KEY`, `ALERT_PRIVATE_KEY` (a VAPID key pair) and `ALERT_SITE` to turn alerts on. The machine has to stay on, because alerts go out while nobody has Talon open. On an iPhone, alerts work only after Talon is added to the Home Screen.
 

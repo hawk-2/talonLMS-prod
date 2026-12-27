@@ -15,7 +15,7 @@ import {
   type Account,
   type AssignmentContent,
 } from "@hawk2/osprey";
-import { deviceLogin, forgetDevice } from "./device.ts";
+import { claimDevice, leaveDevice } from "./device.ts";
 import { clearSchoolCookies } from "./school-cookies.ts";
 import type { SchoolHomework } from "../core/live/index.ts";
 import type { AccountId, AccountStatus, HelperStatus, LinkForm } from "./live.ts";
@@ -128,6 +128,7 @@ function keepUsername(name: string) {
 }
 
 export const schoolSession = () => saved()?.blackbaud?.session;
+export const googleNote = () => googleReader.note();
 
 const request = (url: string, init: RequestInit = {}) => {
   const limit = AbortSignal.timeout(60_000);
@@ -173,6 +174,7 @@ const current = (): HelperStatus => ({
       name: "Blackbaud",
       ready: true,
       linked: Boolean(saved()),
+      vouches: Boolean(saved()),
       username: username(),
       signIn,
     },
@@ -181,6 +183,7 @@ const current = (): HelperStatus => ({
       name: "Google Classroom",
       ready: googleReady,
       linked: googleReader.linked(),
+      vouches: Boolean(googleNote()),
       ...(googleReader.stopped() ? { stopped: RAN_OUT } : {}),
       files: googlePicks,
       signIn: jobs.google.signIn,
@@ -215,7 +218,10 @@ function linkReader(id: ReaderId, start: (signal: AbortSignal) => Promise<void>)
   job.signIn = { state: id === "google" ? "waiting" : "finishing" };
   start(job.stop.signal).then(
     () => {
-      if (turn === job.turn) job.signIn = { state: "idle" };
+      if (turn === job.turn) {
+        if (id === "google" && googleNote()) claimDevice("google");
+        job.signIn = { state: "idle" };
+      }
       // The student pressed Cancel and then finished in the other window anyway.
       else if (job.cancelled) void READERS[id].unlink();
     },
@@ -317,8 +323,7 @@ async function complete(mine: number, attempt: string, callback: string, name: s
   try {
     const blackbaud = await finishSignIn(request, "", "", attempt, callback);
     if (mine !== attemptNumber) return;
-    // Whoever linked now may not be who used this device before.
-    forgetDevice();
+    claimDevice("blackbaud");
     save({ teamCode: "", blackbaud });
     keepUsername(name);
     signIn = { state: "idle" };
@@ -395,19 +400,18 @@ async function signInQuietly(): Promise<Account | undefined> {
 /** Signs out of one account. The others and the plan stay. */
 export async function unlink(account: AccountId): Promise<HelperStatus> {
   cancelLink(account);
-  if (account !== "blackbaud") {
-    if (account === "canvas") canvasTyped = "";
-    await READERS[account].unlink();
-    return current();
-  }
-  const device = deviceLogin();
+  const device = leaveDevice(account);
   if (device)
     void fetch("/students/device", {
       method: "DELETE",
       headers: { "x-talon-blackbaud-session": device },
       keepalive: true,
     }).catch(() => {});
-  forgetDevice();
+  if (account !== "blackbaud") {
+    if (account === "canvas") canvasTyped = "";
+    await READERS[account].unlink();
+    return current();
+  }
   forget();
   keepUsername("");
   await clearSchoolCookies();

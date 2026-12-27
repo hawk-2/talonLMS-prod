@@ -9,6 +9,12 @@ What changed in each published version of [Talon](https://talon-lms.vercel.app).
 - "Open files from Google" lets a student pick which of an assignment's Google Classroom files Talon can read. Google asks for that by itself, so linking Google Classroom hasn't changed.
 - If only the first pages of a long file were read, Talon says so.
 
+## 1.8.0 (December 27, 2026)
+
+- Google Classroom works without Blackbaud for everything Talon saves: the same plan on every device, alerts on a locked phone and the Flock. Google tells Talon's server which account linked, and the server still can't open a student's classes. Anyone who linked before this version links once more to turn it on.
+- A student who links both Blackbaud and Google Classroom can keep one plan for the two. Talon asks first, in case someone else is using the same computer.
+- Signing out of one account keeps the plan saving as long as another account on the same plan is still linked.
+
 ## 1.7.0 (December 27, 2026)
 
 - Mock data can run Talon AI live on the sample homework. Tick "Run Talon AI live" on its first page or in Sample controls to get live estimates, typed changes, a quiz and a report. It's off until you tick it.

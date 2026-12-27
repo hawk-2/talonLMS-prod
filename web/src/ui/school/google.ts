@@ -23,6 +23,8 @@ const WAIT_MS = 10 * 60_000;
 /** One request, and one whole read. */
 const REQUEST_MS = 20_000;
 const READ_MS = 60_000;
+/** Asks Google to also sign a note that says which account linked. It opens nothing by itself. */
+const WHO = "openid";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 10;
 /** Google lists the newest classes first. */
@@ -39,6 +41,8 @@ interface Login {
   /** Empty once Google has refused it. */
   token: string;
   until: number;
+  /** Google's signed note about which account this is. Missing if Google sent none. */
+  note?: string;
 }
 interface Course {
   id?: string;
@@ -134,8 +138,24 @@ const lines = (...parts: (string | undefined)[]) =>
 /** The helper joins ids with colons, so one that holds a colon can't be used. */
 const usable = (id: string | undefined): id is string => Boolean(id) && !id!.includes(":");
 
+/** The note, if it was made for this sign-in. Talon's server checks the signature. */
+function noteIn(answer: URLSearchParams, nonce: string): string | undefined {
+  const note = answer.get("id_token") ?? "";
+  try {
+    const body = note.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+    return (JSON.parse(atob(body)) as { nonce?: unknown }).nonce === nonce ? note : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The access Google gave, or an error a student can read. */
-export function readAnswer(answer: URLSearchParams, now: number, scopes = SCOPES): Login {
+export function readAnswer(
+  answer: URLSearchParams,
+  now: number,
+  nonce = "",
+  scopes = SCOPES,
+): Login {
   const error = answer.get("error");
   if (error === "access_denied")
     throw new Error("Talon wasn't given permission. Link it again and choose Continue.");
@@ -152,7 +172,8 @@ export function readAnswer(answer: URLSearchParams, now: number, scopes = SCOPES
     throw new Error("Talon needs every box ticked on Google's page. Link it again.");
   // A minute early, so a read doesn't start on a login that's about to end.
   const seconds = Number(answer.get("expires_in")) || 3600;
-  return { token, until: now + (seconds - 60) * 1000 };
+  const note = noteIn(answer, nonce);
+  return { token, until: now + (seconds - 60) * 1000, ...(note ? { note } : {}) };
 }
 
 /** At most `max` of the given jobs run at the same time. */
@@ -186,6 +207,8 @@ export interface GoogleReader extends SchoolReader {
   picks(): Promise<boolean>;
   /** Asks the student which of an assignment's files Talon can read, and gets those. */
   pick(id: string): Promise<FoundFile[]>;
+  /** Google's note about who linked, while it's still good. */
+  note(): string | undefined;
 }
 
 export function createGoogleReader(browser: Browser = real): GoogleReader {
@@ -459,6 +482,7 @@ export function createGoogleReader(browser: Browser = real): GoogleReader {
     ready: async () => Boolean(await clientId()),
     linked: () => Boolean(working()),
     stopped: () => Boolean(saved()) && !working(),
+    note: () => (working() ? saved()?.note : undefined),
     async link(signal) {
       cancel?.("Google's sign-in was started again.");
       // Opened before anything is waited for, or the browser takes it for an unwanted pop-up.
@@ -466,6 +490,7 @@ export function createGoogleReader(browser: Browser = real): GoogleReader {
       if (!tab)
         throw new Error("Your browser blocked Google's window. Allow pop-ups, then try again.");
       const state = crypto.randomUUID();
+      const nonce = crypto.randomUUID();
       try {
         const waiting = answerTo(state, tab);
         signal?.addEventListener("abort", () => cancel?.("Google's sign-in was stopped."), {
@@ -481,15 +506,16 @@ export function createGoogleReader(browser: Browser = real): GoogleReader {
         const search = new URLSearchParams({
           client_id: id,
           redirect_uri: `${location.origin}/google/`,
-          response_type: "token",
-          scope: SCOPES.join(" "),
+          response_type: "token id_token",
+          scope: [WHO, ...SCOPES].join(" "),
           state,
+          nonce,
           // Many students are signed in to their own account as well as the school's.
           prompt: "select_account",
         });
         if (!tab.closed)
           tab.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${search}`;
-        save(readAnswer(await waiting, browser.now()));
+        save(readAnswer(await waiting, browser.now(), nonce));
       } finally {
         tab.close();
       }
@@ -575,7 +601,7 @@ export function createGoogleReader(browser: Browser = real): GoogleReader {
           });
           if (!tab.closed)
             tab.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${search}`;
-          drive = readAnswer(await waiting, browser.now(), [PICKED_FILES]);
+          drive = readAnswer(await waiting, browser.now(), "", [PICKED_FILES]);
         }
       } finally {
         tab?.close();
