@@ -155,6 +155,22 @@ Feather onBody(vec3 p) {
   float gap = (n < 1.0 && side < 0.0) || (n > 11.0 && side > 0.0) ? 1.0 : (half_ - abs(side)) * wide;
   return Feather(min(gap, (0.97 - 0.07 * pow(abs(side), 2.4) - t) * 0.735), t, side, wide, any_(floor(n), 5.0), 2.0);
 }
+// An eye sits on each side of the head, just behind the bill, in a dark ring. The brow runs over it and down
+// toward the bill, and hides the top of it. That slope is what makes a hawk look stern.
+const vec3 EYE = vec3(0.076, 0.640, 0.443), AHEAD = vec3(-0.314, 0.949, 0.0), OVER = vec3(-0.237, -0.079, 0.968);
+vec3 withEye(vec3 c, vec3 p, vec3 ink, vec3 pale) {
+  vec3 from = vec3(abs(p.x), p.yz) - EYE;
+  vec2 q = vec2(dot(from, AHEAD), dot(from, OVER));
+  float r = length(q), above = q.y - (0.0145 - 0.34 * q.x - 4.0 * q.x * q.x);
+  float brow = 0.0062 * sqrt(clamp((q.x + 0.044) / 0.03, 0.0, 1.0) * clamp((0.054 - q.x) / 0.03, 0.0, 1.0));
+  // Paler feathers over the brow.
+  c = mix(c, pale, 0.32 * (1.0 - smoothstep(0.0, 0.004, abs(above - 0.0125) - 0.7 * brow)) * step(r, 0.08));
+  c = mix(ink, c, cut(0.0275, r));
+  vec3 eye = mix(vec3(0.007), vec3(1.0, 0.560, 0.045), cut(0.0108, r));
+  eye = mix(vec3(1.0), eye, cut(0.0042, length(q - vec2(0.0065, 0.0045))));
+  c = mix(eye, c, max(cut(0.0212, r), cut(0.0, above)));
+  return mix(ink, c, max(cut(brow, abs(above - 0.003)), step(brow, 1e-5)));
+}
 void main() {
   vec3 mantle = colors[0], wing = colors[1], end = colors[2], belly = colors[3], pale = colors[4], ends = colors[5], ink = colors[6], bill = colors[7], tail = colors[8];
   vec3 c = ink;
@@ -210,6 +226,7 @@ void main() {
     }
     // The side away from the sun.
     c = mix(c, ink, 0.38 * shade * (1.0 - sm(-0.5, -0.05, spot.x)));
+    if (part.x + part.y < 0.5) c = withEye(c, spot, ink, mix(mantle, belly, 0.6));
     c = mix(c, bill, cut(0.71, y));
     c = mix(c, GOLD, part.x * (1.0 - cut(0.1695, spot.z)));
     c = mix(c, ink, cut(0.5, talon * grip));

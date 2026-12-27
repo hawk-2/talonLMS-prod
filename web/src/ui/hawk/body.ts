@@ -200,7 +200,12 @@ export class Body {
       this.around[i * 2 + 1] = Math.atan2(y, x);
     }
     const feet = rest.subarray(FIRST_FOOT * 3);
-    this.toe = gripOf(feet, leg);
+    const own = model.triangles.subarray((SIZES.body + SIZES.wing * 2) * 3);
+    this.toe = gripOf(
+      feet,
+      leg,
+      own.map((i) => i - FIRST_FOOT),
+    );
     for (let i = 0; i < FEET; i++) {
       const z = feet[i * 3 + 2]!;
       this.swing[i] = ease(0.255, 0.2, z);

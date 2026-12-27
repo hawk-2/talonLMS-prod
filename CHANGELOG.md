@@ -2,6 +2,11 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.10.0 (December 27, 2026)
+
+- The hawk has eyes, with a dark brow over each. It turns its head to its right more often, so they show.
+- Its folded wings, tail and toes no longer go through each other as it lands, sits and takes off.
+
 ## 1.9.0 (December 27, 2026)
 
 - The Flock shows a rating from the first finished assignment.

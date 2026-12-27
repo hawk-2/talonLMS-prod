@@ -48,10 +48,21 @@ const STAND = 0.72;
 /** How long before it touches down the hawk starts to brake, and how long it takes to get going again. */
 export const BRAKE_MS = 650;
 export const LEAVE_MS = 380;
-/** What a hawk on its perch looks at, one after another. It turns its head fast and then holds it. */
-const GLANCES = [0.25, 0.62, 0.62, -0.1, 0.4, 0.1, 0.75, 0.3, -0.25, 0.5];
+/**
+ * What a hawk on its perch looks at, one after another. It turns its head fast and then holds it. Below 0 is
+ * to its right, where its eye shows.
+ */
+const GLANCES = [-0.25, -0.6, -0.6, 0.1, -0.4, -0.1, -0.7, 0.5, -0.3, -0.5];
 const GLANCE_MS = 2300;
 const SHRUG_MS = 13000;
+
+/** In the air it looks to its right for a moment, this far and this often. */
+const LOOK = -0.5;
+const LOOK_MS = 8000;
+const lookRight = (wind: number) => {
+  const t = wind % LOOK_MS;
+  return LOOK * part(t, 3000, 3350) * (1 - part(t, 5400, 5750));
+};
 
 /**
  * How a hawk holds itself `ms` after touching down, or before it if that's negative: how far its beat
@@ -81,7 +92,7 @@ function perched(ms: number): { stopped: number; pose: number[] } {
   return {
     stopped: part(ms, -60, 260),
     pose: [
-      -0.25 * brake * (1 - down) + settled * (0.05 + 0.02 * breath) + 0.12 * shrug,
+      -0.25 * brake * (1 - down) + settled * (0.05 + 0.02 * breath) + 0.04 * shrug,
       0.03 * settled * Math.sin(rest * 0.0007),
       0.5 * brake * (1 - down) - 0.75 * down + 0.1 * shrug,
       stand - reach,
@@ -174,12 +185,14 @@ class Wings {
     this.head = (this.head + passed * rate) % SHAPE.flight.length;
     const shape = flightAt(this.head);
     shape.push(...air(shape[1]!, this.wind));
+    const ms = now - this.touch;
+    // The wings stay open and the hawk level while it looks.
+    shape.push(0, 0, lookRight(this.wind) * (1 - part(ms, -BRAKE_MS - 350, -BRAKE_MS)));
     if (this.leaving) {
       const share = 1 - part(now, this.left, this.left + LEAVE_MS);
       if (share) blend(shape, this.leaving, share);
       else this.leaving = undefined;
     }
-    const ms = now - this.touch;
     if (ms > -BRAKE_MS) {
       // Braking takes hard work.
       if (ms < 0) this.push(0.75);
