@@ -10,6 +10,7 @@ What changed in each published version of [Talon](https://talon-lms.vercel.app).
 - In mock data with live AI on, the bar at the bottom of a Flight no longer covers the end of Sample controls.
 - Tap an event from a linked Apple or Google calendar on the plan page to free its time for homework, and tap it again to block it. Events removed in an earlier version show as switched off.
 - When a calendar event has a place, Talon asks once how many minutes it is from home and keeps the trip there and back free. It doesn't ask for an address, and places stay in the browser.
+- Quiz answers sit next to their letter again. On wide screens they had moved to the right edge.
 
 ## 1.8.0 (December 27, 2026)
 
