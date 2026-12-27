@@ -1,8 +1,14 @@
 import { expect, test } from "bun:test";
 import { sampleState } from "../../web/src/sample/index.ts";
-import { createQuestionGenerator, questionMessages, SYSTEM_MESSAGE } from "./generate.ts";
-import { quizRoute } from "./server.ts";
-import { wikipediaSource } from "./wikipedia.ts";
+import {
+  ARTICLE_MESSAGE,
+  createQuestionGenerator,
+  questionMessages,
+  SYSTEM_MESSAGE,
+} from "./generate.ts";
+import { createResearcher } from "./research.ts";
+import { articleRoute, quizRoute } from "./server.ts";
+import { openingText, wikipediaSource } from "./wikipedia.ts";
 
 const sample = sampleState("planning");
 const input = {
@@ -104,5 +110,92 @@ test("route handles invalid input and failed generation", async () => {
   expect(await route.handler({ ...req, body: JSON.stringify(input) })).toMatchObject({
     status: 200,
     body: { questions: [] },
+  });
+});
+
+const worksheet = {
+  id: "corvus:9",
+  title: "Titration worksheet",
+  course: "Chemistry",
+  type: "worksheet",
+  instructions: "Finish the titration problems on page 40.",
+};
+/** A model that answers with `reply`, and a Wikipedia that has the articles in `pages`. */
+function web(reply: unknown, pages: Record<string, object>) {
+  const sent = { model: [] as string[], wikipedia: [] as URL[] };
+  const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.hostname !== "en.wikipedia.org") {
+      sent.model.push(String(init?.body));
+      return Response.json({ choices: [{ message: { content: JSON.stringify(reply) } }] });
+    }
+    sent.wikipedia.push(url);
+    const title = url.searchParams.get("titles")!;
+    const fullurl = `https://en.wikipedia.org/wiki/${title}`;
+    return Response.json({
+      query: {
+        pages: [title in pages ? { title, fullurl, ...pages[title] } : { title, missing: true }],
+      },
+    });
+  }) as typeof fetch;
+  const find = createResearcher({ apiKey: "test", fetchFn, log: () => {} });
+  return { sent, find };
+}
+test("an article is found by title, and Wikipedia is sent nothing else", async () => {
+  const { sent, find } = web(
+    { titles: ["Titration worksheets", "Titration"] },
+    { Titration: { extract: "Titration measures concentration." } },
+  );
+  expect(await find(worksheet)).toMatchObject({
+    assignmentId: worksheet.id,
+    kind: "wikipedia",
+    link: "https://en.wikipedia.org/wiki/Titration",
+    text: "Titration measures concentration.",
+  });
+  expect(sent.wikipedia.map((u) => u.searchParams.get("titles"))).toEqual([
+    "Titration worksheets",
+    "Titration",
+  ]);
+  for (const url of sent.wikipedia) {
+    expect(url.href).not.toContain("corvus");
+    expect(url.href).not.toContain("40");
+  }
+  // The model isn't told the assignment's id either.
+  expect(sent.model[0]).not.toContain("corvus");
+});
+test("no article comes from a form, a list of meanings, a link or a missing page", async () => {
+  const none = web({ titles: [] }, {});
+  expect(await none.find(worksheet)).toBeNull();
+  expect(none.sent.wikipedia).toHaveLength(0);
+  const meanings = web(
+    { titles: ["Mercury"] },
+    { Mercury: { extract: "Mercury may refer to:", pageprops: { disambiguation: "" } } },
+  );
+  expect(await meanings.find(worksheet)).toBeNull();
+  const odd = web({ titles: ["https://example.com", "A|B", "me@example.com", 4] }, {});
+  expect(await odd.find(worksheet)).toBeNull();
+  expect(odd.sent.wikipedia).toHaveLength(0);
+  expect(await web({ titles: ["Nowhere"] }, {}).find(worksheet)).toBeNull();
+});
+test("article text drops headings and stops between paragraphs", () => {
+  const long = "Word ".repeat(1000).trim();
+  expect(openingText(`Opening.\n\n\n== History ==\n${long}\n=== Later ===\n${long}`)).toBe(
+    `Opening.\n${long}`,
+  );
+});
+test("only an article source adds the article rule to the prompt", () => {
+  const source = { ...input.source, kind: "wikipedia" as const };
+  expect(questionMessages({ ...input, source })[0]!.content).toContain(ARTICLE_MESSAGE);
+  expect(questionMessages(input)[0]!.content).toBe(SYSTEM_MESSAGE);
+});
+test("the article route checks its input and survives a failed lookup", async () => {
+  const route = articleRoute(async () => {
+    throw new Error();
+  });
+  const req = { method: "POST", path: "/quiz/article", query: "", headers: {} };
+  expect(await route.handler({ ...req, body: "{}" })).toMatchObject({ status: 400 });
+  expect(await route.handler({ ...req, body: JSON.stringify(worksheet) })).toEqual({
+    status: 200,
+    body: { source: null },
   });
 });

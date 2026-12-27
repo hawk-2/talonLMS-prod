@@ -71,6 +71,7 @@ import {
   dueReviews,
   knownWork,
   makeQuiz,
+  needsArticle,
   recordResults,
   reviewFor,
   skipQuiz,
@@ -109,6 +110,7 @@ import { band, bottomNav, cardFor, isNight } from "./views/shell.ts";
 import {
   accountOf,
   askDates,
+  askArticle,
   askOrStop,
   askQuestions,
   helperStatus,
@@ -2075,6 +2077,7 @@ export class TalonApp extends LitElement {
             ],
           };
       }
+      if (action.type === "done") this.findArticles();
       if (r.state.deferred.length) this.message = "Some work no longer fits. Choose what to defer.";
       // A finished block gets its check mark, and the next page's title would sit under the note.
       else if (action.type !== "done") this.flash("Plan updated.");
@@ -2218,6 +2221,31 @@ export class TalonApp extends LitElement {
     );
     return this.state.assignments.filter((a) => done.has(a.id));
   }
+  private lookedUp = new Set<string>();
+  /**
+   * Looks up an article for finished work with nothing to quiz on. It starts as soon as work is
+   * done, so the quiz is usually ready to offer by the time the report opens.
+   */
+  private findArticles() {
+    if (!this.live || !this.helper?.ai) return;
+    const done = new Set(
+      (this.runner?.flight ?? this.draft).blocks
+        .filter((b) => b.kind === "homework" && b.state === "done")
+        .map((b) => b.assignmentId),
+    );
+    for (const a of this.state.assignments) {
+      if (!done.has(a.id) || a.course === EXTERNAL || this.lookedUp.has(a.id)) continue;
+      if (!needsArticle(a, this.state.sources)) continue;
+      this.lookedUp.add(a.id);
+      void askArticle(a).then((source) => {
+        // The student may have signed out, or added notes, while it was being found.
+        const work = this.state.assignments.find((x) => x.id === a.id);
+        if (!source || !this.live || !work || !needsArticle(work, this.state.sources)) return;
+        this.state = { ...this.state, sources: [...this.state.sources, source] };
+        this.save();
+      });
+    }
+  }
   /** What a quiz could ask about, each with the text it would come from. */
   get quizWork(): { work: Assignment; source: Source }[] {
     return this.finishedTonight.flatMap((work) => {
@@ -2225,9 +2253,12 @@ export class TalonApp extends LitElement {
       return source ? [{ work, source }] : [];
     });
   }
-  /** Finished work with nothing to study from, which the student's own notes would fix. */
+  /** Finished work with no study text of its own, which the student's notes would fix. */
   get needsNotes(): Assignment[] {
-    return this.finishedTonight.filter((a) => !chooseSource(a, this.state.sources));
+    return this.finishedTonight.filter((a) => {
+      const source = chooseSource(a, this.state.sources);
+      return !source || source.kind === "wikipedia";
+    });
   }
   get quizAnswered(): boolean {
     return this.state.quizAttempts.some((a) => a.flightId === this.draft.roundId);
@@ -2346,6 +2377,7 @@ export class TalonApp extends LitElement {
   nextDay() {
     if (this.live) {
       this.screen = "next-day";
+      this.findArticles();
       void this.loadReport(true);
       this.save();
       scrollTo(0, 0);

@@ -18,9 +18,18 @@ export const SYSTEM_MESSAGE = [
   'Return JSON: {"questions":[{"id":"unique id","topic":"topic","sourceSentence":"exact sentence from source","sourceId":"source id","question":"question","choices":["one","two","three","four"],"rightChoice":0,"explanation":"one line"}]}.',
   "Each question has exactly four different choices and exactly one right choice, indexed from zero.",
 ].join("\n");
+/** Added when the source is an article Talon looked up, which covers more than the student did. */
+export const ARTICLE_MESSAGE =
+  "The source is an encyclopedia article Talon looked up. Ask only about the parts this assignment covers. If the article is about something else, return no questions.";
 export function questionMessages(input: Parameters<GenerateQuestions>[0]) {
   return [
-    { role: "system", content: SYSTEM_MESSAGE },
+    {
+      role: "system",
+      content:
+        input.source.kind === "wikipedia"
+          ? `${SYSTEM_MESSAGE}\n${ARTICLE_MESSAGE}`
+          : SYSTEM_MESSAGE,
+    },
     {
       role: "user",
       content: JSON.stringify({

@@ -1,7 +1,6 @@
 import { createGatewayServer, createHandler, limiter, type Route } from "@hawk2/rook";
 import type { AddressInfo } from "node:net";
-import type { GenerateQuestions } from "../../web/src/core/learning/index.ts";
-import { wikipediaSource } from "./wikipedia.ts";
+import type { FindArticle, GenerateQuestions } from "../../web/src/core/learning/index.ts";
 
 export function quizRoute(generate: GenerateQuestions): Route {
   const allow = limiter({ max: 60, windowMs: 60_000 });
@@ -45,44 +44,50 @@ export function quizRoute(generate: GenerateQuestions): Route {
     },
   };
 }
-export function wikipediaRoute(lookup = wikipediaSource): Route {
+/** Looks up an article for finished work that has no study text of its own. */
+export function articleRoute(find: FindArticle): Route {
   const allow = limiter({ max: 60, windowMs: 60_000 });
   return {
     method: "POST",
-    path: "/quiz/wikipedia",
-    bodyLimit: 1000,
+    path: "/quiz/article",
+    bodyLimit: 64000,
     limiter: () => allow(),
     handler: async ({ body }) => {
       try {
         const value: unknown = JSON.parse(body ?? "");
         if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
-        const { assignmentId, title } = value as Record<string, unknown>;
+        const { id, title, course, type, instructions } = value as Record<string, unknown>;
         if (
-          typeof assignmentId !== "string" ||
-          !assignmentId.trim() ||
-          assignmentId.length > 200 ||
+          typeof id !== "string" ||
+          !id.trim() ||
+          id.length > 200 ||
           typeof title !== "string" ||
-          !title.trim() ||
-          title.length > 200
+          typeof course !== "string" ||
+          typeof type !== "string" ||
+          typeof instructions !== "string"
         )
           throw new Error();
-        const source = await lookup(assignmentId, title).catch(() => undefined);
-        return { status: 200, body: { source: source ?? null } };
+        const source = await find({ id, title, course, type, instructions }).catch(() => null);
+        return { status: 200, body: { source } };
       } catch {
         return { status: 400, body: { error: "Invalid article request" } };
       }
     },
   };
 }
-export function quizHandler(generate: GenerateQuestions) {
+export function quizHandler(generate: GenerateQuestions, find: FindArticle) {
   return createHandler({
     webOrigins: [],
-    routes: [quizRoute(generate), wikipediaRoute()],
+    routes: [quizRoute(generate), articleRoute(find)],
     healthCheck: true,
   });
 }
-export async function startQuizServer(options: { generate: GenerateQuestions; port?: number }) {
-  const server = createGatewayServer(quizHandler(options.generate));
+export async function startQuizServer(options: {
+  generate: GenerateQuestions;
+  findArticle: FindArticle;
+  port?: number;
+}) {
+  const server = createGatewayServer(quizHandler(options.generate, options.findArticle));
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(options.port ?? 4188, "127.0.0.1", () => resolve());

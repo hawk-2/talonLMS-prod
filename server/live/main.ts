@@ -9,6 +9,7 @@ import { createRater, DEFAULT_ESTIMATE_MODEL } from "../estimates/rate.ts";
 import { createQuestionGenerator, DEFAULT_QUIZ_MODEL } from "../quiz/generate.ts";
 import { createAsker } from "../ask/ask.ts";
 import { createHomeworkChecker } from "../homework-check/check.ts";
+import { createResearcher } from "../quiz/research.ts";
 import { createReportWriter } from "../report/report.ts";
 import { createProposer } from "../test-dates/propose.ts";
 import { chromeSignIn } from "./chrome.ts";
@@ -42,6 +43,10 @@ const server = await startLiveServer({
             model: process.env.ESTIMATE_MODEL ?? DEFAULT_ESTIMATE_MODEL,
           }),
           generate: createQuestionGenerator({
+            apiKey,
+            model: process.env.QUIZ_MODEL ?? DEFAULT_QUIZ_MODEL,
+          }),
+          findArticle: createResearcher({
             apiKey,
             model: process.env.QUIZ_MODEL ?? DEFAULT_QUIZ_MODEL,
           }),

@@ -16,6 +16,7 @@ const fake = (calls: string[]): AiServices => ({
   rater: async () => (calls.push("rate"), rating),
   planCheck: async () => (calls.push("plan"), null),
   generate: async () => (calls.push("quiz"), []),
+  findArticle: async () => (calls.push("article"), null),
   propose: async () => (calls.push("dates"), []),
   ask: async () => (calls.push("ask"), { change: "break", minutes: 10 }),
   checkHomework: async () => (calls.push("check"), { answer: "no", reason: "It is a game." }),
@@ -107,5 +108,6 @@ describe("model service", () => {
     expect(await remote.rater(assignment)).toBeNull();
     expect(await remote.propose({} as never, "UTC")).toBeNull();
     expect(await remote.generate({} as never)).toEqual([]);
+    expect(await remote.findArticle({ ...assignment, id: "a" })).toBeNull();
   });
 });
