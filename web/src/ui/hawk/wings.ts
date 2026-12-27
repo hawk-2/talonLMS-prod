@@ -1,58 +1,43 @@
 import { SHAPE } from "./shape.ts";
 
-/** A beat takes this long at full effort, and this long cruising. */
-const HARD_MS = 860;
-const CRUISE_MS = 1500;
-/** A hawk working its hardest takes this long to settle into cruising. */
+/** The flight has this many moments a second. */
+const PACE = 10;
+/** A hawk working its hardest flies through it this much faster, and takes this long to settle into cruising. */
+const HARDER = 0.4;
 const SETTLE_MS = 5200;
-/** Just before the top of the stroke, with its wings about where the opening's first pose has them. */
-const READY = 5.5;
-const TURN = 2 * Math.PI;
-/** How far the long feathers at the wingtips bend with the air, in radians, and how far behind the wing they are. */
-const HARD_BEND = 0.46;
-const SOFT_BEND = 0.3;
-const LAG = 0.4;
+/** Just before the top of a stroke, at the start of a run of beats. A take-off starts here. */
+const READY = 0.6;
+/** A moment of its glide, which is how a still hawk looks. */
+const GLIDE = 57;
 /** How many numbers the air has in a shape. The pose comes after them. */
-const AIR = 7;
+const AIR = 6;
 
 /**
- * What the air does to the loose parts, in radians: the wingtips' bend, the tail's lift, sway and
- * spread, how far the legs trail, how far apart the two are in their swing, and their sway.
+ * What the air does to the loose parts, in radians: the tail's lift, sway and spread, how far the legs
+ * trail, how far apart the two are in their swing, and their sway. The flight moves the tail by itself.
  */
-function air(angle: number, bend: number, wind: number): number[] {
+function air(beat: number, wind: number): number[] {
   // Three slow waves that never line up, so it doesn't look like a loop.
   const gust =
     0.5 * Math.sin(wind * 0.0011) +
     0.3 * Math.sin(wind * 0.0019 + 1) +
     0.2 * Math.sin(wind * 0.0031);
-  const effort = bend / SOFT_BEND;
-  return [
-    // The tips curl up as the wing pushes down, and droop as it lifts.
-    bend * Math.sin(angle - LAG),
-    0.15 * effort * Math.sin(angle - 1.3) + 0.05 * gust,
-    0.16 * gust,
-    0.14 + 0.12 * Math.sin(angle - 0.6),
-    0.3 + 0.15 * effort * Math.sin(angle - 1.7) + 0.07 * gust,
-    0.07 * Math.cos(angle - 1.7),
-    0.12 * gust,
-  ];
+  // The legs lag a little behind the body as each stroke lifts it.
+  return [0, 0, 0, 0.3 + 0.2 * beat + 0.05 * gust, 0.05 * beat, 0.08 * gust];
 }
 
 export const smooth = (t: number) => t * t * (3 - 2 * t);
 
-/** The shape of one wingbeat at an angle around it. Sums of waves, so it never jumps. */
-function stroke(
-  waves: readonly (readonly number[])[],
-  angle: number,
-  share: number,
-  out: number[],
-) {
-  for (let k = 0; k < out.length; k++) {
-    let v = waves[0]![k]!;
-    for (let h = 1; h * 2 < waves.length; h++)
-      v += waves[h * 2 - 1]![k]! * Math.cos(h * angle) + waves[h * 2]![k]! * Math.sin(h * angle);
-    out[k]! += v * share;
-  }
+/** The hawk at a moment of its flight, on a smooth curve through the moments around it. */
+function flightAt(head: number): number[] {
+  const all = SHAPE.flight;
+  const from = Math.floor(head);
+  const t = head - from;
+  const [a, b, c, d] = [-1, 0, 1, 2].map((k) => all[(from + k + all.length) % all.length]!);
+  return b!.map((v, k) => {
+    const [p, r, s] = [a![k]!, c![k]!, d![k]!];
+    return v + 0.5 * t * (r - p + t * (2 * p - 5 * v + 4 * r - s + t * (3 * (v - r) + s - p)));
+  });
 }
 
 const part = (t: number, from: number, to: number) =>
@@ -96,7 +81,6 @@ function perched(ms: number): { stopped: number; pose: number[] } {
   return {
     stopped: part(ms, -60, 260),
     pose: [
-      0.25 * shrug,
       -0.25 * brake * (1 - down) + settled * (0.05 + 0.02 * breath) + 0.12 * shrug,
       0.03 * settled * Math.sin(rest * 0.0007),
       0.5 * brake * (1 - down) - 0.75 * down + 0.1 * shrug,
@@ -117,7 +101,8 @@ function perched(ms: number): { stopped: number; pose: number[] } {
 
 /** The one hawk's wings. The opening and the page share them, so the beat carries over. */
 class Wings {
-  private angle = 0;
+  /** Which moment of the flight it's at. */
+  private head = 0;
   private last = 0;
   /** How long the wind has blown, in milliseconds. */
   private wind = 0;
@@ -130,10 +115,14 @@ class Wings {
   }
   /** Wings ready for the first stroke of the opening. */
   ready(now: number) {
-    this.angle = READY;
+    this.head = READY;
     this.last = now;
     this.settled = 0;
     this.effort = 1;
+  }
+  /** Starts a run of beats, for a hawk that's still out of sight. */
+  beat() {
+    this.head = READY;
   }
   /** When it touches down, if it's on its way to a perch or on one. */
   private touch = Infinity;
@@ -154,6 +143,8 @@ class Wings {
   fly(now = performance.now()) {
     if (now > this.touch - BRAKE_MS) {
       this.leaving = perched(now - this.touch);
+      // Its wings are folded, so they can open into the start of a stroke.
+      if (this.leaving.stopped === 1) this.head = READY;
       this.left = now;
       this.push(1);
     }
@@ -179,13 +170,10 @@ class Wings {
     const wanted = 1 - smooth(this.settled / SETTLE_MS);
     this.effort =
       wanted > this.effort ? wanted + (this.effort - wanted) * Math.exp(-passed / 110) : wanted;
-    const effort = this.effort;
-    this.angle =
-      (this.angle + (TURN * passed) / (CRUISE_MS + (HARD_MS - CRUISE_MS) * effort)) % TURN;
-    const shape = new Array<number>(SHAPE.shapes).fill(0);
-    stroke(SHAPE.full, this.angle, effort, shape);
-    stroke(SHAPE.soft, this.angle, 1 - effort, shape);
-    shape.push(...air(this.angle, SOFT_BEND + (HARD_BEND - SOFT_BEND) * effort, this.wind));
+    const rate = (PACE / 1000) * (1 + HARDER * this.effort);
+    this.head = (this.head + passed * rate) % SHAPE.flight.length;
+    const shape = flightAt(this.head);
+    shape.push(...air(shape[1]!, this.wind));
     if (this.leaving) {
       const share = 1 - part(now, this.left, this.left + LEAVE_MS);
       if (share) blend(shape, this.leaving, share);
@@ -225,10 +213,9 @@ export function resting(): number[] {
   return shape;
 }
 
-/** One soft beat, from 0 to 1. It starts and ends with the wings held out, which is how a still hawk looks. */
-export function softBeat(part: number): number[] {
-  const shape = new Array<number>(SHAPE.shapes).fill(0);
-  stroke(SHAPE.soft, TURN * smooth(part), 1, shape);
-  shape.push(...air(TURN * smooth(part), SOFT_BEND, 0));
+/** A hawk gliding with its wings held out. */
+export function gliding(): number[] {
+  const shape = [...SHAPE.flight[GLIDE]!];
+  shape.push(...air(shape[1]!, 0));
   return shape;
 }

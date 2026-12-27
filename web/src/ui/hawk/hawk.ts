@@ -1,7 +1,7 @@
 import { calm, isLook, picture, wide } from "./looks.ts";
 import { NEAR, Painter } from "./painter.ts";
 import { SHAPE } from "./shape.ts";
-import { BRAKE_MS, LEAVE_MS, resting, smooth, softBeat, wings } from "./wings.ts";
+import { BRAKE_MS, gliding, LEAVE_MS, resting, smooth, wings } from "./wings.ts";
 
 /** The hawk is drawn for a box this wide at its smallest, in the page header. */
 export const BOX = 160;
@@ -21,7 +21,7 @@ export function hawkArrives(from?: DOMRect) {
 }
 
 /**
- * The hawk in its place on a page. During a Flight it beats its wings slowly without stopping, and the
+ * The hawk in its place on a page. During a Flight it beats its wings and glides in turn, and the
  * wind moves it about. One that `rests` flies in the same way, then lands. Either flies in again when the
  * student comes back to Talon. One that's `mirrored` sits facing left. `still` holds it for the opening and `big` gives it longer to fly in. It
  * never takes a tap.
@@ -124,7 +124,7 @@ export class TalonHawk extends HTMLElement {
     const size = `${this.canvas.clientWidth} ${this.canvas.clientHeight} ${devicePixelRatio}`;
     if (size === this.drawn) return;
     this.drawn = size;
-    this.paint(this.rests ? resting() : softBeat(0), { x: 0, y: 0 });
+    this.paint(this.rests ? resting() : gliding(), { x: 0, y: 0 });
   }
   /** When it turns to face the other way, on its way across. */
   private turning?: { from: number; to: number };
@@ -146,8 +146,9 @@ export class TalonHawk extends HTMLElement {
     const look = this.getAttribute("look");
     const size = this.clientWidth;
     if (!isLook(look) || !size) return;
-    // What the wind does to one side more than the other: the tail's sway, then the legs'.
-    for (const i of [2, 5, 6]) shape[SHAPE.shapes + i]! *= 1 - straight;
+    // What one side does and the other doesn't: in its flight, then the tail's sway and the legs'.
+    for (let i = 1; i <= SHAPE.odd; i++) shape[SHAPE.shapes - 1 - i]! *= 1 - straight;
+    for (const i of [1, 4, 5]) shape[SHAPE.shapes + i]! *= 1 - straight;
     this.painter?.draw({
       look,
       straight,
@@ -189,6 +190,7 @@ export class TalonHawk extends HTMLElement {
     this.entering = false;
     const duration = !wide() ? 1300 : this.hasAttribute("big") ? 2200 : 1700;
     this.setOff(duration);
+    wings.beat();
     // It works its way in, then settles.
     wings.push(0.6);
     const box = this.getBoundingClientRect();

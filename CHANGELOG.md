@@ -2,6 +2,11 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.6.0 (December 26, 2026)
+
+- The hawk is redrawn in flat color with an outline and separate feathers on its wings and tail. It has a new flight and a new landing, and the same eight colors to pick from.
+- The hawk's file is about half the size it was.
+
 ## 1.5.2 (December 26, 2026)
 
 - The school buttons show without waiting for Talon AI to wake up, which could take up to 6 seconds.

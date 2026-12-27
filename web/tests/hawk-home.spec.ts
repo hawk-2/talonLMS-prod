@@ -144,21 +144,25 @@ test("with reduced motion the hawk stays still and in sight", async ({ page }) =
   expect(first.equals(await picture(page))).toBe(true);
 });
 
-test("one wingbeat runs from the opening into the page, easing off slowly", async ({ page }) => {
+test("the wings beat from the opening into the page, easing off slowly", async ({ page }) => {
   // How high the right wingtip is, read as each frame is drawn.
   await page.addInitScript(() => {
     const beats: [number, number][] = ((window as any).beats = []);
     const gl = WebGL2RenderingContext.prototype;
-    const send = gl.uniform4fv as any;
-    gl.uniform4fv = function (this: WebGL2RenderingContext, ...args: any[]) {
-      const moves = args[1] as Float32Array;
-      // The 25 parts that carry the feathers, three rows each. The feathers get them, then the body.
-      if (moves.length === 300) {
-        (this as any).turn = !(this as any).turn;
-        // The last part of the right wing is the thirteenth, and its third row is up and down.
-        const [x, y, z, up] = moves.slice(12 * 12 + 8);
-        if ((this as any).turn)
-          beats.push([performance.now(), x! * 1.45 + y! * 0.1 + z! * 0.63 + up!]);
+    const send = gl.bufferSubData as any;
+    let tip: number | undefined;
+    let places = false;
+    gl.bufferSubData = function (this: WebGL2RenderingContext, ...args: any[]) {
+      // Each frame sends where the points are, then which way they face.
+      places = !places;
+      const at = args[2] as Float32Array;
+      if (places) {
+        // The wings start held out, so the tip is the point farthest to the right.
+        if (tip === undefined) {
+          tip = 0;
+          for (let i = 0; i < at.length; i += 3) if (at[i]! > at[tip]!) tip = i;
+        }
+        beats.push([performance.now(), at[tip + 2]!]);
       }
       return send.apply(this, args);
     } as any;
@@ -172,16 +176,18 @@ test("one wingbeat runs from the opening into the page, easing off slowly", asyn
     .slice(1)
     .map(([t, z], i) => Math.abs(z - beats[i]![1]) / (t - beats[i]![0] + 8));
   expect(Math.max(...fastest)).toBeLessThan(0.02);
-  // Each beat is longer than the last, and never by a lot.
-  const middle = beats.reduce((sum, [, z]) => sum + z, 0) / beats.length;
+  // Three beats, then a glide. The first starts partway, and each one is longer than the last, never by a lot.
+  const middle = 0.55;
   const ups = beats
     .slice(1)
     .filter(([, z], i) => beats[i]![1] < middle && z >= middle)
     .map(([t]) => t);
-  const lengths = ups.slice(1).map((t, i) => t - ups[i]!);
-  expect(lengths.length).toBeGreaterThan(3);
+  const lengths = ups.slice(2, 4).map((t, i) => t - ups[i + 1]!);
+  expect(lengths).toHaveLength(2);
   console.log("beats", lengths.map(Math.round), "fastest", Math.max(...fastest).toFixed(4));
-  lengths.slice(1).forEach((ms, i) => expect(ms / lengths[i]!).toBeLessThan(1.4));
+  expect(lengths[0]!).toBeGreaterThan(800);
+  expect(lengths[1]! / lengths[0]!).toBeGreaterThan(1);
+  expect(lengths[1]! / lengths[0]!).toBeLessThan(1.4);
 });
 
 for (const width of [700, 768, 899])
