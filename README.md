@@ -152,19 +152,20 @@ The student only needs their school account. The school login is kept in that br
 
 ### Canvas on a website
 
-Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both stay in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off. Saving the plan on the server and joining Flock still need Blackbaud.
+Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both stay in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off. Saving the plan on the server, alerts on a locked phone and joining the Flock still need Blackbaud or Google Classroom.
 
 ### Google Classroom on a website
 
-Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because opening them would need access to the student's Drive.
+Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. Google also signs a note that says which account linked, and Talon's student service gets only that. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because opening them would need access to the student's Drive.
 
 To turn it on, use the [Google Cloud console](https://console.cloud.google.com/):
 
 1. Create or pick a project and enable the Google Classroom API.
 2. Set up the OAuth consent screen with an External audience. While it's in testing, only the Google addresses you add as test users can sign in, up to 100. Publish the app to let in any Google account.
-3. Add these scopes: `classroom.courses.readonly`, `classroom.coursework.me.readonly` and `classroom.announcements.readonly`.
+3. Add these scopes: `openid`, `classroom.courses.readonly`, `classroom.coursework.me.readonly` and `classroom.announcements.readonly`.
 4. Create an OAuth client of type Web application, with `https://<site>/google/` as an authorized redirect URI. Include the last slash. Each address the site is served from needs its own entry.
 5. Build with the client's ID: `TALON_GOOGLE_CLIENT=<id>.apps.googleusercontent.com bun run build`. The ID is public. Talon doesn't use the client secret, so don't put it in the build.
+6. Set `GOOGLE_CLIENT` to the same ID in `server/students/fly.toml`, so plans, alerts and the Flock work for students without Blackbaud. The service refuses a note made for any other ID.
 
 A school can block apps for its accounts, and accounts for students under 18 need the school's approval. A student there sees Google's own message, and only the school's Google administrator can allow Talon.
 
@@ -189,7 +190,7 @@ Keep `MODEL_KEY` in the service secrets and list trusted web origins in `AI_ORIG
 
 ## Student service
 
-`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A school session proves who the student is once. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session. Each night it puts students in Flock into groups of up to 8 by the kinds of work in their Flight and how hard they are. The app sends only those shares and an average difficulty, and no student's are shown to another.
+`server/students` keeps each student's plan, settings and Flock entry so they follow the student between devices. A Blackbaud session or a note signed by Google proves who the student is once. The service checks the signature with Google's public keys, and saves only a scrambled form of the account's number. The device then gets its own login, which lasts 60 days from its last use and stops when the student signs out. The service stores only a hash of that login, and never stores a school session. A student who links both accounts is asked if both are theirs, and then either one opens the same plan. Each night it puts students in Flock into groups of up to 8 by the kinds of work in their Flight and how hard they are. The app sends only those shares and an average difficulty, and no student's are shown to another.
 
 It also sends an alert when each block starts and ends, so a locked phone hears about it. Set `ALERT_PUBLIC_KEY`, `ALERT_PRIVATE_KEY` (a VAPID key pair) and `ALERT_SITE` to turn alerts on. The machine has to stay on, because alerts go out while nobody has Talon open. On an iPhone, alerts work only after Talon is added to the Home Screen.
 
