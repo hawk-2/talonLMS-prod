@@ -109,7 +109,7 @@ A proposal for the team: make urgency depend on the slot, for example FitScore =
 Two on purpose:
 
 - **A quiz can't lower a score.** The spec's floor for M_quiz is 0.85, and a quiz under 3 in 5 ends a streak there. In Talon a weak quiz counts the same as skipping it, in both places.
-- **No automatic scheduler (21 to 23).** Students place their own blocks.
+- **No automatic scheduler (21 to 23).** Students place their own blocks. The one exception is a typed change during a Flight, which rearranges the work that's left (`web/src/core/flight/arrange.ts`). It doesn't use D · μ or the work windows. It keeps work on time first, then weighs finishing early against 10-minute breaks, the student's order and how far blocks are pushed.
 
 The rest because of what Talon knows:
 

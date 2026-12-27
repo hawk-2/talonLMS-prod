@@ -42,7 +42,7 @@ The model never makes the plan, and there's no chat to do homework in. It has se
 | --- | --- | --- | --- |
 | Estimates | Rates difficulty and amount of work from 1 to 10 | Turns ratings into minutes, using the student's own past times | A fixed estimate for that kind of work |
 | Check plan | Names one strength and up to two risks | Drops replies that say where to move a block or use a number that isn't in the plan | Warnings about overlaps and burnout still show |
-| Typed changes | Picks more time, a break or a new start time | Checks it against tonight's plan, then makes the change | The buttons do the same things |
+| Typed changes | Picks more time, a break or a new start time | Checks it against tonight's plan, makes the change, then rearranges the work that's left with breaks and due times in mind | The buttons make the same changes, but only move work out of the way |
 | Homework check | Says if a visit to a listed site could have been for homework | Accepts only yes, not sure, or no with a reason | The student's word counts |
 | Quiz | Writes questions from the student's own material | Checks each question against its source and skips directions | No quiz, and no lost points |
 | Report | Writes a summary and next steps | Drops text with a number that isn't in the student's data | The page's own sentences |

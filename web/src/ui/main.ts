@@ -103,6 +103,7 @@ import {
 import { SettableClock, realClock } from "../core/clock/index.ts";
 import { clock, zone, iso, parts, localInstant, localValue, nextTime } from "./time.ts";
 import { title } from "./views/shared.ts";
+import { movedText } from "./moved.ts";
 import { controlsView } from "./views/controls.ts";
 import { fitSchedule } from "./views/schedule.ts";
 import { band, bottomNav, cardFor, isNight } from "./views/shell.ts";
@@ -251,6 +252,7 @@ export class TalonApp extends LitElement {
     busy: { state: true },
     adjusting: { state: true },
     asking: { state: true },
+    movedNote: { state: true },
     newClass: { state: true },
     extensionVisit: { state: true },
     extensionUndo: { state: true },
@@ -337,6 +339,8 @@ export class TalonApp extends LitElement {
   declare adjusting: string;
   /** A change to the plan has been sent to the model and hasn't come back. */
   declare asking: boolean;
+  /** What else moved after a typed change. It goes away by itself or with the next change. */
+  declare movedNote: string;
   /** Adding work for a class that isn't in the list yet. */
   declare newClass: boolean;
   /** Homework already ticked or unticked tonight, so Talon doesn't tick it again. */
@@ -399,6 +403,7 @@ export class TalonApp extends LitElement {
     this.busy = "";
     this.adjusting = "";
     this.asking = false;
+    this.movedNote = "";
     this.newClass = false;
     this.installing = "";
     this.extensionLinked = false;
@@ -2035,7 +2040,8 @@ export class TalonApp extends LitElement {
     const due = this.state.assignments.find((a) => a.id === assignmentId)?.dueAt;
     return this.live && Date.parse(due ?? "") <= this.clock.now().getTime();
   }
-  doAction(action: Action, breakAssignment?: string) {
+  /** `arranged` fits the rest of the evening around the change, instead of only making room. */
+  doAction(action: Action, breakAssignment?: string, arranged = false) {
     if (!this.runner) return;
     this.account.acted();
     try {
@@ -2044,10 +2050,11 @@ export class TalonApp extends LitElement {
           ? (breakAssignment ??
             this.runner.flight.blocks.find((b) => b.state === "running")?.assignmentId)
           : undefined;
-      const r = act(this.runner, action, this.clock);
+      const r = act(this.runner, action, this.clock, arranged);
       if (action.type === "break" && interrupted)
         this.breakAssignments = { ...this.breakAssignments, [action.id]: interrupted };
       this.runner = r.state;
+      this.movedNote = "";
       this.state = {
         ...this.state,
         flights: this.state.flights.map((f) =>
@@ -2132,11 +2139,20 @@ export class TalonApp extends LitElement {
       return;
     }
     const at = this.clock.now();
-    this.doAction(askAction(checked, blocks, at, (time) => nextTime(time, at)));
+    const before = this.runner.flight.blocks;
+    const action = askAction(checked, blocks, at, (time) => nextTime(time, at));
+    this.doAction(action, undefined, true);
     if (this.error) return;
     input.value = "";
     input.blur();
-    if (!this.runner?.deferred.length) this.flash(this.changed(checked));
+    if (this.runner?.deferred.length) return;
+    const asked = "blockId" in checked ? checked.blockId : undefined;
+    this.flash(this.changed(checked));
+    const moved = movedText(before, this.runner!, asked, this.state.assignments);
+    this.movedNote = moved;
+    setTimeout(() => {
+      if (this.movedNote === moved) this.movedNote = "";
+    }, 20_000);
   }
   /** Says what the plan holds now, read back from the plan itself. */
   private changed(ask: Ask): string {
