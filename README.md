@@ -160,7 +160,7 @@ Talon reads PDF, Word, PowerPoint and text files in the browser. Pages that are 
 
 ### Google Classroom on a website
 
-Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. Google also signs a note that says which account linked, and Talon's student service gets only that. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because reading all of a student's Drive would need Google's review. **Open files from Google** asks for a narrower permission (`drive.file`) in Google's own window, then shows that assignment's files in Google's picker. Talon can open only the ones the student picks. That login isn't saved.
+Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. Google also signs a note that says which account linked, and Talon's student service gets only that. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because reading all of a student's Drive would need Google's review. **Open files from Google**, which only shows after step 7 below, asks for a narrower permission (`drive.file`) in Google's own window, then shows that assignment's files in Google's picker. Talon can open only the ones the student picks. That login isn't saved.
 
 To turn it on, use the [Google Cloud console](https://console.cloud.google.com/):
 
