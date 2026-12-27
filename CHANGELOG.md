@@ -2,6 +2,13 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.9.0 (December 27, 2026)
+
+- The Flock shows a rating from the first finished assignment.
+- Mock data asks Talon AI live by default. Untick "Run Talon AI live" on its first page or in Sample controls to use only the saved replies in that tab. If Talon AI doesn't answer, the saved replies show and the page says so.
+- Mock data can use at most 40% of the daily AI limit, so students keep the rest.
+- In mock data with live AI on, the bar at the bottom of a Flight no longer covers the end of Sample controls.
+
 ## 1.8.0 (December 27, 2026)
 
 - Google Classroom works without Blackbaud for everything Talon saves: the same plan on every device, alerts on a locked phone and the Flock. Google tells Talon's server which account linked, and the server still can't open a student's classes. Anyone who linked before this version links once more to turn it on.
