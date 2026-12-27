@@ -1,5 +1,5 @@
 // What Talon AI answered for the made-up homework on December 25, 2026, saved word for word. Mock
-// data shows these replies, so looking around costs nothing and works when the model is down.
+// data shows these replies until Talon AI is turned on there, and whenever the model is down.
 import type { Rater, Rating } from "../core/estimates/index.ts";
 import type { WrittenReport } from "../core/records/index.ts";
 import { sampleState } from "./index.ts";

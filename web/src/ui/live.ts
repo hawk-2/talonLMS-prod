@@ -86,6 +86,23 @@ export function rememberMode(mode: Mode | "connect"): boolean {
     return false;
   }
 }
+const LIVE_AI_KEY = "talon-live-ai";
+/** Whether mock data asks Talon AI live. It lasts as long as mock data does: for that tab. */
+export function liveAiChosen(): boolean {
+  try {
+    return sessionStorage.getItem(LIVE_AI_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function keepLiveAi(on: boolean) {
+  try {
+    if (on) sessionStorage.setItem(LIVE_AI_KEY, "1");
+    else sessionStorage.removeItem(LIVE_AI_KEY);
+  } catch {
+    /* It still works until the page is reloaded. */
+  }
+}
 export function rememberLinked(linked: boolean) {
   try {
     if (linked) localStorage.setItem(LINKED_KEY, "1");
@@ -229,6 +246,17 @@ export const askQuestions: GenerateQuestions = async (input) => {
   };
   return Array.isArray(questions) ? questions : [];
 };
+
+/** For mock data, which has saved questions: one empty or failed reply ends the asking. */
+export function askOrStop(): GenerateQuestions {
+  let down = false;
+  return async (input) => {
+    if (down) return [];
+    const questions = await askQuestions(input).catch(() => []);
+    down = !questions.length;
+    return questions;
+  };
+}
 
 export const askDates: Proposer = async (source, timeZone) => {
   const reply = (await (await post("/test-dates", { ...source, timeZone }, 30_000)).json()) as {

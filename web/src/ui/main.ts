@@ -39,7 +39,9 @@ import {
   prepareTalon,
   estimateView,
   needsRating,
+  readRating,
   recordFinal,
+  type Rater,
 } from "../core/estimates/index.ts";
 import {
   EXTERNAL,
@@ -107,8 +109,11 @@ import { band, bottomNav, cardFor, isNight } from "./views/shell.ts";
 import {
   accountOf,
   askDates,
+  askOrStop,
   askQuestions,
   helperStatus,
+  keepLiveAi,
+  liveAiChosen,
   openMode,
   readHomework,
   readPage,
@@ -189,6 +194,7 @@ export type Screen =
   | "review";
 
 const LIVE_KEY = "talon-live-ui";
+const SAVED_ESTIMATES = "Talon AI didn't answer, so some of these are saved replies.";
 /** Reading the property itself throws when a browser blocks storage. */
 const storage = (kind: "localStorage" | "sessionStorage" = "localStorage") => {
   try {
@@ -267,6 +273,7 @@ export class TalonApp extends LitElement {
     openedClass: { state: true },
     practice: { state: true },
     readingPage: { state: true },
+    liveAi: { state: true },
   };
   readonly account = new StudentAccount(this);
   readonly written = new WrittenReports(this);
@@ -292,6 +299,8 @@ export class TalonApp extends LitElement {
     answer: number | null;
     right: number;
   } | null;
+  /** Mock data only: Talon AI answers live, and the saved replies are kept for when it can't. */
+  declare liveAi: boolean;
   /** The assignment whose page is being read for its details. */
   declare readingPage: string;
   /** The pop-up that shows how to put Talon on the Home Screen. */
@@ -415,6 +424,8 @@ export class TalonApp extends LitElement {
     this.linkingWith = "";
     const { mode, begun } = openMode(location.href, storage(), storage("sessionStorage"));
     this.mode = mode;
+    // A scene link always opens on the saved replies.
+    this.liveAi = mode === "demo" && !sceneFromLink(location.href) && liveAiChosen();
     this.unveiling = false;
     this.look = openLook(mode === "live");
     const scene = sceneFromLink(location.href) ?? "planning";
@@ -488,6 +499,41 @@ export class TalonApp extends LitElement {
   get live() {
     return this.mode === "live";
   }
+  /** Whether Talon AI is asked, on either set of data. */
+  get asksAi(): boolean {
+    return this.live ? !!this.helper?.ai : this.liveAi;
+  }
+  /** Mock data only: swaps the saved replies for live ones, or back. */
+  setLiveAi(on: boolean) {
+    this.liveAi = on;
+    keepLiveAi(on);
+    this.message = "";
+    // The model service sleeps when nobody's using it, so this wakes it early.
+    if (on) void this.planCheck.lookForAi();
+    if (this.screen === "goal" || this.screen === "estimate") {
+      // Numbers the student hasn't changed are worked out again, along with their blocks.
+      const { state } = this;
+      const again = new Set(
+        state.estimates.flatMap(({ assignmentId: id }) => {
+          const { talon, finalMinutes } = estimateView(state, id);
+          return finalMinutes === undefined || finalMinutes === talon?.shownMinutes ? [id] : [];
+        }),
+      );
+      const kept = (id?: string) => !id || !again.has(id);
+      this.state = {
+        ...state,
+        estimates: state.estimates.filter((e) => kept(e.assignmentId)),
+      };
+      this.unplaced = this.unplaced.filter((u) => kept(u.block.assignmentId));
+      this.draft = {
+        ...this.draft,
+        blocks: this.draft.blocks.filter((b) => kept(b.assignmentId)),
+      };
+      this.rating.clear();
+      void this.rateWork();
+    } else if (this.screen === "next-day") void this.loadReport(on);
+    this.save();
+  }
   /** The work this plan covers: all of it in the demo, tonight's picks in live mode. */
   get work(): Assignment[] {
     return this.live ? tonightOnly(this.state, this.tonight).assignments : this.state.assignments;
@@ -504,7 +550,13 @@ export class TalonApp extends LitElement {
   }
   get reviewTopic(): Topic | undefined {
     if (this.live) return weakTopics(this.state.topics, this.state.goal?.courses)[0];
-    return this.state.topics.find((t) => t.name === "titration") ?? this.state.topics[0];
+    const { topics } = this.state;
+    return (
+      topics.find((t) => t.name === "titration") ??
+      // A live quiz names its own topics. This one stays put once its review is answered.
+      topics.find((t) => t.history.some((h) => !h.correct)) ??
+      topics[0]
+    );
   }
   get linkedAccounts(): AccountStatus[] {
     return this.helper?.accounts.filter((a) => a.linked) ?? [];
@@ -1751,11 +1803,9 @@ export class TalonApp extends LitElement {
   async rateWork() {
     if (this.live) await this.model;
     if (this.screen !== (this.live ? "planning" : "estimate")) return;
-    const rater = !this.live
-      ? sampleRater
-      : this.helper?.ai
-        ? httpRater(fetch.bind(globalThis), "/estimate")
-        : undefined;
+    const liveAi = this.liveAi;
+    const ask = this.asksAi ? httpRater(fetch.bind(globalThis), "/estimate") : undefined;
+    const rater = this.live ? ask : ask ? this.ratedOrSaved(ask) : sampleRater;
     const waiting = this.work.filter(
       (a) =>
         (needsRating(this.state, a.id, Boolean(rater)) || this.lacksPage(a)) &&
@@ -1776,6 +1826,8 @@ export class TalonApp extends LitElement {
           ? { ...this.state, estimates: this.state.estimates.filter((x) => x.assignmentId !== id) }
           : this.state;
         const rated = await prepareTalon(state, work, rater, () => this.clock.now());
+        // Turned on or off in the meantime, so this work was handed to another round.
+        if (this.liveAi !== liveAi) return;
         this.rating.delete(id);
         const made = rated.estimates.find((x) => x.assignmentId === id);
         const old = this.state.estimates.find((x) => x.assignmentId === id);
@@ -1792,6 +1844,17 @@ export class TalonApp extends LitElement {
     };
     await Promise.all([rateNext(), rateNext(), rateNext(), rateNext()]);
     this.save();
+  }
+  /** Asks the model. A reply that can't be used gets the saved rating, and no reply ends the asking. */
+  private ratedOrSaved(ask: Rater): Rater {
+    let down = false;
+    return async (work) => {
+      const rating = down ? null : await ask(work);
+      if (rating && readRating(rating, work)) return rating;
+      down ||= !rating;
+      if (this.liveAi && this.screen === "estimate") this.message = SAVED_ESTIMATES;
+      return sampleRater(work);
+    };
   }
   private laterEstimates?: ReturnType<typeof setTimeout>;
   /** Gives waiting blocks Talon's number, but never while the student is moving one. */
@@ -1838,6 +1901,7 @@ export class TalonApp extends LitElement {
         this.state = recordFinal(this.state, a.id, view.talon.shownMinutes, this.clock.now());
     }
     this.preparePlan();
+    if (this.message === SAVED_ESTIMATES) this.message = "";
     this.adjusting = "";
     this.error = "";
     this.screen = "planning";
@@ -2021,7 +2085,7 @@ export class TalonApp extends LitElement {
     }
   }
   get canAsk(): boolean {
-    return this.live && !!this.helper?.ai;
+    return this.asksAi;
   }
   /** What's still ahead tonight, as the model sees it. */
   private get askBlocks(): AskBlock[] {
@@ -2272,7 +2336,7 @@ export class TalonApp extends LitElement {
       this.state = sample.state;
       this.completedRunner = sample.flight;
       this.breakAssignments = sample.breakAssignments;
-      await this.loadReport();
+      await this.loadReport(this.liveAi);
       this.save();
     } catch {
       if (version === this.sceneVersion)
@@ -2312,7 +2376,7 @@ export class TalonApp extends LitElement {
     this.state = { ...this.state, flights: [...this.state.flights, plan] };
     this.screen = "next-day";
     this.clockText = localValue(this.clock.now());
-    void this.loadReport();
+    void this.loadReport(this.liveAi);
     void this.loadDates();
     this.save();
   }
@@ -2327,9 +2391,10 @@ export class TalonApp extends LitElement {
         this.message = "Quizzes need a model key, and this copy of Talon doesn't have one yet.";
         return;
       }
-      this.busy = "Writing your quiz. This can take a minute.";
       this.quizProblem = "";
     }
+    if (this.asksAi) this.busy = "Writing your quiz. This can take a minute.";
+    const { screen, sceneVersion } = this;
     const offer = await makeQuiz(
       {
         flight: f,
@@ -2338,11 +2403,18 @@ export class TalonApp extends LitElement {
         sampleQuestions: this.state.questions,
         finishedAssignmentIds: done,
       },
-      this.live ? askQuestions : async () => [],
+      this.live ? askQuestions : this.liveAi ? askOrStop() : async () => [],
       this.clock,
     );
     this.busy = "";
-    if (this.live) {
+    // The sample was reset or the quiz skipped while it was being written.
+    if (!this.live && (this.screen !== screen || this.sceneVersion !== sceneVersion)) return;
+    if (!this.live && this.liveAi) {
+      const saved = new Set(this.state.questions.map((q) => q.id));
+      if (offer.questions.some((q) => saved.has(q.id)))
+        this.flash("Talon AI didn't write every question, so some are saved ones.");
+    }
+    if (this.live || this.liveAi) {
       const add = <T extends { id: string }>(old: T[], more: T[]) => [
         ...old.filter((x) => !more.some((y) => y.id === x.id)),
         ...more,

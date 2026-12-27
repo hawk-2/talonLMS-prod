@@ -2,6 +2,11 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.7.0 (December 27, 2026)
+
+- Mock data can run Talon AI live on the sample homework. Tick "Run Talon AI live" on its first page or in Sample controls to get live estimates, typed changes, a quiz and a report. It's off until you tick it.
+- If Talon AI doesn't answer, mock data shows its saved replies and says so.
+
 ## 1.6.0 (December 26, 2026)
 
 - The hawk is redrawn in flat color with an outline and separate feathers on its wings and tail. It has a new flight and a new landing, and the same eight colors to pick from.
