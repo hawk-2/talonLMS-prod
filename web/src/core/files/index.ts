@@ -20,7 +20,12 @@ function described(file: AttachedFile): string {
   const size = sizeOf(file);
   const title = `Attached file: ${file.name}${size ? ` (${size})` : ""}`;
   if (!file.text) return `${title}. ${UNREAD}`;
-  return `${title}\n${file.text}${cutShort(file) ? "\n[The rest of this file isn't shown.]" : ""}`;
+  const rest = cutShort(file)
+    ? "\n[The rest of this file isn't shown.]"
+    : file.read
+      ? `\n[Only the first ${count(file.read, "page")} could be read.]`
+      : "";
+  return `${title}\n${file.text}${rest}`;
 }
 
 /** The assignment with its files' words after the teacher's own. `none` is the filler for no text. */
@@ -36,7 +41,31 @@ export function withFiles<T extends Pick<Assignment, "instructions" | "files">>(
 
 /** Whether any file still has to be read. One that can't be read isn't tried again. */
 export const filesWaiting = ({ files }: Pick<Assignment, "files">) =>
-  !files || files.some((file) => !file.text && !file.unreadable);
+  !files ||
+  files.some((file) => !file.text && !file.unreadable) ||
+  // The student added these before the teacher's own page could be read.
+  (files.length > 0 && files.every((file) => file.added));
+
+/** A download can gain or lose its ending, or get a number for being the second copy. */
+const stem = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/\.(?:pdf|docx?|pptx?|txt|md|csv|jpe?g|png|webp)$/, "")
+    .replace(/ ?\(\d+\)$/, "")
+    .trim();
+
+/** Puts the student's files with the teacher's. One that's a copy of a file Talon couldn't open takes its place. */
+export function addFiles(files: AttachedFile[], added: AttachedFile[]): AttachedFile[] {
+  const all = [...files];
+  for (const file of added) {
+    const same = all.findIndex(
+      (f) => (f.added || !f.text) && (f.name === file.name || stem(f.name) === stem(file.name)),
+    );
+    if (same < 0) all.push(file);
+    else all[same] = file;
+  }
+  return shareSpace(all);
+}
 
 /** Shares the space between an assignment's files, so a long first one can't hide the rest. */
 export function shareSpace(files: AttachedFile[]): AttachedFile[] {

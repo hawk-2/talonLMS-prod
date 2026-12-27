@@ -154,9 +154,13 @@ The student only needs their school account. The school login is kept in that br
 
 Canvas can be linked alone or beside Blackbaud. Signing in the usual way needs a developer key from each school, so the student makes an access token in Canvas (Account, Settings, New Access Token) and pastes it into Talon with the school's `.instructure.com` address. Both stay in that browser. Canvas doesn't let web pages read it directly, so its requests take the encrypted route through the relay, and Talon only sends the token to `https` addresses on `instructure.com`. Schools can turn access tokens off. Saving the plan on the server, alerts on a locked phone and joining the Flock still need Blackbaud or Google Classroom.
 
+### Files, scans and photos
+
+Talon reads PDF, Word, PowerPoint and text files in the browser. Pages that are only pictures, and photos, are read there too, with [Tesseract](https://github.com/naptha/tesseract.js). It loads only when there's a picture to read, is about 4 MB, and costs nothing per file. It reads printed English, not handwriting. It reads up to 10 scanned pages of a file and stops sooner on a slow device, then says how far it got. A student can add their own files or photos of a textbook to any assignment.
+
 ### Google Classroom on a website
 
-Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. Google also signs a note that says which account linked, and Talon's student service gets only that. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because opening them would need access to the student's Drive.
+Google's sign-in opens in its own window, on Google's address. It sends the browser a read-only login that lasts about an hour, and the browser reads Classroom directly. The login stays in that browser and no Talon server sees it. Google also signs a note that says which account linked, and Talon's student service gets only that. When it runs out, the student links again; homework that's already loaded stays. Attached files are listed by name, because reading all of a student's Drive would need Google's review. **Open files from Google** asks for a narrower permission (`drive.file`) in Google's own window, then shows that assignment's files in Google's picker. Talon can open only the ones the student picks. That login isn't saved.
 
 To turn it on, use the [Google Cloud console](https://console.cloud.google.com/):
 
@@ -166,6 +170,7 @@ To turn it on, use the [Google Cloud console](https://console.cloud.google.com/)
 4. Create an OAuth client of type Web application, with `https://<site>/google/` as an authorized redirect URI. Include the last slash. Each address the site is served from needs its own entry.
 5. Build with the client's ID: `TALON_GOOGLE_CLIENT=<id>.apps.googleusercontent.com bun run build`. The ID is public. Talon doesn't use the client secret, so don't put it in the build.
 6. Set `GOOGLE_CLIENT` to the same ID in `server/students/fly.toml`, so plans, alerts and the Flock work for students without Blackbaud. The service refuses a note made for any other ID.
+7. To let students open attached files, also enable the Google Drive and Google Picker APIs and add the `drive.file` scope, which Google counts as non-sensitive. Create an API key limited to the Google Picker API and to the sites `https://<site>/*` and `https://docs.google.com/*`, then add `TALON_GOOGLE_PICKER=<key>` to the build. The key can be seen in the page, so keep those limits on. Without it, the button doesn't show.
 
 A school can block apps for its accounts, and accounts for students under 18 need the school's approval. A student there sees Google's own message, and only the school's Google administrator can allow Talon.
 

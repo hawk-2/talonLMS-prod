@@ -1,5 +1,6 @@
 import type { PlanPoint } from "../../core/plan-check/index.ts";
 import { withFiles } from "../../core/files/index.ts";
+import { fileButtons } from "./file-buttons.ts";
 import { LitElement, html, svg, nothing, type TemplateResult } from "lit";
 import { guard } from "lit/directives/guard.js";
 import type { TalonApp } from "../main.ts";
@@ -169,6 +170,7 @@ function details(app: TalonApp): Record<string, BlockDetail> {
           suggested: talon?.shownMinutes,
           reason: talon?.reason,
           instructions: NONE.includes(given) ? undefined : given,
+          more: fileButtons(app, a, "quiet"),
         },
       ];
     }),

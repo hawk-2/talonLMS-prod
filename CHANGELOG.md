@@ -2,6 +2,13 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.10.0 (December 27, 2026)
+
+- Talon reads scanned pages and photos of printed English, on the student's own device. The first one downloads a reader of about 4 MB. Handwriting still can't be read.
+- "Add a file or photo" lets a student give Talon a file it can't open, or photos of a textbook's pages. It's in the pop-up for an assignment on the plan, and in Assignment details.
+- "Open files from Google" lets a student pick which of an assignment's Google Classroom files Talon can read. Google asks for that by itself, so linking Google Classroom hasn't changed.
+- If only the first pages of a long file were read, Talon says so.
+
 ## 1.9.0 (December 27, 2026)
 
 - The Flock shows a rating from the first finished assignment.

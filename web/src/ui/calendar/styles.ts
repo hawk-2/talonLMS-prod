@@ -599,6 +599,16 @@ export const calendarStyles = css`
     color: var(--_muted);
     white-space: pre-line;
   }
+  .sheet .file-note {
+    margin: 0 0 10px;
+    font-size: 15px;
+    line-height: 1.4;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .sheet .file-note:empty {
+    display: none;
+  }
 
   /* On a wide screen the instructions get a page of their own beside the minutes. */
   @media (min-width: 900px) {

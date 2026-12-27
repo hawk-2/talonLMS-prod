@@ -5,6 +5,7 @@ import type { Assignment, AttachedFile } from "../../core/records/index.ts";
 import { accountOf } from "../live.ts";
 import type { TalonApp } from "../main.ts";
 import { format } from "../time.ts";
+import { fileButtons } from "./file-buttons.ts";
 
 const NONE = ["", NO_INSTRUCTIONS, "No instructions added."];
 
@@ -28,7 +29,15 @@ const filePart = (file: AttachedFile, from: string) =>
     <h3>${file.name}</h3>
     ${sizeOf(file) ? html`<p class="about">${sizeOf(file)}</p>` : nothing}
     ${file.text ? html`<p>${linked(file.text)}</p>` : html`<p class="about">${UNREAD}</p>`}
-    ${cutShort(file) ? html`<p class="about">The rest of this file is in ${from}.</p>` : nothing}
+    ${
+      cutShort(file)
+        ? html`<p class="about">
+            ${file.added ? "Talon kept the start of this file." : `The rest of this file is in ${from}.`}
+          </p>`
+        : file.read
+          ? html`<p class="about">Talon read the first ${file.read} of ${file.pages} pages.</p>`
+          : nothing
+    }
   </section>`;
 
 /** A button that opens everything Talon knows about an assignment. */
@@ -92,6 +101,7 @@ export function detailsButton(
                   ? nothing
                   : html`<p class="about">Talon didn't find any instructions for this one.</p>`
           }
+          ${app.live ? html`<div class="add-files">${fileButtons(app, a)}</div>` : nothing}
         </div>
         <button class="primary">${close}</button>
       </form>

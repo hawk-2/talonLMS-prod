@@ -4,6 +4,7 @@
 // third-party cookies refuse, so they link again when it runs out.
 import { localDue, type AssignmentContent } from "@hawk2/osprey";
 import type { SchoolHomework } from "../../core/live/index.ts";
+import { download, pickFiles, type FoundFile } from "./google-picker.ts";
 import type { SchoolReader } from "./reader.ts";
 
 /** The same id and name as the helper's Classroom, so records stay the same between the two. */
@@ -14,6 +15,8 @@ const API = "https://classroom.googleapis.com/v1/";
 const SCOPES = ["courses.readonly", "coursework.me.readonly", "announcements.readonly"].map(
   (name) => `https://www.googleapis.com/auth/classroom.${name}`,
 );
+/** Opens only the files a student picks in Google's own list. It's asked for by itself, and only then. */
+const PICKED_FILES = "https://www.googleapis.com/auth/drive.file";
 
 const DAY = 86_400_000;
 const WAIT_MS = 10 * 60_000;
@@ -46,7 +49,7 @@ interface Course {
   name?: string;
 }
 interface Material {
-  driveFile?: { driveFile?: { title?: string } };
+  driveFile?: { driveFile?: { id?: string; title?: string } };
   youtubeVideo?: { title?: string; alternateLink?: string };
   link?: { title?: string; url?: string };
   form?: { title?: string; formUrl?: string };
@@ -147,7 +150,12 @@ function noteIn(answer: URLSearchParams, nonce: string): string | undefined {
 }
 
 /** The access Google gave, or an error a student can read. */
-export function readAnswer(answer: URLSearchParams, now: number, nonce = ""): Login {
+export function readAnswer(
+  answer: URLSearchParams,
+  now: number,
+  nonce = "",
+  scopes = SCOPES,
+): Login {
   const error = answer.get("error");
   if (error === "access_denied")
     throw new Error("Talon wasn't given permission. Link it again and choose Continue.");
@@ -160,7 +168,7 @@ export function readAnswer(answer: URLSearchParams, now: number, nonce = ""): Lo
   const granted = (answer.get("scope") ?? "")
     .split(" ")
     .map((scope) => scope.replace("student-submissions.me.readonly", "coursework.me.readonly"));
-  if (!SCOPES.every((scope) => granted.includes(scope)))
+  if (!scopes.every((scope) => granted.includes(scope)))
     throw new Error("Talon needs every box ticked on Google's page. Link it again.");
   // A minute early, so a read doesn't start on a login that's about to end.
   const seconds = Number(answer.get("expires_in")) || 3600;
@@ -195,12 +203,19 @@ export interface GoogleReader extends SchoolReader {
   link(signal?: AbortSignal): Promise<void>;
   /** It was linked, and the login has run out since. */
   stopped(): boolean;
+  /** Whether this copy of Talon can show Google's list of files. */
+  picks(): Promise<boolean>;
+  /** Asks the student which of an assignment's files Talon can read, and gets those. */
+  pick(id: string): Promise<FoundFile[]>;
   /** Google's note about who linked, while it's still good. */
   note(): string | undefined;
 }
 
 export function createGoogleReader(browser: Browser = real): GoogleReader {
   let client = "";
+  let picker = "";
+  /** Good for the files picked so far, and never saved. */
+  let drive: Login | undefined;
   let cancel: ((reason: string) => void) | undefined;
   // Some private windows have no storage. The login then lasts as long as the page.
   let temporary: Login | undefined;
@@ -225,7 +240,7 @@ export function createGoogleReader(browser: Browser = real): GoogleReader {
     }
   }
   function forget() {
-    temporary = undefined;
+    temporary = drive = undefined;
     try {
       browser.storage().removeItem(KEY);
     } catch {
@@ -247,8 +262,12 @@ export function createGoogleReader(browser: Browser = real): GoogleReader {
       const reply = await browser.fetch("/signin/config.json", {
         signal: AbortSignal.timeout(5000),
       });
-      const { google } = (await reply.json()) as { google?: unknown };
+      const { google, picker: key } = (await reply.json()) as {
+        google?: unknown;
+        picker?: unknown;
+      };
       client = typeof google === "string" ? google.trim() : "";
+      picker = typeof key === "string" ? key.trim() : "";
     } catch {
       /* Asked again next time. */
     }
@@ -553,8 +572,59 @@ export function createGoogleReader(browser: Browser = real): GoogleReader {
         throw new Error(RAN_OUT);
       }
     },
-    // The files are in Drive, which Talon doesn't ask to open.
+    // The files are in Drive, which Talon only opens when the student picks them.
     file: async () => undefined,
+    picks: async () => Boolean((await clientId()) && picker),
+    async pick(id) {
+      cancel?.("Google's window was opened again.");
+      const [source, course, work] = id.split(":");
+      const token = working();
+      if (source !== SOURCE.id || !course || !work || !token) throw new Error(RAN_OUT);
+      const allowed = drive && drive.until > browser.now() ? drive : undefined;
+      // As when linking, the window has to open before anything is waited for.
+      const tab = allowed
+        ? undefined
+        : window.open("about:blank", "_blank", "popup,width=520,height=680");
+      if (tab === null)
+        throw new Error("Your browser blocked Google's window. Allow pop-ups, then try again.");
+      try {
+        if (tab) {
+          const state = crypto.randomUUID();
+          const waiting = answerTo(state, tab);
+          waiting.catch(() => {});
+          const search = new URLSearchParams({
+            client_id: await clientId(),
+            redirect_uri: `${location.origin}/google/`,
+            response_type: "token",
+            scope: PICKED_FILES,
+            state,
+          });
+          if (!tab.closed)
+            tab.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${search}`;
+          drive = readAnswer(await waiting, browser.now(), "", [PICKED_FILES]);
+        }
+      } finally {
+        tab?.close();
+      }
+      const login = allowed ?? drive!;
+      const page = await get<CourseWork>(
+        `courses/${encodeURIComponent(course)}/courseWork/${encodeURIComponent(work)}`,
+        token,
+      ).catch((error: unknown) => {
+        if (!refusedWith(error, 401)) throw new Error(UNREACHED);
+        ranOut(token);
+        throw new Error(RAN_OUT);
+      });
+      const ids = (page.materials ?? []).flatMap((m) => m.driveFile?.driveFile?.id || []);
+      if (!ids.length) throw new Error("There aren't any Google files on this one now.");
+      const picked = await pickFiles({
+        ids,
+        token: login.token,
+        key: picker,
+        app: client.split("-")[0]!,
+      });
+      return Promise.all(picked.map((file) => download(file, login.token, browser.fetch)));
+    },
   };
 }
 
