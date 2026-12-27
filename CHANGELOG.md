@@ -2,6 +2,10 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.9.0 (December 27, 2026)
+
+- The Flock shows a rating from the first finished assignment.
+
 ## 1.8.0 (December 27, 2026)
 
 - Google Classroom works without Blackbaud for everything Talon saves: the same plan on every device, alerts on a locked phone and the Flock. Google tells Talon's server which account linked, and the server still can't open a student's classes. Anyone who linked before this version links once more to turn it on.
