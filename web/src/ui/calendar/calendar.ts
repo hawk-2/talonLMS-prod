@@ -108,6 +108,8 @@ export interface BlockDetail {
   suggested?: number;
   reason?: string;
   instructions?: string;
+  /** Shown under the instructions, such as buttons for adding a file. */
+  more?: unknown;
 }
 export interface CalendarChange {
   blocks: Block[];
@@ -908,6 +910,7 @@ export class TalonCalendar extends LitElement {
           }
           ${detail.reason ? html`<p class="reason">${detail.reason}</p>` : nothing}
           ${detail.instructions ? html`<p class="given" tabindex="0" role="region" aria-label="Instructions">${detail.instructions}</p>` : nothing}
+          ${detail.more ?? nothing}
           <button class="primary" @click=${() => this.saveSheet()}>Done</button>
           <div class="pair">
             ${

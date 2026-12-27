@@ -403,7 +403,7 @@ test("reads the files a teacher attached, then rates the work they really hold",
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
   await gateway(page, CALLBACK);
-  const attached = ["limits.pdf", "scan.pdf", "enzymes.docx", "lost.pdf"];
+  const attached = ["limits.pdf", "scan.pdf", "enzymes.docx", "lost.pdf", "scanned-pages.pdf"];
   const asked: string[] = [];
   let lost = true;
   const context = page.context();
@@ -441,7 +441,7 @@ test("reads the files a teacher attached, then rates the work they really hold",
   await goOn(await opened);
   await page.getByRole("checkbox", { name: /Acids reading/ }).check();
   await page.getByRole("button", { name: "Plan 1 assignment" }).click();
-  await expect.poll(() => rated.length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => rated.length, { timeout: 25_000 }).toBe(1);
   expect(rated[0]).toContain("Attached file: limits.pdf (2 pages, ");
   expect(rated[0]).toContain("Show your work for every problem on this sheet.");
   expect(rated[0]).toContain("\n8. Find the limit of (x^2 - 64) / (x - 8) as x approaches 8.");
@@ -449,6 +449,12 @@ test("reads the files a teacher attached, then rates the work they really hold",
   expect(rated[0]).toContain(
     "Enzymes & heat\nAn enzyme lowers the energy a reaction needs to start.",
   );
+  // Pictures of pages are read too, whichever way the scanner packed them.
+  expect(rated[0]).toMatch(/Attached file: scanned-pages\.pdf \(\d pages, /);
+  expect(rated[0]).toContain(
+    "An enzyme lowers the energy that a chemical reaction needs to begin.",
+  );
+  expect(rated[0]).toContain("4. Predict what happens to pepsin in the small intestine.");
   expect(rated[0]).toContain("Attached file: lost.pdf. Talon couldn't read what's inside.");
 
   // The one that failed is read the next time Talon opens, and the time is worked out again.

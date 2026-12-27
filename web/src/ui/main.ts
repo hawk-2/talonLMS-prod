@@ -65,7 +65,8 @@ import {
   type Action,
   type FlightState,
 } from "../core/flight/index.ts";
-import { filesWaiting, withFiles } from "../core/files/index.ts";
+import { addFiles, filesWaiting, withFiles } from "../core/files/index.ts";
+import { AddedFiles, withAdded } from "./added-files.ts";
 import {
   answerQuiz,
   dueReviews,
@@ -93,6 +94,7 @@ import {
   emptyState,
   readState,
   type Assignment,
+  type AttachedFile,
   type Block,
   type Flight,
   type Question,
@@ -278,6 +280,7 @@ export class TalonApp extends LitElement {
   readonly account = new StudentAccount(this);
   readonly written = new WrittenReports(this);
   readonly planCheck = new PlanChecks(this);
+  readonly addedFiles = new AddedFiles(this);
   /** Null until it has loaded. */
   declare flock: Flock | null;
   /** Why the page couldn't load. */
@@ -344,6 +347,8 @@ export class TalonApp extends LitElement {
   private rating = new Set<string>();
   /** Homework whose full page was asked for on this visit. */
   private detailed = new Set<string>();
+  /** Work the student added a file to since its number was made. */
+  private refiled = new Set<string>();
   mode: Mode = "live";
   syncedAt = "";
   /** Set until the linked accounts have been read, so linking and Continue don't both read them. */
@@ -1739,7 +1744,12 @@ export class TalonApp extends LitElement {
       this.detailed.delete(a.id);
       return a;
     }
-    const read = { ...a, instructions: page.instructions || NO_INSTRUCTIONS, files: page.files };
+    const { files } = this.state.assignments.find((x) => x.id === a.id) ?? a;
+    const read = {
+      ...a,
+      instructions: page.instructions || NO_INSTRUCTIONS,
+      files: withAdded(page.files, files),
+    };
     this.state = {
       ...this.state,
       assignments: this.state.assignments.map((x) =>
@@ -1756,6 +1766,18 @@ export class TalonApp extends LitElement {
     await this.withPage(a);
     if (this.readingPage === id) this.readingPage = "";
     this.save();
+  }
+  /** Puts files the student added with the teacher's, and works out the time again. */
+  keepFiles(id: string, added: AttachedFile[]) {
+    this.state = {
+      ...this.state,
+      assignments: this.state.assignments.map((a) =>
+        a.id === id ? { ...a, files: addFiles(a.files ?? [], added) } : a,
+      ),
+    };
+    this.refiled.add(id);
+    this.save();
+    void this.rateWork();
   }
   /** Whether an assignment's page is on its way, or couldn't be read. */
   pageState(a: Assignment): "" | "reading" | "missing" {
@@ -1808,19 +1830,23 @@ export class TalonApp extends LitElement {
     const rater = this.live ? ask : ask ? this.ratedOrSaved(ask) : sampleRater;
     const waiting = this.work.filter(
       (a) =>
-        (needsRating(this.state, a.id, Boolean(rater)) || this.lacksPage(a)) &&
+        (needsRating(this.state, a.id, Boolean(rater)) ||
+          this.lacksPage(a) ||
+          this.refiled.has(a.id)) &&
         !this.rating.has(a.id),
     );
     for (const a of waiting) this.rating.add(a.id);
     const rateNext = async () => {
       for (let a = waiting.shift(); a; a = waiting.shift()) {
         const { id } = a;
-        const work = withFiles(await this.withPage(a), NO_INSTRUCTIONS);
+        const page = await this.withPage(this.state.assignments.find((x) => x.id === id) ?? a);
+        const added = this.refiled.delete(id);
+        const work = withFiles(page, NO_INSTRUCTIONS);
         const before = withFiles(a, NO_INSTRUCTIONS).instructions;
         // The page says more than it did when Talon made its number, so that number is made again.
         const again =
           rater &&
-          work.instructions !== before &&
+          (added || work.instructions !== before) &&
           estimateView(this.state, id).finalMinutes === undefined;
         const state = again
           ? { ...this.state, estimates: this.state.estimates.filter((x) => x.assignmentId !== id) }
@@ -1840,6 +1866,11 @@ export class TalonApp extends LitElement {
             estimates: [...this.state.estimates.filter((x) => x.assignmentId !== id), estimate],
           };
         if (this.live) this.showEstimates();
+        // Another file came while the model was still thinking.
+        if (this.refiled.has(id)) {
+          this.rating.add(id);
+          waiting.push(a);
+        }
       }
     };
     await Promise.all([rateNext(), rateNext(), rateNext(), rateNext()]);
