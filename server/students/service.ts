@@ -9,6 +9,7 @@ import {
 } from "@hawk2/rook";
 import { isWorkProfile } from "../../web/src/core/flock/index.ts";
 import { pushAddress } from "./alerts.ts";
+import type { IdentifyCanvas } from "./canvas.ts";
 import type { FlockEntry, LogRow, Store } from "./store.ts";
 
 /** The student a session belongs to, or null when it's no longer good. Throws if the school can't be reached. */
@@ -115,8 +116,10 @@ const parse = (body = ""): unknown => {
 export interface StudentsOptions {
   store: Store;
   identify: Identify;
-  /** Who a note signed by Google is about. Without it, only Blackbaud can vouch for a student. */
+  /** Who a note signed by Google is about. Without it, Google can't vouch for a student. */
   identifyGoogle?: Identify;
+  /** Whose Canvas token this is. Without it, Canvas can't vouch for a student. */
+  identifyCanvas?: IdentifyCanvas;
   origins: readonly string[];
   /** The public half of the key that signs alerts. Without it, alerts are off. */
   alertKey?: string;
@@ -127,6 +130,7 @@ export function studentsHandler({
   store,
   identify,
   identifyGoogle,
+  identifyCanvas,
   origins,
   alertKey,
   now = Date.now,
@@ -174,6 +178,7 @@ export function studentsHandler({
         async (c) => {
           const v = (parse(c.body) ?? {}) as {
             google?: unknown;
+            canvas?: { address?: unknown; token?: unknown } | null;
             before?: unknown;
             others?: unknown;
             join?: unknown;
@@ -182,6 +187,8 @@ export function studentsHandler({
           if (c.session?.startsWith(DEVICE)) return bad();
           const account = text(v.google, 4096)
             ? ((await identifyGoogle?.(v.google)) ?? null)
+            : text(v.canvas?.address, 300) && text(v.canvas.token, 300)
+              ? ((await identifyCanvas?.(v.canvas.address, v.canvas.token)) ?? null)
             : c.session
               ? await identify(c.session)
               : null;

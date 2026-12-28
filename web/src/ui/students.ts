@@ -1,6 +1,7 @@
 // Talks to the student service. A school account proves who the student is once, and this device's
 // own login is used from then on. Only the hosted site has either.
 import { claim, deviceLogin, forgetDevice, keepDevice, type Claim } from "./device.ts";
+import type { AccountId } from "./live.ts";
 
 export interface StudentReply {
   status: number;
@@ -48,12 +49,13 @@ export async function newDevice(join?: boolean): Promise<string | undefined> {
 }
 async function makeDevice(join?: boolean): Promise<string | undefined> {
   // Loaded on its own, so the first screen doesn't wait for it.
-  const { AccountError, googleNote, schoolSession, withAccount } = await import("./hosted.ts");
+  const { AccountError, canvasProof, googleNote, schoolSession, withAccount } =
+    await import("./hosted.ts");
   const mine = claim();
   const others = mine?.others ?? [];
   const about = { before: mine?.before, others: others.length > 0, join };
   /** Someone else may have linked, or signed out, while this was on its way. */
-  const keep = (reply: StudentReply, by: "blackbaud" | "google", still: boolean) => {
+  const keep = (reply: StudentReply, by: AccountId, still: boolean) => {
     if (!still || JSON.stringify(claim()) !== JSON.stringify(mine)) return undefined;
     if (reply.body.ask === true && mine) throw new WhoseError(mine);
     const { token, how } = reply.body;
@@ -62,9 +64,16 @@ async function makeDevice(join?: boolean): Promise<string | undefined> {
     return token;
   };
   const google = googleNote();
-  if (google && (mine?.by === "google" || !schoolSession())) {
+  const canvas = canvasProof();
+  // The account just linked answers for itself. Otherwise any that's linked will do.
+  const turn = (by: AccountId) => mine?.by === by || !schoolSession();
+  if (google && mine?.by !== "canvas" && turn("google")) {
     const reply = await send("", { method: "POST", path: "device", body: { google, ...about } });
     return keep(reply, "google", googleNote() === google);
+  }
+  if (canvas && turn("canvas")) {
+    const reply = await send("", { method: "POST", path: "device", body: { canvas, ...about } });
+    return keep(reply, "canvas", canvasProof()?.token === canvas.token);
   }
   return withAccount(async (account) => {
     const { session } = account.blackbaud!;

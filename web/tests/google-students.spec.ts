@@ -319,8 +319,6 @@ test("homework still loads when Google sends no note about who linked", async ({
   await linkFirst(page);
   await expect(box(page, "Cells worksheet")).toBeVisible();
   await page.getByRole("button", { name: "Flock" }).click();
-  await expect(
-    page.getByText("Link Blackbaud or Google Classroom again in Settings to join."),
-  ).toBeVisible();
+  await expect(page.getByText("Link Google Classroom again in Settings to join.")).toBeVisible();
   expect(await table("device")).toEqual([]);
 });

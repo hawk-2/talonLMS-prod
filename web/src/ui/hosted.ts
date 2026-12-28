@@ -129,6 +129,7 @@ function keepUsername(name: string) {
 
 export const schoolSession = () => saved()?.blackbaud?.session;
 export const googleNote = () => googleReader.note();
+export const canvasProof = () => canvasReader.proof();
 
 const request = (url: string, init: RequestInit = {}) => {
   const limit = AbortSignal.timeout(60_000);
@@ -193,6 +194,7 @@ const current = (): HelperStatus => ({
       name: "Canvas",
       ready: true,
       linked: canvasReader.linked(),
+      vouches: Boolean(canvasProof()),
       ...(canvasReader.stopped() ? { stopped: CANVAS_STOPPED } : {}),
       address: canvasTyped || canvasReader.address(),
       signIn: jobs.canvas.signIn,
@@ -219,7 +221,7 @@ function linkReader(id: ReaderId, start: (signal: AbortSignal) => Promise<void>)
   start(job.stop.signal).then(
     () => {
       if (turn === job.turn) {
-        if (id === "google" && googleNote()) claimDevice("google");
+        if (id === "canvas" ? canvasProof() : googleNote()) claimDevice(id);
         job.signIn = { state: "idle" };
       }
       // The student pressed Cancel and then finished in the other window anyway.

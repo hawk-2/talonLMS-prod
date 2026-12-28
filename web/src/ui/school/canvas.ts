@@ -1,5 +1,6 @@
 // Reads Canvas with an access token the student makes there. The token and the school's address
-// stay in this browser: they're never logged, never part of the plan, and never sent to Talon.
+// are kept in this browser: they're never logged and never part of the plan. Talon's student service
+// gets the token only to ask Canvas whose it is, and doesn't keep it.
 import type { SchoolHomework } from "../../core/live/index.ts";
 import { openRelay, type Send } from "../relay.ts";
 import { zone } from "../time.ts";
@@ -22,6 +23,8 @@ const LINK_FIRST = "Link Canvas first.";
 interface Saved {
   address: string;
   token: string;
+  /** Linked since the page began to say that Talon's server checks the token. Older ones never go there. */
+  vouches?: boolean;
 }
 interface Options {
   /** Opens the way to Canvas. Tests put their own here. */
@@ -37,6 +40,8 @@ export interface CanvasReader extends SchoolReader {
   address(): string;
   /** A token was linked and Canvas no longer takes it. */
   stopped(): boolean;
+  /** What Talon's server needs to ask Canvas who linked. */
+  proof(): { address: string; token: string } | undefined;
 }
 
 const failure = (message: string): SchoolHomework => ({
@@ -69,7 +74,11 @@ export function createCanvas({
     try {
       const value = JSON.parse(storage().getItem(CANVAS_KEY) ?? "null") as Partial<Saved> | null;
       return value && typeof value.token === "string" && canvasHost(value.address ?? "")
-        ? { address: value.address!, token: value.token }
+        ? {
+            address: value.address!,
+            token: value.token,
+            ...(value.vouches === true ? { vouches: true } : {}),
+          }
         : undefined;
     } catch {
       return undefined;
@@ -167,6 +176,12 @@ export function createCanvas({
     linked: () => Boolean(saved()?.token),
     address: () => saved()?.address ?? "",
     stopped: () => saved()?.token === "",
+    proof() {
+      const account = saved();
+      return account?.token && account.vouches
+        ? { address: account.address, token: account.token }
+        : undefined;
+    },
     async link(address, token, signal) {
       const host = canvasHost(address);
       if (!host)
@@ -190,7 +205,7 @@ export function createCanvas({
             : "Talon couldn't reach Canvas. Check the address, then try again.",
         );
       }
-      if (!signal?.aborted) save({ address: host, token: typed });
+      if (!signal?.aborted) save({ address: host, token: typed, vouches: true });
     },
     async unlink() {
       temporary = undefined;

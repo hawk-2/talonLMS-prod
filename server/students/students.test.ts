@@ -33,6 +33,8 @@ beforeEach(async () => {
       alertKey: "public-key",
       identify: async (s) => (s.startsWith("student-") ? s : null),
       identifyGoogle: async (note) => (note.startsWith("google-") ? note : null),
+      identifyCanvas: async (address, token) =>
+        token.startsWith("good-") ? `canvas-${address}-${token.slice(5)}` : null,
       origins: [],
       now: () => now,
     }),
@@ -144,6 +146,24 @@ describe("Google Classroom without Blackbaud", () => {
     expect((await ask("PUT", "alerts", phone, address)).status).toBe(200);
     expect((await google("h")).body.token).toMatch(/^talon_/);
     expect(await plan((await google("h")).body.token)).toMatchObject({ data: null });
+  });
+  test("a Canvas token works the same way, and is never saved", async () => {
+    const canvas = (token: string, more: object = {}) =>
+      ask("POST", "device", "", { canvas: { address: "a.test", token }, ...more });
+    const phone = (await canvas("good-n")).body.token;
+    const laptop = (await canvas("good-n")).body.token;
+    await save(phone, "canvas-a.test-n", { from: "phone" });
+    expect(await plan(laptop)).toMatchObject({ data: { from: "phone" } });
+    const before = (await blackbaud("a")).body.token;
+    expect((await canvas("good-n", { before, others: true })).body).toEqual({ ask: true });
+    // A refused token gets nothing, even beside a good session, and it isn't a login by itself.
+    expect((await canvas("made-up")).status).toBe(401);
+    const beside = { canvas: { address: "a.test", token: "made-up" } };
+    expect((await ask("POST", "device", "student-a", beside)).status).toBe(401);
+    expect((await ask("GET", "plan", "good-n")).status).toBe(401);
+    for (const odd of [null, 1, {}, { address: "a.test" }, { address: 1, token: "good-n" }])
+      expect((await ask("POST", "device", "", { canvas: odd })).status).toBe(401);
+    expect(Buffer.from(db.serialize()).includes("good-n")).toBe(false);
   });
   test("a note Google didn't sign gets nothing, even beside a good session", async () => {
     expect((await ask("POST", "device", "", { google: "made up" })).status).toBe(401);

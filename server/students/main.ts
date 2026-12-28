@@ -2,6 +2,7 @@
 import { Database } from "bun:sqlite";
 import { startHosted } from "../start.ts";
 import { sendDue, webPushSender } from "./alerts.ts";
+import { canvasIdentity } from "./canvas.ts";
 import { googleIdentity } from "./google.ts";
 import { schoolIdentity, studentsHandler } from "./service.ts";
 import { createStore } from "./store.ts";
@@ -18,6 +19,7 @@ startHosted(
     alertKey: ALERT_PRIVATE_KEY && ALERT_SITE ? ALERT_PUBLIC_KEY : undefined,
     identify: schoolIdentity(SCHOOL_SERVER, STUDENT_SECRET),
     identifyGoogle: GOOGLE_CLIENT ? googleIdentity(GOOGLE_CLIENT, STUDENT_SECRET) : undefined,
+    identifyCanvas: canvasIdentity(STUDENT_SECRET),
     origins: (STUDENT_ORIGINS ?? "").split(",").filter(Boolean),
   }),
   Number(PORT) || 8080,

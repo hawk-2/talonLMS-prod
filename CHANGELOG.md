@@ -2,6 +2,11 @@
 
 What changed in each published version of [Talon](https://talon-lms.vercel.app). Numbering started with the first version published on December 25, 2026. [Releases](README.md#releases) says how a version is made.
 
+## 1.11.0 (December 27, 2026)
+
+- Canvas works by itself for everything Talon saves: the same plan on every device, alerts on a locked phone and the Flock. When a student links Canvas, Talon's server uses their access token to ask Canvas who they are. It doesn't save the token. Anyone who linked before this version links once more to turn it on, and until then their token stays in their browser.
+- A student who links Canvas beside another account can keep one plan for them all. Talon asks first, in case someone else is using the same computer.
+
 ## 1.10.0 (December 27, 2026)
 
 - The hawk has eyes, with a dark brow over each. It turns its head to its right more often, so they show.

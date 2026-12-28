@@ -127,6 +127,13 @@
         login to get your homework.
       </p>
       <p>
+        When you link Canvas, your browser sends your access token and your school's Canvas address
+        to Talon's server. The server uses them to ask Canvas for your account's ID number, so it
+        knows which plan is yours. It saves only a scrambled form of the number, and doesn't save
+        the token. Your browser may send them again if the server needs to check who you are again.
+        If you linked Canvas before this was added, your token isn't sent until you link again.
+      </p>
+      <p>
         If a calendar event has a place, Talon asks how many minutes it is from home, so it can keep
         time free for the trip. It doesn't ask for your address. Places and minutes stay in your
         browser. They aren't sent to a map service or an AI model.
@@ -166,11 +173,11 @@
 
       <h2>What Talon's server saves</h2>
       <p>
-        If you link Blackbaud or Google Classroom, Talon's server saves your plans, homework (with
-        the text of its files), class announcements, busy times and quiz answers, so your other
-        devices have them. That includes what came from any other account you link. If you only link
-        Canvas, they stay in your browser. The server also saves your Flock name and progress if you
-        join the Flock, alerts if you turn them on, and the test log if you accept it.
+        If you link Blackbaud, Google Classroom or Canvas, Talon's server saves your plans, homework
+        (with the text of its files), class announcements, busy times and quiz answers, so your
+        other devices have them. That includes what came from any other account you link. The server
+        also saves your Flock name and progress if you join the Flock, alerts if you turn them on,
+        and the test log if you accept it.
       </p>
       <p>
         Vercel and Fly host Talon. Like any web host, they can see your IP address when you use it.
