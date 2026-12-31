@@ -344,6 +344,7 @@ test.describe("with a hostile relay", () => {
 });
 
 test("manual linking inside a cross-origin frame without popups", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
   const url = "https://school.example/login";
   const finished = await gateway(page, url);
   await page.goto("http://127.0.0.1:4173/");

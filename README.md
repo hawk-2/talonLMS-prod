@@ -136,7 +136,7 @@ The browser extension in [`extension`](extension/README.md) notices when you spe
 
 ## Put it on a website
 
-Deploy this repository from its root. [vercel.json](vercel.json) builds `web/dist` and forwards `/api/` to the school service, which lives in [TalonLMS](https://github.com/hawk-2/TalonLMS/tree/main/server). Set `TALON_RELAY=wss://talon-wisp.fly.dev/` in the production project for hosted login. The site origin must appear in `RELAY_ORIGINS` on the relay.
+Deploy this repository from its root. [vercel.json](vercel.json) builds `web/dist` and forwards `/api/` to the school service, which lives in the team's private TalonLMS repository. Set `TALON_RELAY=wss://talon-wisp.fly.dev/` in the production project for hosted login. The site origin must appear in `RELAY_ORIGINS` on the relay.
 
 A website can't open a separate Chrome window, so Blackbaud's sign-in page opens in a new tab on Talon's own address. [Scramjet](https://github.com/MercuryWorkshop/scramjet) loads the page there, and [Epoxy](https://github.com/MercuryWorkshop/epoxy-tls) encrypts its traffic inside the browser and checks Blackbaud's certificate. A relay in `server/relay` passes the encrypted bytes along using the Wisp protocol, so it can see which servers the browser talks to but can't read the password. A relay that swaps in its own certificate is refused before anything is sent. The page runs on Talon's address, so you still have to trust the site that hosts it.
 

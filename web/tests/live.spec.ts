@@ -264,6 +264,7 @@ for (const width of [390, 1280]) {
     });
 
     test("a helper that stops says so and keeps mock data locked", async ({ page }) => {
+      await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
       await page.goto(HOME);
       await link(page, "Google Classroom");
       await expect(page.getByRole("checkbox", { name: /Vocabulary list/ })).toBeVisible();
@@ -702,6 +703,7 @@ for (const width of [320, 390, 1280])
   });
 
 test("cancelling a second sign-in stays on the linking screen", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-21T18:00:30-05:00") });
   await page.goto(HOME);
   await link(page, "Google Classroom");
   await page.getByRole("button", { name: "Settings" }).click();
