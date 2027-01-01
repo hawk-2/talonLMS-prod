@@ -304,6 +304,18 @@ describe("alerts", () => {
     now += 16 * 60_000;
     expect(await deliver()).toEqual([]);
   });
+  test("keep the service up while one is waiting for a device that wants it", async () => {
+    expect(store.alertWaiting()).toBe(false);
+    await plan("a", 0, [{ at: soon(10), text: "Acids ended" }]);
+    // No device asked for alerts yet, so there's nobody to send it to.
+    expect(store.alertWaiting()).toBe(false);
+    await phone("a", "phone");
+    expect(store.alertWaiting()).toBe(true);
+    now += 10 * 60_000;
+    expect(store.alertWaiting()).toBe(true);
+    await deliver();
+    expect(store.alertWaiting()).toBe(false);
+  });
   test("one already due survives a save that lands before it's sent", async () => {
     await phone("a", "phone");
     await plan("a", 0, [{ at: soon(1), text: "Due" }]);

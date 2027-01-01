@@ -397,6 +397,37 @@ test("a block finished with the mouse on a computer ends on the phone too", asyn
   await expect(phone.page.getByRole("dialog", { name: "Which plan" })).toHaveCount(0);
 });
 
+test("an open Talon isn't sent a plan it already has", async ({ browser }) => {
+  const laptop = await device(browser, "alice.laptop");
+  const { page } = laptop;
+  await box(page, "Acids reading").check();
+  await laptop.context.clock.runFor(3000);
+  await expect.poll(() => saved(page)).toMatchObject({ dirty: false });
+  const plans: object[] = [];
+  page.on("response", async (r) => {
+    if (r.request().method() === "GET" && r.url().includes("/students/plan"))
+      plans.push((await r.json()) as object);
+  });
+  await laptop.context.clock.runFor(31_000);
+  await expect.poll(() => plans.length).toBe(1);
+  expect(plans[0]).toMatchObject({ owner: "alice", revision: expect.any(Number) });
+  expect(plans[0]).not.toHaveProperty("data");
+
+  // A change from another device still arrives, with no Flight on.
+  await box(page, "Acids reading").blur();
+  const phone = await device(browser, "alice.phone", undefined, false);
+  await expect(box(phone.page, "Acids reading")).toBeChecked();
+  await box(phone.page, "Acids reading").uncheck();
+  await phone.context.clock.runFor(3000);
+  const { revision } = plans[0] as { revision: number };
+  await expect
+    .poll(() => saved(phone.page))
+    .toMatchObject({ dirty: false, revision: revision + 1 });
+  await laptop.context.clock.runFor(31_000);
+  await expect.poll(() => saved(page)).toMatchObject({ revision: revision + 1 });
+  await expect(box(page, "Acids reading")).not.toBeChecked();
+});
+
 test("a report Talon AI wrote on one device shows on another without asking again", async ({
   browser,
 }) => {

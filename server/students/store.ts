@@ -490,6 +490,14 @@ export function createStore(db: Database, now: () => number = Date.now) {
       db.query("DELETE FROM alert WHERE at <= ?").run(now());
       return due.map(({ text, ...to }) => ({ to, text }));
     }),
+    /** Whether a device is still owed an alert, so the service has to be up to send it. */
+    alertWaiting: (): boolean =>
+      !!db
+        .query(
+          `SELECT 1 FROM alert JOIN device ON device.student = alert.student
+           JOIN push ON push.device = device.hash LIMIT 1`,
+        )
+        .get(),
     addLog: db.transaction((student: string, device: string, rows: LogRow[]) => {
       const kept = db
         .query<{ n: number }, [string]>("SELECT count(*) AS n FROM log WHERE student = ?")
