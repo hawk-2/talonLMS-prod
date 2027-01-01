@@ -196,7 +196,15 @@ export class StudentAccount {
   private async pull() {
     const { app } = this;
     if (this.pushing || app.otherPlan) return;
-    const reply = await students("GET", "plan");
+    const last = readMeta();
+    // The plan itself is only worth sending again when it changed.
+    const have = this.ready && last && !last.joined && last.revision ? last.revision : 0;
+    let reply = await students("GET", have ? `plan?have=${have}` : "plan");
+    if (have && reply.status === 200 && !("data" in reply.body)) {
+      if (this.ready && reply.body.owner === last?.owner) return this.settled();
+      // The same number, but the student signed out meanwhile or it's someone else's plan.
+      reply = await students("GET", "plan");
+    }
     if (reply.status !== 200 || !this.usable) return;
     const theirs = reply.body as unknown as OtherPlan;
     if (typeof theirs.owner !== "string") return;
@@ -228,13 +236,18 @@ export class StudentAccount {
       else if (!app.midEdit) this.take(theirs);
     }
     this.ready = true;
-    this.print = app.planPrint;
-    if (readMeta()?.dirty) this.later();
-    void this.connectAlerts();
+    this.settled();
     if (first) {
       void uploadChoices();
       void this.loadFlock();
-    } else void this.tellFlock();
+    }
+  }
+  /** This device and the server agree, or the student is being asked. */
+  private settled() {
+    this.print = this.app.planPrint;
+    if (readMeta()?.dirty) this.later();
+    void this.connectAlerts();
+    void this.tellFlock();
   }
   async connectAlerts() {
     if (this.ready) await connectAlerts();

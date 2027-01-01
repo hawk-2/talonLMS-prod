@@ -9,6 +9,7 @@ primary_region = "iad"
   # The same public ID as TALON_GOOGLE_CLIENT in the site's build.
   GOOGLE_CLIENT = "1060955083747-fev59ba1oeovrdj9lpmo0g1fjrdnfb8b.apps.googleusercontent.com"
   ALERT_SITE = "https://talon-lms.vercel.app"
+  STOP_WHEN_IDLE = "true"
 
 [mounts]
   source = "students"
@@ -17,10 +18,11 @@ primary_region = "iad"
 [http_service]
   internal_port = 8080
   force_https = true
-  # Alerts go out while nobody has Talon open, so the server never sleeps.
+  # Alerts go out while nobody has Talon open, and Fly can't tell when one is waiting. So the
+  # service stops itself once none is, and Fly starts it again for the next request.
   auto_stop_machines = "off"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
 
   [[http_service.checks]]
     interval = "30s"
@@ -28,6 +30,11 @@ primary_region = "iad"
     grace_period = "10s"
     method = "GET"
     path = "/healthz"
+
+# A clean exit stays stopped. A crash starts again.
+[[restart]]
+  policy = "on-failure"
+  retries = 10
 
 [[vm]]
   size = "shared-cpu-1x"
